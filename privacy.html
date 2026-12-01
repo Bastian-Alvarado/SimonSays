@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SimonSays · Privacy</title>
+<meta name="description" content="SimonSays runs on your own computer and sends nothing to the people who make it. What it keeps, what leaves your computer, and how to delete it.">
+<link rel="canonical" href="https://bastian-alvarado.github.io/SimonSays/privacy.html">
+<meta name="theme-color" content="#050505">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SimonSays">
+<meta property="og:title" content="SimonSays: privacy">
+<meta property="og:description" content="SimonSays runs on your own computer and sends nothing to the people who make it.">
+<meta property="og:url" content="https://bastian-alvarado.github.io/SimonSays/privacy.html">
+<meta property="og:image" content="https://bastian-alvarado.github.io/SimonSays/og-card.png">
+<script>var l;try{l=localStorage.getItem('simon-install-lang')}catch(e){}document.documentElement.lang=document.documentElement.dataset.lang=l==='es'||l==='en'?l:/^es/i.test(navigator.language||'')?'es':'en'</script>
+<link rel="preload" href="fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+@font-face { font-family: "Chakra Petch"; src: url("fonts/chakra-petch-700.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+:root {
+  --screen: #292929; --panel: #1D1C1C; --line: #5C5650; --line-2: #B5AEA6;
+  --ink: #F2EEE9; --ink-2: #B5AEA6; --rose: #f43f5e;
+  --display: "Montserrat", "Segoe UI", system-ui, sans-serif;
+  --head: "Chakra Petch", "Montserrat", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--screen); color: var(--ink); font: 500 16px/1.7 var(--display); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid #F8B82A; outline-offset: 2px; }
+::selection { background: var(--rose); color: var(--ink); }
+html[data-lang="es"] [data-l="en"], html:not([data-lang="es"]) [data-l="es"] { display: none !important; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+.pv-nav { position: sticky; top: 0; z-index: 5; background: rgba(41, 41, 41, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.pv-nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.pv-brand { display: flex; align-items: center; text-decoration: none; }
+.pv-brand svg { display: block; height: 26px; width: auto; }
+.pv-nav-right { display: flex; align-items: center; gap: 18px; }
+.pv-back { font: 700 11px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+.pv-back:hover { color: var(--ink); }
+.site-langs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line-2); flex: none; }
+.site-lang { background: transparent; border: 0; padding: 6px 12px; color: var(--ink-2); font: 800 12px/1 var(--display); letter-spacing: .06em; cursor: pointer; }
+.site-lang:hover { color: var(--ink); }
+.site-lang[aria-pressed="true"] { background: var(--rose); color: #F2EEE9; }
+
+main { padding: 56px 0 72px; }
+.pv-doc { max-width: 760px; }
+.pv-eyebrow { margin: 0 0 14px; font: 700 11px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--rose); }
+.pv-eyebrow::before { content: ""; display: inline-block; width: 18px; height: 2px; background: var(--rose); vertical-align: middle; margin: -2px 10px 0 0; }
+h1 { margin: 0; font: 700 clamp(40px, 7vw, 64px)/1 var(--head); text-transform: uppercase; }
+.pv-updated { margin: 14px 0 0; font: 400 13px/1.4 var(--mono); color: var(--ink-2); }
+.pv-lead { margin: 28px 0 0; font-size: 19px; line-height: 1.6; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--rose); }
+.pv-toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; }
+.pv-toc a { font: 700 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 8px 11px; border: 1px solid var(--line); color: var(--ink-2); text-decoration: none; }
+.pv-toc a:hover { border-color: var(--rose); color: var(--ink); }
+h2 { margin: 52px 0 0; padding-top: 18px; border-top: 1px solid var(--line); font: 700 26px/1.2 var(--head); text-transform: uppercase; scroll-margin-top: 84px; }
+p { margin: 14px 0 0; }
+ul { margin: 14px 0 0; padding-left: 22px; }
+ul ul { margin-top: 8px; }
+li { margin: 8px 0 0; }
+li::marker { color: var(--rose); }
+strong { font-weight: 800; }
+code { font: 500 .88em/1 var(--mono); color: var(--rose); background: rgba(244, 63, 94, .08); border: 1px solid rgba(244, 63, 94, .18); padding: 2px 6px; overflow-wrap: anywhere; }
+.pv-doc a { color: var(--ink); text-decoration-color: var(--rose); text-underline-offset: 3px; }
+
+footer { border-top: 1px solid var(--line); padding: 24px 0 40px; }
+footer .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pv-me { display: flex; align-items: center; gap: 12px; color: var(--ink-2); font-size: 14px; margin: 0; }
+.pv-me img { width: 36px; height: 36px; image-rendering: pixelated; background: var(--panel); }
+.pv-foot-links { display: flex; gap: 18px; font: 700 13px/1 var(--display); }
+.pv-foot-links a { color: var(--ink-2); text-decoration: none; }
+.pv-foot-links a:hover { color: var(--ink); }
+@media (max-width: 560px) {
+  .pv-nav-right { gap: 12px; }
+  .site-lang { padding: 5px 10px; }
+  main { padding-top: 40px; }
+  .pv-lead { font-size: 17px; }
+}
+</style>
+</head>
+<body>
+<header class="pv-nav">
+<div class="wrap">
+<a class="pv-brand" href="./" aria-label="SimonSays"><svg class="ss-lockup" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9440.4 1600.0" width="177" height="30"><path fill="#F2EEE9" transform="translate(0.00 0.00) scale(16.66667) translate(-9 -4)" d="M51 4h1v1h-1zM51 5h3v1h-3zM52 6h4v1h-4zM53 7h4v1h-4zM54 8h4v1h-4zM38 9h13v1h-13zM54 9h5v1h-5zM65 9h1v1h-1zM34 10h18v1h-18zM54 10h6v1h-6zM63 10h3v1h-3zM32 11h21v1h-21zM54 11h6v1h-6zM62 11h3v1h-3zM19 12h1v1h-1zM31 12h34v1h-34zM19 13h2v1h-2zM30 13h35v1h-35zM18 14h2v1h-2zM29 14h35v1h-35zM18 15h3v1h-3zM28 15h38v1h-38zM18 16h5v1h-5zM26 16h42v1h-42zM17 17h53v1h-53zM18 18h54v1h-54zM18 19h56v1h-56zM19 20h56v1h-56zM20 21h55v1h-55zM21 22h55v1h-55zM21 23h55v1h-55zM20 24h57v1h-57zM18 25h60v1h-60zM17 26h62v1h-62zM16 27h64v1h-64zM15 28h66v1h-66zM15 29h66v1h-66zM14 30h68v1h-68zM14 31h68v1h-68zM13 32h70v1h-70zM13 33h70v1h-70zM13 34h70v1h-70zM13 35h70v1h-70zM13 36h71v1h-71zM12 37h72v1h-72zM13 38h71v1h-71zM13 39h71v1h-71zM13 40h70v1h-70zM13 41h70v1h-70zM13 42h70v1h-70zM13 43h70v1h-70zM14 44h68v1h-68zM9 45h1v1h-1zM14 45h69v1h-69zM9 46h1v1h-1zM13 46h16v1h-16zM36 46h19v1h-19zM62 46h21v1h-21zM9 47h18v1h-18zM38 47h15v1h-15zM64 47h19v1h-19zM10 48h16v1h-16zM29 48h7v1h-7zM39 48h13v1h-13zM55 48h7v1h-7zM65 48h19v1h-19zM86 48h1v1h-1zM10 49h15v1h-15zM27 49h11v1h-11zM40 49h11v1h-11zM53 49h11v1h-11zM66 49h22v1h-22zM12 50h12v1h-12zM26 50h13v1h-13zM41 50h9v1h-9zM52 50h13v1h-13zM67 50h20v1h-20zM14 51h9v1h-9zM25 51h15v1h-15zM42 51h7v1h-7zM51 51h15v1h-15zM68 51h18v1h-18zM17 52h6v1h-6zM25 52h15v1h-15zM42 52h7v1h-7zM51 52h15v1h-15zM68 52h18v1h-18zM18 53h4v1h-4zM24 53h17v1h-17zM43 53h5v1h-5zM50 53h17v1h-17zM69 53h17v1h-17zM17 54h5v1h-5zM24 54h17v1h-17zM50 54h17v1h-17zM69 54h18v1h-18zM17 55h5v1h-5zM24 55h17v1h-17zM50 55h17v1h-17zM69 55h18v1h-18zM16 56h6v1h-6zM24 56h17v1h-17zM43 56h5v1h-5zM50 56h17v1h-17zM69 56h19v1h-19zM16 57h6v1h-6zM24 57h17v1h-17zM43 57h5v1h-5zM50 57h17v1h-17zM69 57h19v1h-19zM15 58h7v1h-7zM24 58h17v1h-17zM43 58h5v1h-5zM50 58h17v1h-17zM69 58h20v1h-20zM14 59h8v1h-8zM24 59h17v1h-17zM43 59h5v1h-5zM50 59h17v1h-17zM69 59h20v1h-20zM13 60h10v1h-10zM25 60h15v1h-15zM42 60h7v1h-7zM51 60h15v1h-15zM68 60h21v1h-21zM13 61h10v1h-10zM25 61h15v1h-15zM42 61h7v1h-7zM51 61h15v1h-15zM68 61h21v1h-21zM12 62h12v1h-12zM26 62h13v1h-13zM41 62h9v1h-9zM52 62h13v1h-13zM67 62h23v1h-23zM12 63h13v1h-13zM27 63h11v1h-11zM40 63h11v1h-11zM53 63h11v1h-11zM66 63h24v1h-24zM12 64h14v1h-14zM29 64h7v1h-7zM39 64h13v1h-13zM55 64h7v1h-7zM65 64h25v1h-25zM12 65h15v1h-15zM38 65h15v1h-15zM64 65h25v1h-25zM12 66h17v1h-17zM36 66h19v1h-19zM62 66h27v1h-27zM12 67h76v1h-76zM13 68h74v1h-74zM14 69h72v1h-72zM15 70h70v1h-70zM16 71h69v1h-69zM17 72h67v1h-67zM18 73h64v1h-64zM21 74h55v1h-55zM25 75h46v1h-46zM73 75h3v1h-3zM24 76h4v1h-4zM31 76h36v1h-36zM75 76h1v1h-1zM42 77h16v1h-16zM35 78h4v1h-4zM45 78h11v1h-11zM33 79h8v1h-8zM46 79h10v1h-10zM61 79h8v1h-8zM32 80h10v1h-10zM46 80h24v1h-24zM32 81h12v1h-12zM45 81h26v1h-26zM31 82h40v1h-40zM31 83h40v1h-40zM32 84h38v1h-38zM32 85h38v1h-38zM32 86h37v1h-37zM31 87h39v1h-39zM30 88h41v1h-41zM30 89h42v1h-42zM30 90h42v1h-42zM29 91h43v1h-43zM28 92h44v1h-44zM28 93h44v1h-44zM27 94h46v1h-46zM27 95h47v1h-47zM26 96h48v1h-48zM26 97h49v1h-49zM26 98h49v1h-49zM25 99h51v1h-51z"/><path fill="#F2EEE9" d="M1588.0 592.0V492.0H1722.0V551.0L1755.0 584.0H1962.0L1996.0 550.0V434.0L1963.0 401.0H1698.0L1590.0 293.0V108.0L1698.0 0.0H2014.0L2122.0 108.0V209.0H1988.0V149.0L1955.0 116.0H1757.0L1724.0 149.0V252.0L1757.0 285.0H2022.0L2130.0 393.0V590.0L2020.0 700.0H1696.0ZM2265.0 0.0H2401.0V700.0H2265.0ZM2556.0 0.0H2682.0L2890.0 452.0H2892.0L3101.0 0.0H3227.0V700.0H3096.0V274.0H3094.0L2933.0 602.0H2849.0L2689.0 274.0H2687.0V700.0H2556.0ZM3367.0 585.0V115.0L3482.0 0.0H3842.0L3957.0 115.0V585.0L3842.0 700.0H3482.0ZM3770.0 584.0 3821.0 533.0V167.0L3770.0 116.0H3554.0L3503.0 167.0V533.0L3554.0 584.0ZM4097.0 0.0H4219.0L4531.0 475.0H4533.0V0.0H4664.0V700.0H4542.0L4230.0 226.0H4228.0V700.0H4097.0Z"/><path fill="#F43F5E" d="M1588.0 1492.0V1392.0H1722.0V1451.0L1755.0 1484.0H1962.0L1996.0 1450.0V1334.0L1963.0 1301.0H1698.0L1590.0 1193.0V1008.0L1698.0 900.0H2014.0L2122.0 1008.0V1109.0H1988.0V1049.0L1955.0 1016.0H1757.0L1724.0 1049.0V1152.0L1757.0 1185.0H2022.0L2130.0 1293.0V1490.0L2020.0 1600.0H1696.0ZM2444.0 1314.0 2195.0 900.0H2344.0L2511.0 1187.0H2513.0L2680.0 900.0H2829.0L2580.0 1314.0V1600.0H2444.0ZM2899.0 1492.0V1392.0H3033.0V1451.0L3066.0 1484.0H3273.0L3307.0 1450.0V1334.0L3274.0 1301.0H3009.0L2901.0 1193.0V1008.0L3009.0 900.0H3325.0L3433.0 1008.0V1109.0H3299.0V1049.0L3266.0 1016.0H3068.0L3035.0 1049.0V1152.0L3068.0 1185.0H3333.0L3441.0 1293.0V1490.0L3331.0 1600.0H3007.0ZM3730.0 1015.0H3521.0V900.0H4075.0V1015.0H3866.0V1600.0H3730.0ZM4175.0 900.0H4681.0V1015.0H4311.0V1192.0H4652.0V1305.0H4311.0V1485.0H4681.0V1600.0H4175.0ZM4801.0 900.0H4927.0L5135.0 1352.0H5137.0L5346.0 900.0H5472.0V1600.0H5341.0V1174.0H5339.0L5178.0 1502.0H5094.0L4934.0 1174.0H4932.0V1600.0H4801.0ZM5607.0 1492.0V1392.0H5741.0V1451.0L5774.0 1484.0H5981.0L6015.0 1450.0V1334.0L5982.0 1301.0H5717.0L5609.0 1193.0V1008.0L5717.0 900.0H6033.0L6141.0 1008.0V1109.0H6007.0V1049.0L5974.0 1016.0H5776.0L5743.0 1049.0V1152.0L5776.0 1185.0H6041.0L6149.0 1293.0V1490.0L6039.0 1600.0H5715.0Z"/><rect x="6538.0" y="0" width="49.0" height="1600" fill="#F2EEE9"/><rect x="6881.0" y="610.2" width="379.6" height="379.6" fill="#2E8B57"/><path fill="#F2EEE9" d="M7569.4800000000005 995.0Q7530.4800000000005 995.0 7501.880000000001 982.0Q7473.280000000001 969.0 7457.9400000000005 944.8199999999999Q7442.6 920.64 7442.080000000001 887.88H7507.080000000001Q7507.080000000001 911.28 7523.9800000000005 924.54Q7540.88 937.8 7570.000000000001 937.8Q7598.080000000001 937.8 7613.9400000000005 924.8Q7629.8 911.8 7629.8 888.92Q7629.8 869.68 7618.620000000001 855.3799999999999Q7607.4400000000005 841.0799999999999 7586.64 835.8799999999999L7542.960000000001 823.92Q7498.240000000001 812.48 7474.06 782.8399999999999Q7449.88 753.1999999999999 7449.88 711.0799999999999Q7449.88 678.8399999999999 7464.4400000000005 654.92Q7479.000000000001 631.0 7505.780000000001 618.0Q7532.56 605.0 7568.960000000001 605.0Q7624.080000000001 605.0 7656.320000000001 633.3399999999999Q7688.56 661.68 7689.080000000001 709.52H7624.080000000001Q7624.080000000001 687.16 7609.52 674.42Q7594.960000000001 661.68 7568.4400000000005 661.68Q7542.960000000001 661.68 7528.92 673.6399999999999Q7514.88 685.5999999999999 7514.88 707.4399999999999Q7514.88 727.1999999999999 7525.540000000001 740.98Q7536.200000000001 754.76 7556.4800000000005 760.4799999999999L7601.72 772.9599999999999Q7646.960000000001 784.4 7670.880000000001 813.78Q7694.8 843.16 7694.8 886.3199999999999Q7694.8 918.56 7679.200000000001 943.26Q7663.6 967.9599999999999 7635.52 981.48Q7607.4400000000005 995.0 7569.4800000000005 995.0ZM7912.68 995.0Q7873.68 995.0 7845.08 982.0Q7816.4800000000005 969.0 7801.14 944.8199999999999Q7785.8 920.64 7785.280000000001 887.88H7850.280000000001Q7850.280000000001 911.28 7867.18 924.54Q7884.08 937.8 7913.200000000001 937.8Q7941.280000000001 937.8 7957.14 924.8Q7973.0 911.8 7973.0 888.92Q7973.0 869.68 7961.82 855.3799999999999Q7950.64 841.0799999999999 7929.84 835.8799999999999L7886.160000000001 823.92Q7841.4400000000005 812.48 7817.26 782.8399999999999Q7793.08 753.1999999999999 7793.08 711.0799999999999Q7793.08 678.8399999999999 7807.64 654.92Q7822.200000000001 631.0 7848.9800000000005 618.0Q7875.76 605.0 7912.160000000001 605.0Q7967.280000000001 605.0 7999.52 633.3399999999999Q8031.76 661.68 8032.280000000001 709.52H7967.280000000001Q7967.280000000001 687.16 7952.720000000001 674.42Q7938.160000000001 661.68 7911.64 661.68Q7886.160000000001 661.68 7872.120000000001 673.6399999999999Q7858.08 685.5999999999999 7858.08 707.4399999999999Q7858.08 727.1999999999999 7868.74 740.98Q7879.400000000001 754.76 7899.68 760.4799999999999L7944.92 772.9599999999999Q7990.160000000001 784.4 8014.08 813.78Q8038.0 843.16 8038.0 886.3199999999999Q8038.0 918.56 8022.4 943.26Q8006.8 967.9599999999999 7978.72 981.48Q7950.64 995.0 7912.68 995.0ZM8171.64 848.3599999999999V788.04H8338.04V848.3599999999999ZM8460.240000000002 989.8 8555.92 610.1999999999999H8639.640000000001L8735.84 989.8H8669.28L8648.480000000001 897.76H8547.6L8526.800000000001 989.8ZM8559.560000000001 844.7199999999999H8636.52L8613.640000000001 742.8Q8607.92 717.3199999999999 8603.76 696.78Q8599.6 676.24 8598.04 666.8799999999999Q8596.480000000001 676.24 8592.580000000002 696.78Q8588.68 717.3199999999999 8582.44 742.28ZM8825.280000000002 989.8V610.1999999999999H8951.640000000001Q8989.600000000002 610.1999999999999 9017.940000000002 624.76Q9046.280000000002 639.3199999999999 9061.880000000001 665.5799999999999Q9077.480000000001 691.8399999999999 9077.480000000001 727.1999999999999Q9077.480000000001 762.04 9061.620000000003 788.56Q9045.760000000002 815.0799999999999 9017.680000000002 829.6399999999999Q8989.600000000002 844.1999999999999 8951.640000000001 844.1999999999999H8890.280000000002V989.8ZM8890.280000000002 785.4399999999999H8951.640000000001Q8978.680000000002 785.4399999999999 8995.060000000001 769.5799999999999Q9011.440000000002 753.7199999999999 9011.440000000002 727.1999999999999Q9011.440000000002 700.16 8995.060000000001 684.56Q8978.680000000002 668.9599999999999 8951.640000000001 668.9599999999999H8890.280000000002ZM9168.480000000003 989.8V610.1999999999999H9294.840000000002Q9332.800000000003 610.1999999999999 9361.140000000003 624.76Q9389.480000000003 639.3199999999999 9405.080000000002 665.5799999999999Q9420.680000000002 691.8399999999999 9420.680000000002 727.1999999999999Q9420.680000000002 762.04 9404.820000000003 788.56Q9388.960000000003 815.0799999999999 9360.880000000003 829.6399999999999Q9332.800000000003 844.1999999999999 9294.840000000002 844.1999999999999H9233.480000000003V989.8ZM9233.480000000003 785.4399999999999H9294.840000000002Q9321.880000000003 785.4399999999999 9338.260000000002 769.5799999999999Q9354.640000000003 753.7199999999999 9354.640000000003 727.1999999999999Q9354.640000000003 700.16 9338.260000000002 684.56Q9321.880000000003 668.9599999999999 9294.840000000002 668.9599999999999H9233.480000000003Z"/></svg></a>
+<div class="pv-nav-right">
+<a class="pv-back" href="./"><span data-l="en">← Back to SimonSays</span><span data-l="es">← Volver a SimonSays</span></a>
+<div aria-label="Language / Idioma" class="site-langs" role="group"><button aria-pressed="false" class="site-lang" data-lang="en" type="button">EN</button><button aria-pressed="false" class="site-lang" data-lang="es" type="button">ES</button></div>
+</div>
+</div>
+</header>
+<main class="wrap">
+<article class="pv-doc" data-l="en" lang="en">
+<p class="pv-eyebrow">Privacy policy</p>
+<h1>Privacy</h1>
+<p class="pv-updated">Last updated: November 30, 2026</p>
+<p class="pv-lead">SimonSays is software you run yourself, on your own computer or on a spare PC or phone on your network. There is no SimonSays account and no SimonSays service behind it, and it sends nothing to the people who make it: no analytics, no crash reports, no tracking of any kind.</p>
+
+<nav class="pv-toc" aria-label="On this page">
+<a href="#en-responsible">Who is responsible</a>
+<a href="#en-keeps">What it keeps</a>
+<a href="#en-leaves">What leaves your computer</a>
+<a href="#en-cookies">Cookies</a>
+<a href="#en-private">Keeping it private</a>
+<a href="#en-deleting">Deleting</a>
+<a href="#en-site">This website</a>
+<a href="#en-contact">Questions</a>
+</nav>
+
+<h2 id="en-responsible">Who is responsible for the data</h2>
+<p>Whoever runs it. Each copy keeps its data on the machine it runs on, and the streamer running it decides what it connects to. That makes the streamer responsible for their viewers' data under the rules where they stream (the GDPR in the EU, for example). The authors never see any of it.</p>
+
+<h2 id="en-keeps">What it keeps, and where</h2>
+<p>Everything is in two folders beside the server, <code>data/</code> (settings and records) and <code>assets/</code> (the pictures, sounds and fonts you upload), and in <code>.env</code>, if you put sign-ins there.</p>
+<ul>
+<li><strong>Your sign-ins:</strong> the keys and tokens for the platforms you connect. The server keeps them; they are never sent to a browser, and backups leave them out.</li>
+<li><strong>Your setup:</strong> commands, actions, alerts, layouts, themes, Discord messages and every other setting.</li>
+<li><strong>About your viewers</strong>, from the chats and events of the platforms you connect:
+<ul>
+<li>their names and account ids on each platform, and which accounts are one person, when they or you link them;</li>
+<li>levels, XP, points and what they bought with them;</li>
+<li>counts of what they did: when they were first and last seen, messages per platform, streams they took part in, bits, subs, gifts and Super Chats, giveaways won. Counts, not the messages themselves;</li>
+<li>the most recent chat messages and events, for the chat dock and the events list;</li>
+<li>questions, game requests, giveaway entries and the players list;</li>
+<li>from Discord, members' ids, names and roles, where role menus, role sync, welcome messages or the call overlay need them.</li>
+</ul></li>
+<li><strong>Your streams:</strong> when each one ran, and its chapters and highlights.</li>
+<li><strong>Who signs in to the dashboard</strong>, once you switch sign-in on: you and your moderators. Their Twitch name and id, when each was last seen, and the token Twitch gave them, kept on the server and never in a backup; and a record of what each moderator changed from the dashboard (the last 500 changes, also never in a backup).</li>
+</ul>
+
+<h2 id="en-leaves">What leaves your computer</h2>
+<p>Only what a feature you turn on needs, sent straight to that service:</p>
+<ul>
+<li><strong>Twitch, YouTube (Google), Discord and Spotify</strong>, once connected: reading chat and events, and doing what your actions ask, such as posting, changing a title, giving a role or playing a song.</li>
+<li><strong>TikTok LIVE</strong>, through Euler Stream (eulerstream.com), the signing service the TikTok connection relies on. It sees which TikTok LIVE is being connected to.</li>
+<li><strong>VDO.Ninja</strong>, if you use remote players: the players' video goes through it, and the server asks it whether each seat is live.</li>
+<li><strong>Google Gemini</strong>, only if you choose Gemini as the text-to-speech voice: the text to be spoken.</li>
+<li><strong>jsDelivr</strong>, for the emoji pictures on welcome cards, asked for by the emoji's code.</li>
+<li><strong>Pictures</strong> from the addresses you give (Discord pages, welcome cards), and avatars and emotes from the platforms' own image servers.</li>
+<li><strong>OBS and DroidCam</strong>, on your own network.</li>
+<li><strong>GitHub</strong>, once a day, to see whether a newer version of SimonSays is out (and when you press Check for updates in Settings → About). Only when you choose to install an update does it download the new version from GitHub, and any packages that version needs from npm (registry.npmjs.org).</li>
+</ul>
+<p>Each service handles what it receives under its own privacy policy.</p>
+<p>The details for a bug report (Settings → About → Report a problem) are not sent anywhere: they are copied for you to read, change and paste yourself, with keys, passwords, your accounts' names and your folders taken out.</p>
+
+<h2 id="en-cookies">Cookies</h2>
+<p>One, and only once somebody signs in: <code>ss_session</code>, which says which sign-in a browser is. No script can read it, and it goes only to your own copy of the app. Otherwise the dashboard keeps a few preferences in the browser, such as the colour theme and which server to talk to, and they stay on that device. There are no ads, no analytics and no outside scripts, and the fonts ship with the app.</p>
+
+<h2 id="en-private">Keeping it private</h2>
+<ul>
+<li>Until you switch sign-in on (Settings → Sign-in), anybody who can reach the dashboard has all of it. Keep it on your own network until then, and switch sign-in on before it can be reached from anywhere else. It also asks search engines not to index it, but that is a request, not a lock.</li>
+<li>The links you put in OBS carry a page key, which shows your stream without signing in. Keep them as privately as a password, and make a new key in Settings → Sign-in if one gets out.</li>
+<li>A backup is a file you download, with the sign-ins left out on purpose. It still holds your viewers' data, so keep it as privately as the app.</li>
+</ul>
+
+<h2 id="en-deleting">Deleting</h2>
+<ul>
+<li><strong>Levels &amp; XP</strong> can forget people after 3, 6 or 12 months away, those with a single account and no points to spend. It is off unless you choose it.</li>
+<li>To delete everything, stop the server and delete <code>data/</code> (and <code>assets/</code>).</li>
+<li>To end the app's access to an account, remove it on that platform: the bot from your Discord server, and the app from your connected apps on Twitch, Google and Spotify.</li>
+</ul>
+
+<h2 id="en-site">This website</h2>
+<p>This site is a set of plain pages hosted by GitHub Pages. GitHub, like any web host, sees the visits it serves, under the GitHub Privacy Statement. The site itself has no cookies, no analytics and no outside scripts, and its fonts are served with it. It remembers your English or Spanish choice in your browser, and the main page asks GitHub once per visit for the number of the latest version. The download buttons take you to the files on GitHub.</p>
+
+<h2 id="en-contact">Questions</h2>
+<p>Ask on the project's GitHub page, by opening an issue. This policy lives with the code as <code>PRIVACY.md</code>, and its history shows every change.</p>
+</article>
+<article class="pv-doc" data-l="es" lang="es">
+<p class="pv-eyebrow">Política de privacidad</p>
+<h1>Privacidad</h1>
+<p class="pv-updated">Última actualización: 30 de noviembre de 2026</p>
+<p class="pv-lead">SimonSays es un software que ejecutas tú mismo, en tu propia PC o en otra PC o teléfono que tengas libre en tu red. No existe una cuenta de SimonSays ni un servicio de SimonSays detrás, y no envía nada a quienes lo crean: ni analíticas, ni reportes de fallos, ni rastreo de ningún tipo.</p>
+
+<nav class="pv-toc" aria-label="En esta página">
+<a href="#es-responsible">Quién es responsable</a>
+<a href="#es-keeps">Qué guarda</a>
+<a href="#es-leaves">Qué sale de tu PC</a>
+<a href="#es-cookies">Cookies</a>
+<a href="#es-private">Cómo mantenerlo privado</a>
+<a href="#es-deleting">Eliminar datos</a>
+<a href="#es-site">Este sitio web</a>
+<a href="#es-contact">Preguntas</a>
+</nav>
+
+<h2 id="es-responsible">Quién es responsable de los datos</h2>
+<p>Quien lo ejecuta. Cada copia guarda sus datos en la máquina donde corre, y el streamer que la usa decide a qué se conecta. Por eso el streamer es responsable de los datos de sus espectadores según las normas del lugar donde transmite (el RGPD en la UE, por ejemplo). Los autores nunca ven nada de eso.</p>
+
+<h2 id="es-keeps">Qué guarda y dónde</h2>
+<p>Todo está en dos carpetas junto al servidor, <code>data/</code> (ajustes y registros) y <code>assets/</code> (las imágenes, sonidos y fuentes que subes), y en <code>.env</code>, si pones allí inicios de sesión.</p>
+<ul>
+<li><strong>Tus inicios de sesión:</strong> las claves y tokens de las plataformas que conectas. El servidor los guarda; nunca se envían a un navegador y los respaldos los dejan fuera.</li>
+<li><strong>Tu configuración:</strong> comandos, acciones, alertas, diseños, temas, mensajes de Discord y cualquier otro ajuste.</li>
+<li><strong>Sobre tus espectadores</strong>, a partir de los chats y eventos de las plataformas que conectas:
+<ul>
+<li>sus nombres e ids de cuenta en cada plataforma, y qué cuentas son una misma persona, cuando ellos o tú las vinculan;</li>
+<li>niveles, XP, puntos y lo que compraron con ellos;</li>
+<li>conteos de lo que hicieron: cuándo los viste por primera y última vez, mensajes por plataforma, transmisiones en las que participaron, bits, subs, regalos y Super Chats, sorteos ganados. Conteos, no los mensajes en sí;</li>
+<li>los mensajes y eventos de chat más recientes, para el dock del chat y la lista de eventos;</li>
+<li>preguntas, solicitudes de juegos, participaciones en sorteos y la lista de jugadores;</li>
+<li>de Discord, los ids, nombres y roles de los miembros, donde los menús de roles, la sincronización de roles, los mensajes de bienvenida o el overlay de la llamada los necesiten.</li>
+</ul></li>
+<li><strong>Tus transmisiones:</strong> cuándo se hizo cada una, y sus capítulos y momentos destacados.</li>
+<li><strong>Quién inicia sesión en el panel</strong>, una vez que activas el inicio de sesión: tú y tus moderadores. Su nombre e id de Twitch, cuándo se les vio por última vez y el token que Twitch les dio, guardado en el servidor y nunca en un respaldo; y un registro de lo que cada moderador cambió desde el panel (los últimos 500 cambios, que tampoco entran en un respaldo).</li>
+</ul>
+
+<h2 id="es-leaves">Qué sale de tu PC</h2>
+<p>Solo lo que necesita una función que actives, enviado directamente a ese servicio:</p>
+<ul>
+<li><strong>Twitch, YouTube (Google), Discord y Spotify</strong>, una vez conectados: leer el chat y los eventos, y hacer lo que piden tus acciones, como publicar, cambiar un título, dar un rol o reproducir una canción.</li>
+<li><strong>TikTok LIVE</strong>, a través de Euler Stream (eulerstream.com), el servicio de firmas en el que se apoya la conexión con TikTok. Ve a qué TikTok LIVE se está conectando.</li>
+<li><strong>VDO.Ninja</strong>, si usas jugadores remotos: el video de los jugadores pasa por allí, y el servidor le pregunta si cada asiento está en vivo.</li>
+<li><strong>Google Gemini</strong>, solo si eliges Gemini como voz de texto a voz: el texto que se va a leer.</li>
+<li><strong>jsDelivr</strong>, para las imágenes de emojis en las tarjetas de bienvenida, que se piden por el código del emoji.</li>
+<li><strong>Imágenes</strong> de las direcciones que indicas (páginas de Discord, tarjetas de bienvenida), y avatares y emotes de los servidores de imágenes de las propias plataformas.</li>
+<li><strong>OBS y DroidCam</strong>, dentro de tu propia red.</li>
+<li><strong>GitHub</strong>, una vez al día, para ver si hay una versión más nueva de SimonSays (y cuando pulsas Buscar actualizaciones en Ajustes → Acerca de). Solo cuando decides instalar una actualización descarga la nueva versión desde GitHub, y los paquetes que esa versión necesite desde npm (registry.npmjs.org).</li>
+</ul>
+<p>Cada servicio trata lo que recibe según su propia política de privacidad.</p>
+<p>Los detalles de un reporte de error (Ajustes → Acerca de → Reportar un problema) no se envían a ninguna parte: se copian para que tú los leas, los cambies y los pegues tú mismo, sin claves, contraseñas, nombres de tus cuentas ni tus carpetas.</p>
+
+<h2 id="es-cookies">Cookies</h2>
+<p>Una, y solo cuando alguien inicia sesión: <code>ss_session</code>, que indica qué inicio de sesión es un navegador. Ningún script puede leerla y solo va a tu propia copia de la app. Aparte de eso, el panel guarda unas pocas preferencias en el navegador, como el tema de color y con qué servidor hablar, y se quedan en ese dispositivo. No hay anuncios, ni analíticas, ni scripts externos, y las fuentes vienen incluidas con la app.</p>
+
+<h2 id="es-private">Cómo mantenerlo privado</h2>
+<ul>
+<li>Hasta que actives el inicio de sesión (Ajustes → Inicio de sesión), cualquiera que pueda llegar al panel tiene acceso a todo. Mantenlo dentro de tu propia red hasta entonces, y activa el inicio de sesión antes de que se pueda acceder desde cualquier otro lugar. También pide a los buscadores que no lo indexen, pero eso es una petición, no un candado.</li>
+<li>Los enlaces que pones en OBS llevan una clave de página, que muestra tu transmisión sin iniciar sesión. Guárdalos con tanta privacidad como una contraseña, y crea una clave nueva en Ajustes → Inicio de sesión si alguno se filtra.</li>
+<li>Un respaldo es un archivo que descargas, con los inicios de sesión excluidos a propósito. Aun así contiene datos de tus espectadores, así que guárdalo con tanta privacidad como la app.</li>
+</ul>
+
+<h2 id="es-deleting">Eliminar datos</h2>
+<ul>
+<li><strong>Niveles y XP</strong> puede olvidar a las personas tras 3, 6 o 12 meses de ausencia, siempre que tengan una sola cuenta y ningún punto por gastar. Está desactivado salvo que lo elijas.</li>
+<li>Para eliminar todo, detén el servidor y borra <code>data/</code> (y <code>assets/</code>).</li>
+<li>Para quitarle a la app el acceso a una cuenta, retíralo en esa plataforma: el bot de tu servidor de Discord, y la app de tus aplicaciones conectadas en Twitch, Google y Spotify.</li>
+</ul>
+
+<h2 id="es-site">Este sitio web</h2>
+<p>Este sitio es un conjunto de páginas simples alojadas en GitHub Pages. GitHub, como cualquier servicio de alojamiento web, ve las visitas que atiende, según la Declaración de privacidad de GitHub. El sitio en sí no tiene cookies, ni analíticas, ni scripts externos, y sus fuentes se sirven junto con él. Recuerda en tu navegador si elegiste inglés o español, y la página principal le pregunta a GitHub una vez por visita cuál es el número de la última versión. Los botones de descarga te llevan a los archivos en GitHub.</p>
+
+<h2 id="es-contact">Preguntas</h2>
+<p>Pregunta en la página del proyecto en GitHub, abriendo un issue. Esta política vive junto con el código como <code>PRIVACY.md</code>, y su historial muestra cada cambio.</p>
+</article>
+</main>
+<footer>
+<div class="wrap">
+<p class="pv-me"><img alt="" height="36" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAYAAABw4pVUAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOjk3YjE5OTJiLWY2YTQtNDJiMi05ZDcxLWI2NjM1ZGNkODM4MQAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNo2R8eVGA6TLT15g8lMZdPtwAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6YjVmZTVlMTYtZTFjYS00OTgzLTk1YTktMjI1M2M5YWVmZjQ3bHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaBrpkyohJhUHxgh5ciZm/DsAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIODix4lKN/di3/YLTakuMLSsHd4Fg5WuMRIoVu+6bX7ApGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2gZHsBBRV0xh2WrGRKntEJDAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFggN10Zmg5NSJah3DEAuKfNu5u2nMiSZR1W2jAGDavY2DxkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTo5N2IxOTkyYi1mNmE0LTQyYjItOWQ3MS1iNjYzNWRjZDgzODEvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDozMGFiY2Q2OS1lOWViLTRjYmItOTk1NS1kZDFkYmMxY2ExZTZyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg4OLHiUo392Lf9gtNqS4wtKwd3gWDla4xEihW77ptfsCiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIAsINw3/4jNsATuZb0SvwufWI8xym0Uj8fQQGi/R2beqomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIFBkSn/2u67dm71iuvTmeZKi1AitddQocruAxCFEkE/odGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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" width="36"/><span><span data-l="en">Made by Simon · @Bastian-Alvarado</span><span data-l="es">Hecho por Simon · @Bastian-Alvarado</span></span></p>
+<div class="pv-foot-links">
+<a href="./"><span data-l="en">Home</span><span data-l="es">Inicio</span></a>
+<a href="https://github.com/Bastian-Alvarado/SimonSays" rel="noopener" target="_blank">GitHub</a>
+<a href="https://github.com/Bastian-Alvarado/SimonSays/issues" rel="noopener" target="_blank"><span data-l="en">Issues</span><span data-l="es">Reportes</span></a>
+</div>
+</div>
+</footer>
+<script>
+// The same EN/ES switch as the main page, saved where the main page reads it.
+(() => {
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll('.site-lang');
+  function setLang(lang, save) {
+    root.dataset.lang = root.lang = lang;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    if (save) { try { localStorage.setItem('simon-install-lang', lang); } catch (e) {} }
+  }
+  buttons.forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
+  setLang(root.dataset.lang === 'es' ? 'es' : 'en', false);
+  // An old link to #cookies and the like lands on the section in the language shown.
+  const h = location.hash.slice(1);
+  if (h && !/^(en|es)-/.test(h)) { const el = document.getElementById(root.dataset.lang + '-' + h); if (el) el.scrollIntoView(); }
+})();
+</script>
+</body>
+</html>
