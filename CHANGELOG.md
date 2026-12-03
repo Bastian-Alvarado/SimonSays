@@ -2,6 +2,10 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.3.1] — 2026-12-03
+
+- A Pixel avatar layer drew nothing on the public edition once its example avatar (Sandwichxample) was deleted, and its “Drawn as” list showed your own avatar as if it were chosen, so choosing it changed nothing. Such a layer now draws your first pixel avatar, and the list shows what it really draws.
+
 ## [3.3.0] — 2026-12-03
 
 - Stinger transitions that live in OBS. With Omnilayer, switching can now be Behind a stinger in OBS: add your stinger video to the Omnilayer scene as a Media Source at the very top, choose it on the Layouts screen with its cut point, and going live plays it, changes the layout at the moment it covers the screen, and hides it again at its end. A command or deck button can ask for it with the Omnilayer step.

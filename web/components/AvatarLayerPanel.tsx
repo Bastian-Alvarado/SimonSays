@@ -222,6 +222,8 @@ export const AvatarLayerPanel = ({ config, patch, choices, listening, accent, pi
         <select value={kit ? kit.id : ''} onChange={(e) => setCharacter(e.target.value)} className={field} data-avatar-character>
           {/* With a house avatar standing in for it, there is no built-in one to offer. */}
           {!HOUSE_CHARACTER && <option value="">{t.pixelBuiltIn || 'The built-in avatar'}</option>}
+          {/* No pixel avatar at all: said, rather than the list showing one that is not drawn. */}
+          {HOUSE_CHARACTER && !kit && <option value="" disabled>{t.pixelNoneYet || 'None yet: make one in Pixel avatars'}</option>}
           {pixelAvatars.map((p) => <option key={p.id} value={p.id}>{p.name}{p.example ? ` (${t.pixelExampleTag || 'example'})` : ''}</option>)}
         </select>
         {gone && (

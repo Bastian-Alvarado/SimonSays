@@ -17,10 +17,19 @@ export const HOUSE_CHARACTER = 'example-sandwichxample';
  * The pixel avatar to draw for `id` (a layer's character, a look's kit):
  * that one when it is in `avatars`, else the house one when there is one,
  * else null — the built-in avatar.
+ *
+ * An edition with a house avatar has no built-in art to fall back on, so
+ * with the house one deleted too it draws the first pixel avatar there is
+ * rather than nothing. Somebody who deleted the example and brought in their
+ * own avatar got empty layers, and a "Drawn as" list showing their avatar as
+ * if it were chosen while the layer drew nothing — choosing it again changed
+ * nothing, since it already looked chosen. Null there only with no pixel
+ * avatar at all.
  */
 export function kitFor(id, avatars = []) {
-  const list = Array.isArray(avatars) ? avatars : [];
-  const named = id ? list.find((p) => p?.id === id) : null;
+  const list = (Array.isArray(avatars) ? avatars : []).filter((p) => p && typeof p === 'object');
+  const named = id ? list.find((p) => p.id === id) : null;
   if (named) return named;
-  return HOUSE_CHARACTER ? list.find((p) => p?.id === HOUSE_CHARACTER) || null : null;
+  if (!HOUSE_CHARACTER) return null;
+  return list.find((p) => p.id === HOUSE_CHARACTER) || list[0] || null;
 }

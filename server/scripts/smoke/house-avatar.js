@@ -57,7 +57,31 @@ test('with a house avatar, it draws wherever none is named or the named one is g
   assert.equal(one.kitFor('', kits).id, 'example-house');
   assert.equal(one.kitFor('pa-gone', kits).id, 'example-house');
   assert.equal(one.kitFor('pa-one', kits).id, 'pa-one', 'one that is named and there is still that one');
-  assert.equal(one.kitFor('', [{ id: 'pa-one' }]), null, 'the house avatar deleted from the tab: nothing to stand in');
+});
+
+test('with the house avatar deleted too, the first pixel avatar draws rather than nothing (3.3.1)', () => {
+  /*
+    Somebody on the public edition deleted the example and brought in their
+    own avatar: every layer naming none drew the built-in avatar, whose art
+    that edition does not ship, so nothing, and its "Drawn as" list showed
+    their avatar as chosen while it was not.
+  */
+  const own = [{ id: 'pa-benji', name: 'Benji' }, { id: 'pa-other', name: 'Other' }];
+  assert.equal(one.kitFor('', own).id, 'pa-benji', 'an unnamed layer draws the first one there is');
+  assert.equal(one.kitFor('pa-gone', own).id, 'pa-benji', 'a named one that is gone draws the first one there is');
+  assert.equal(one.kitFor('pa-other', own).id, 'pa-other', 'one that is named is still that one');
+  assert.equal(one.kitFor('', kits).id, 'example-house', 'the house avatar still comes first while it is there');
+  assert.equal(one.kitFor('', []), null, 'no pixel avatar at all: nothing to draw');
+  assert.equal(one.kitFor('', [null, { id: 'pa-benji' }]).id, 'pa-benji', 'a broken entry is never drawn');
+  // This app has its built-in avatar to fall back on, so nothing changes here.
+  assert.equal(none.kitFor('', own), null);
+  assert.equal(none.kitFor('pa-gone', own), null);
+  // The list says so when there is none at all, rather than showing one that is not drawn as chosen.
+  const panel = read('../../web/components/AvatarLayerPanel.tsx');
+  assert.ok(panel.includes('{HOUSE_CHARACTER && !kit && <option value="" disabled>{t.pixelNoneYet'), 'the Drawn as list can show an avatar that is not drawn');
+  assert.ok(panel.includes('<select value={kit ? kit.id : \'\'}'), 'the Drawn as list no longer shows what is drawn');
+  const constants = read('../../web/constants.ts');
+  assert.equal(constants.split('    pixelNoneYet: ').length - 1, 2, 'pixelNoneYet is not in both languages');
 });
 
 test('everything that draws an unnamed avatar asks for it the same way', () => {
