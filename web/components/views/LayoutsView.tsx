@@ -33,7 +33,7 @@ import { LeaderboardLayerPanel } from '../LeaderboardLayer';
 import { GiveawayLayerPanel } from '../GiveawayLayer';
 import { SourceLayerPanel } from '../SourceLayerPanel';
 import { ChatLayerPanel } from '../ChatLayerPanel';
-import { OmnilayerPanel } from '../OmnilayerPanel';
+import { OmnilayerPanel, MEDIA_KINDS } from '../OmnilayerPanel';
 import { StyleFieldsPanel } from '../StyleFieldsPanel';
 import { ShapeLayerPanel } from '../ShapeLayerPanel';
 import { RunCardPanel } from '../RunCardPanel';
@@ -1746,7 +1746,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!readOnly && <LayoutShare layouts={layouts} working={working ? toStored(working) : null} profileName={profileName} max={MAX_LAYOUTS} onAdd={addShared} t={t} />}
+          {!readOnly && <LayoutShare layouts={layouts} working={working ? toStored(working) : null} profileName={profileName} max={MAX_LAYOUTS} onAdd={addShared} listAssets={listAssets} uploadAsset={uploadAsset} t={t} />}
           {!readOnly && <Button icon={<Plus size={16} />} onClick={newLayout} disabled={atCapacity}>{t.layoutNew || 'New layout'}</Button>}
         </div>
       </div>
@@ -2363,6 +2363,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
               layout={working as any}
               layouts={layouts as any}
               obsScenes={obsScenes}
+              obsMedia={((system?.connections?.obsData?.sources || []) as any[]).filter((i) => MEDIA_KINDS.includes(i.inputKind)).map((i) => i.inputName).filter(Boolean)}
               obsConnected={obsConnected}
               currentScene={obsCurrentScene}
               run={(payload) => system?.actions?.omnilayer?.(payload) ?? Promise.resolve(null)}

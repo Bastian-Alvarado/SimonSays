@@ -115,7 +115,7 @@ const GROUPS_KEY = 'pixelAvatars.closedGroups';
   Where the head ends: moved by dragging the dashed line on the drawing, or
   a row at a time — above it moves as the head when it breathes and turns.
 */
-const HeadLine = ({ row, moving, setMoving, set, t }: { row: number; moving: boolean; setMoving: (v: boolean) => void; set: (row: number) => void; t: any }) => (
+const HeadLine = ({ row, last = 99, moving, setMoving, set, t }: { row: number; last?: number; moving: boolean; setMoving: (v: boolean) => void; set: (row: number) => void; t: any }) => (
   <div className="space-y-1.5" data-pixel-head-line>
     <span className={tag}>{fill(t.pixelHeadEnds || 'The head ends at row {n}', { n: row })}</span>
     <p className="text-[9px] text-zinc-600 leading-relaxed">{t.pixelHeadLineHint || 'The dashed blue line on the drawing. Above it moves as the head when it breathes and turns.'}</p>
@@ -124,13 +124,15 @@ const HeadLine = ({ row, moving, setMoving, set, t }: { row: number; moving: boo
         {moving ? (t.pixelDone || 'Done') : (t.pixelHeadMove || 'Move it on the drawing')}
       </button>
       <button onClick={() => set(row - 1)} disabled={row <= 10} className={small} title={t.pixelHeadUp || 'One row up'} data-pixel-head-up>−</button>
-      <button onClick={() => set(row + 1)} disabled={row >= 99} className={small} title={t.pixelHeadDown || 'One row down'} data-pixel-head-down>+</button>
+      <button onClick={() => set(row + 1)} disabled={row >= last} className={small} title={t.pixelHeadDown || 'One row down'} data-pixel-head-down>+</button>
     </div>
   </div>
 );
 
 export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, startWithPicture = false, onPictureStarted, t }: Props) => {
   const [draft, setDraft] = useState<PixelAvatarDef>(kit);
+  // How many pixels across the drawing is: 100, or more for one drawn bigger.
+  const N = draft.size || 100;
   const [dirty, setDirtyState] = useState(false);
   const [past, setPast] = useState<PixelAvatarDef[]>([]);
   const [future, setFuture] = useState<PixelAvatarDef[]>([]);
@@ -143,8 +145,8 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
   useEffect(() => {
     const w = canvasColumn.current?.clientWidth || 0;
     const h = typeof window !== 'undefined' ? window.innerHeight * 0.75 : 0;
-    if (w) setZoom(Math.max(3, Math.min(12, Math.floor(w / 100), h ? Math.floor(h / 100) : 12)));
-  }, []);
+    if (w) setZoom(Math.max(2, Math.min(12, Math.floor(w / N), h ? Math.floor(h / N) : 12)));
+  }, [N]);
   const [grid, setGrid] = useState(true);
   const [mirror, setMirror] = useState(false);
   // Where the mirror line is, for this avatar, remembered in this browser; null is the middle of the grid.
@@ -475,7 +477,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
     // An outfit's own face is drawn under its glasses: they show faintly over it.
     if (tgt.kind === 'own-face') {
       const glasses = draft.outfits.find((o) => o.name === tgt.outfit)?.ownFace?.glasses || [];
-      return { rows: layPatches(Array.from({ length: 100 }, () => '.'.repeat(100)), glasses) as string[], parts: draft.parts, x0: 0, y0: 0, scale: 1, alpha: 0.45 };
+      return { rows: layPatches(Array.from({ length: N }, () => '.'.repeat(N)), glasses) as string[], parts: draft.parts, x0: 0, y0: 0, scale: 1, alpha: 0.45 };
     }
     if (tgt.kind === 'frame') {
       const layers: PixelLayer[] = [];
@@ -711,7 +713,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
         <button onClick={() => setMirror((m) => !m)} title={t.pixelMirror || 'Draw both sides at once, mirrored across the middle'} className={`w-8 h-8 flex items-center justify-center rounded-lg border ${mirror ? 'border-current-accent text-current-accent' : 'border-zinc-800 text-zinc-500'}`} data-pixel-mirror><FlipHorizontal size={13} /></button>
         {mirror && !hatPic && (
           <span className="flex items-center gap-1" data-pixel-mirror-line>
-            <input type="number" step={0.5} min={0} max={99} value={mirrorAxis ?? 49.5} onChange={(e) => setMirrorAxis(Math.max(0, Math.min(99, Math.round(Number(e.target.value) * 2) / 2)))} title={t.pixelMirrorLine || 'Where the mirror line is: a column, or between two (49.5 is the middle)'} className="w-16 bg-zinc-950/60 border border-zinc-800 rounded-md px-1.5 py-1 text-[10px] text-zinc-300 outline-none" data-pixel-mirror-axis />
+            <input type="number" step={0.5} min={0} max={N - 1} value={mirrorAxis ?? (N - 1) / 2} onChange={(e) => setMirrorAxis(Math.max(0, Math.min(N - 1, Math.round(Number(e.target.value) * 2) / 2)))} title={t.pixelMirrorLine || 'Where the mirror line is: a column, or between two (49.5 is the middle)'} className="w-16 bg-zinc-950/60 border border-zinc-800 rounded-md px-1.5 py-1 text-[10px] text-zinc-300 outline-none" data-pixel-mirror-axis />
             <button onClick={() => setMirrorAxis(drawnMiddle(draft.base) as number)} className={small} title={t.pixelMirrorMiddleHint || 'Put the line down the middle of what is drawn'} data-pixel-mirror-middle>{t.pixelMirrorMiddle || 'Middle of the drawing'}</button>
           </span>
         )}
@@ -924,7 +926,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
           {referencing && (
             <PixelReferencePanel
               reference={reference} setReference={setReference} image={referenceImage} moving={movingReference} setMoving={setMovingReference}
-              listAssets={listAssets} uploadAsset={uploadAsset} onClose={() => { setReferencing(false); setMovingReference(false); }} t={t}
+              listAssets={listAssets} uploadAsset={uploadAsset} onClose={() => { setReferencing(false); setMovingReference(false); }} size={N} t={t}
             />
           )}
           {importing && <PixelImport draft={draft} target={tgt} onApply={commit} onClose={() => setImporting(false)} ownColours={startWithPicture} t={t} />}
@@ -1143,7 +1145,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
                         <BoxSelect size={11} /> {t.pixelOwnFaceBoxDraw || 'Draw its box'}
                       </button>
                       <span className="text-[10px] text-zinc-500">{t.pixelLashesTo || 'Lashes to row'}</span>
-                      <input type="number" min={0} max={99} value={openOutfit.lashesTo ?? ''} placeholder={String(draft.eyes?.lashes?.[1] ?? '')} onChange={(e) => commit(setOwnFaceBox(draft, openOutfit.name, { lashesTo: e.target.value === '' ? null : Number(e.target.value) }))} className={`${box} w-16`} data-pixel-own-face-lashes />
+                      <input type="number" min={0} max={N - 1} value={openOutfit.lashesTo ?? ''} placeholder={String(draft.eyes?.lashes?.[1] ?? '')} onChange={(e) => commit(setOwnFaceBox(draft, openOutfit.name, { lashesTo: e.target.value === '' ? null : Number(e.target.value) }))} className={`${box} w-16`} data-pixel-own-face-lashes />
                     </div>
                     <div className="flex flex-wrap gap-1">
                       <button onClick={() => setTarget({ kind: 'own-glasses', outfit: openOutfit.name })} className={small} data-pixel-own-glasses>{t.pixelOwnGlasses || 'Its glasses'}</button>
@@ -1391,7 +1393,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
           )}
           {tgt.kind === 'base' && (
             <div className="space-y-2 rounded-xl border border-zinc-800 p-3">
-              <HeadLine row={draft.split?.headLastRow ?? 99} moving={headMoving} setMoving={setHeadMoving}
+              <HeadLine row={draft.split?.headLastRow ?? N - 1} last={N - 1} moving={headMoving} setMoving={setHeadMoving}
                 set={(row) => commit({ ...draft, split: { ...draft.split, headLastRow: row } })} t={t} />
 
               <label className="flex items-center gap-1.5 text-[10px] text-zinc-400">
@@ -1427,7 +1429,7 @@ export const PixelEditor = ({ kit, request, onDirty, listAssets, uploadAsset, st
           )}
           {tgt.kind === 'front' && draft.turn && (
             <div className="rounded-xl border border-zinc-800 p-3" data-pixel-front-head>
-              <HeadLine row={draft.turn.front.headLastRow} moving={headMoving} setMoving={setHeadMoving}
+              <HeadLine row={draft.turn.front.headLastRow} last={N - 1} moving={headMoving} setMoving={setHeadMoving}
                 set={(row) => commit(setTurn(draft, { frontHeadLastRow: row }) as PixelAvatarDef)} t={t} />
             </div>
           )}

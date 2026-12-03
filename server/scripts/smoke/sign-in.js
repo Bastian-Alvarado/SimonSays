@@ -89,6 +89,16 @@ function connect({ headers = {}, query = '' } = {}) {
     ws.on('error', () => {});
   });
 }
+/*
+  How a connection closed, once it has — or null if it is still open after
+  `ms`. Waited for rather than a fixed pause: what a server lets go of closes
+  once what it was already sending has gone, and a full snapshot (a pixel
+  avatar with every move of the video kit in it) takes a while to send.
+*/
+const closedWithin = async (conn, ms = 3000) => {
+  for (const until = Date.now() + ms; conn.closed === null && Date.now() < until;) await wait(20);
+  return conn.closed;
+};
 const closeAll = (...conns) => conns.forEach((c) => { try { c.ws.close(); } catch { /* gone */ } });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -164,6 +174,8 @@ test('while it is off, nobody "open" sees the owner key or changes a key; this b
 
 const onEnable = await ownerConn.ask(C2S.AUTH, { op: 'enable', on: true });
 await wait(400);
+// Waited for, as the others below are: every screen is sent every pixel avatar, and a bigger snapshot makes a close come later.
+const claimedConnClosed = await closedWithin(claimedConn);
 const offConnAfter = offConn.closed;
 const { ownerKey, pageKey } = auth.authState({ role: 'owner', via: 'session' });
 const claimedAfter = await http('/api/snapshot', { headers: { Cookie: claimedCookie } });
@@ -176,7 +188,7 @@ const badCookieOn = await connect({ headers: { Cookie: 'x=%' } });
 test('switching on ends every sign-in made while it was off but the streamer\'s own, at once, and changes the owner key', () => {
   assert.equal(onEnable.payload.ownerKey, ownerKey, 'the streamer is shown the new key');
   assert.notEqual(ownerKey, keyBefore);
-  assert.equal(claimedConn.closed, 4401, 'its open connection let go');
+  assert.equal(claimedConnClosed, 4401, 'its open connection let go');
   assert.equal(claimedAfter.status, 401);
   assert.equal(keySessionAfter.status, 401);
   assert.equal(oldKey.status, 401, 'the old key opens nothing');
@@ -501,8 +513,7 @@ const keptWhenDown = await auth.recheckMod(modWho);
 auth._test.setFetch(twitchStandIn);
 const keptStale = await auth.recheckMod(modWho);
 const modGone = !auth._test.sessions()[modSessionId];
-await wait(50);
-const modConnLetGo = modConn.closed;
+const modConnLetGo = await closedWithin(modConn);
 const modApiAfter = await http('/api/assets', { headers: { Cookie: modCookie } });
 moderated[200] = [{ broadcaster_id: '100' }];
 
@@ -510,8 +521,7 @@ moderated[200] = [{ broadcaster_id: '100' }];
 const modBack = await http('/auth/twitch', { method: 'POST', body: { token: 'tok-mod' } });
 const modBackConn = await connect({ headers: { Cookie: cookieOf(modBack.cookie) } });
 const blockedNow = (await ownerConn.ask(C2S.MODERATORS, { op: 'block', userId: '200', login: 'modone' })).payload;
-await wait(50);
-const blockedConnClosed = modBackConn.closed;
+const blockedConnClosed = await closedWithin(modBackConn);
 const blockedSignIn = await http('/auth/twitch', { method: 'POST', body: { token: 'tok-mod' } });
 const unblocked = (await ownerConn.ask(C2S.MODERATORS, { op: 'unblock', userId: '200' })).payload;
 const backAgain = await http('/auth/twitch', { method: 'POST', body: { token: 'tok-mod' } });
@@ -529,8 +539,7 @@ test('a moderator turned away is signed out at once and cannot sign in until let
 
 // The page key changed: the pages on the old one are let go, and the old key no longer opens anything.
 const newPage = await ownerConn.ask(C2S.AUTH, { op: 'new-key', which: 'pageKey' });
-await wait(100);
-const oldPageClosed = pageConn.closed;
+const oldPageClosed = await closedWithin(pageConn);
 const oldPageAssets = await http(`/api/assets?key=${encodeURIComponent(pageKey)}`);
 
 // Signing out, and the owner key as the way back in.
@@ -540,16 +549,15 @@ const keyConn = await connect({ headers: { Cookie: keyCookie } });
 const meRenewed = await http('/auth/me', { headers: { Cookie: keyCookie } });
 const out = await http('/auth/signout', { method: 'POST', headers: { Cookie: keyCookie } });
 const afterOut = await http('/api/snapshot', { headers: { Cookie: keyCookie } });
-await wait(50);
-const keyConnAfterOut = keyConn.closed;
+const keyConnAfterOut = await closedWithin(keyConn);
 // A new owner key ends the sign-ins made with the old one, but not the streamer's Twitch one asking for it.
 const keyIn2 = await http('/auth/owner-key', { method: 'POST', body: { key: ownerKey } });
 // A connection opened with the old key as a header: no sign-in of its own to end, so let go by the key changing.
 const headerConn = await connect({ headers: { Authorization: `Bearer ${ownerKey}` } });
 const headerSaw = headerConn.me?.role || '';
 const rotated = await ownerConn.ask(C2S.AUTH, { op: 'new-key', which: 'ownerKey' });
+const headerConnAfterRotate = await closedWithin(headerConn);
 await wait(50);
-const headerConnAfterRotate = headerConn.closed;
 const askerAfterRotate = ownerConn.closed;
 const afterRotate = await http('/api/snapshot', { headers: { Cookie: cookieOf(keyIn2.cookie) } });
 const ownerAfterRotate = await http('/api/snapshot', { headers: { Cookie: ownerCookie } });

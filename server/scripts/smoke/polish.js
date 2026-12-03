@@ -63,8 +63,8 @@ test('an avatar can be outlined for a dark background, one of its own pixels thi
   assert.ok(!('outline' in layer('white')), 'a colour that is not one was kept');
   assert.ok(!('outline' in layer(undefined)), 'a layer from before the outline gained one');
   const avatar = read('../../web/components/AvatarLayer.tsx');
-  // A hundredth of the drawing's width, worked out as its box is.
-  assert.ok(avatar.includes('const dot = `min(1cqw, calc(${label ? 82 : 100}cqh / ${100 + headroom}))`;'));
+  // One pixel of the drawing's width (a hundredth, or less for a pixel avatar drawn bigger), worked out as its box is.
+  assert.ok(avatar.includes('const dot = `min(${+(100 / N).toFixed(4)}cqw, calc(${label ? 82 : 100}cqh / ${N + headroom}))`;'));
   assert.ok(avatar.includes('...(outline ? { filter: outline } : {})'));
   const panel = read('../../web/components/AvatarLayerPanel.tsx');
   assert.ok(panel.includes("patch({ outline: v ? (config.outline || '#ffffff') : '' })"), 'there is no switch for it');

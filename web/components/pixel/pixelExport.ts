@@ -10,7 +10,7 @@
  * Pictures are drawn from the same SVG the tab draws (pixelSvg), turned
  * into pixels by the browser; the GIF is written by shared/gif.js.
  */
-import { pixelSvg, pixelActionFrames, pixelColours } from '../../../shared/pixel-avatars.js';
+import { pixelSvg, pixelActionFrames, pixelColours, pixelSize } from '../../../shared/pixel-avatars.js';
 import { encodeGif } from '../../../shared/gif.js';
 import { pixelFaceName } from '../pixelNames';
 import type { PixelAvatarDef } from '../../types';
@@ -57,7 +57,7 @@ export function avatarFromFile(text: string, id: string): any {
 /** The avatar drawn onto a canvas, as it looks. */
 async function canvasOf(kit: PixelAvatarDef, look: Look, action: { name: string; frame: number } | null = null): Promise<HTMLCanvasElement> {
   const scale = Math.max(1, Math.round(look.scale || 8));
-  const svg = pixelSvg(kit, { faces: look.faces || ['neutral'], extras: look.extras || [], outfit: look.outfit || '', colours: look.colours || {}, size: 100 * scale, action }) as string;
+  const svg = pixelSvg(kit, { faces: look.faces || ['neutral'], extras: look.extras || [], outfit: look.outfit || '', colours: look.colours || {}, size: (pixelSize(kit) as number) * scale, action }) as string;
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {

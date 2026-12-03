@@ -58,7 +58,7 @@ export const PixelSetup = ({ draft, commit, t }: Props) => {
   const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const setC = (changes: Partial<NonNullable<PixelAvatarDef['colouring']>>) => commit(setColouring(draft, { ...(C || { main: draft.parts[0].id, coloured: [], eyes: [], suit: null }), ...changes }));
   const setE = (changes: Record<string, any>) => commit(setEyes(draft, { ...E, ...changes }));
-  const num = (v: string, lo = 0, hi = 99) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+  const num = (v: string, lo = 0, hi = (draft.size || 100) - 1) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
   const crop = pixelFaceCrop(draft);
 
   return (

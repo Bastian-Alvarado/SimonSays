@@ -64,7 +64,8 @@ export function setMetersWanted(on) {
  * Mirrors the shape the UI reads: `obsData.scenes[].sceneName`,
  * `obsData.sources[].inputName/.inputKind`, `obsData.currentScene`,
  * `obsData.obsVersion`, `obsData.streamStatus.active`,
- * `obsData.recordingStatus.active`.
+ * `obsData.recordingStatus.active`, and `obsData.transitions[].transitionName`
+ * for a scene step that names one.
  *
  * These are raw obs-websocket shapes on purpose — flattening scenes to plain
  * strings previously produced empty dropdowns, and omitting streamStatus /
@@ -77,6 +78,7 @@ const emptyState = () => ({
   obsVersion: '',
   streamStatus: { active: false },
   recordingStatus: { active: false },
+  transitions: [],
 });
 
 let obsState = emptyState();
@@ -218,6 +220,16 @@ function wireEvents() {
     }));
   });
 
+  // A transition finishing, and a media source reaching its end: what a switch with a stinger waits for.
+  obs.on('SceneTransitionEnded', ({ transitionName }) => bus.emit('obs:transition-ended', transitionName));
+  obs.on('MediaInputPlaybackEnded', ({ inputName }) => bus.emit('obs:media-ended', inputName));
+  /*
+    A transition picked in OBS — the moment one just made there shows up, as
+    OBS sends nothing when one is added: the list a scene step chooses from,
+    fresh. Not for the swaps a switch naming one makes itself.
+  */
+  obs.on('CurrentSceneTransitionChanged', () => { if (!swapping) refreshState().catch(() => {}); });
+
   obs.on('SceneItemCreated', () => itemIdCache.clear());
   obs.on('SceneItemRemoved', () => itemIdCache.clear());
   obs.on('SceneListChanged', () => { itemIdCache.clear(); refreshState().catch(() => {}); });
@@ -236,9 +248,10 @@ async function refreshState() {
     obs.call('GetVersion'),
     obs.call('GetStreamStatus'),
     obs.call('GetRecordStatus'),
+    obs.call('GetSceneTransitionList'),
   ]);
 
-  const [scenes, inputs, version, stream, record] = results;
+  const [scenes, inputs, version, stream, record, transitions] = results;
 
   if (scenes.status === 'fulfilled') {
     next.scenes = scenes.value.scenes ?? [];
@@ -248,6 +261,9 @@ async function refreshState() {
   if (version.status === 'fulfilled') next.obsVersion = version.value.obsVersion ?? '';
   if (stream.status === 'fulfilled') next.streamStatus = { active: Boolean(stream.value.outputActive) };
   if (record.status === 'fulfilled') next.recordingStatus = { active: Boolean(record.value.outputActive) };
+  if (transitions.status === 'fulfilled') {
+    next.transitions = (transitions.value.transitions ?? []).map((tr) => ({ transitionName: tr.transitionName, transitionKind: tr.transitionKind }));
+  }
 
   for (const r of results) {
     if (r.status === 'rejected') log.debug('OBS state query failed:', r.reason?.message);
@@ -274,9 +290,100 @@ async function itemId(sceneName, sourceName, canvasUuid = '') {
 
 // ------------------------------------------------------------------ actions
 
-export async function setScene(sceneName) {
-  await ensure().call('SetCurrentProgramScene', { sceneName });
+/*
+  The longest a switch keeps OBS on a transition it was asked for, waiting
+  for OBS to say it finished, before putting the usual one back anyway. A
+  stinger runs a few seconds; this only matters when the end never comes.
+*/
+export const TRANSITION_WAIT = { maxMs: 10_000 };
+
+/** Resolves on the first `event` whose payload `match` accepts, or after `ms`; true if it came. */
+function heard(event, match, ms) {
+  return new Promise((resolve) => {
+    let off = () => {};
+    const timer = setTimeout(() => { off(); resolve(false); }, ms);
+    off = bus.on(event, (payload) => {
+      if (!match(payload)) return;
+      clearTimeout(timer);
+      off();
+      resolve(true);
+    });
+  });
 }
+
+/*
+  Switch scene, with whatever transition OBS has selected — or, with
+  `transition`, with that one for this switch only: a stinger for one
+  command, while every other switch keeps the streamer's usual. OBS has no
+  way to name a transition for a single switch, so it is selected, the scene
+  switched, and the usual one put back once OBS says the transition ended.
+  Switching to the scene already on air changes nothing, so there is no
+  transition to wait for and none is selected.
+*/
+export async function setScene(sceneName, { transition = '' } = {}) {
+  const o = ensure();
+  if (!transition) {
+    await o.call('SetCurrentProgramScene', { sceneName });
+    return;
+  }
+  // One at a time: a second switch reading "the usual" mid-swap would read the first one's stinger, and put that back.
+  const turn = swaps.then(() => switchWith(o, sceneName, transition));
+  swaps = turn.catch(() => {});
+  return turn;
+}
+
+/** Switches naming a transition, run one after the other; and whether one is swapping OBS's transition now. */
+let swaps = Promise.resolve();
+let swapping = false;
+
+async function switchWith(o, sceneName, transition) {
+  const { currentSceneTransitionName: usual } = await o.call('GetSceneTransitionList');
+  const onAir = obsState.currentScene || (await o.call('GetCurrentProgramScene')).currentProgramSceneName;
+  if (usual === transition || onAir === sceneName) {
+    await o.call('SetCurrentProgramScene', { sceneName });
+    return;
+  }
+  swapping = true;
+  try {
+    await o.call('SetCurrentSceneTransition', { transitionName: transition });
+    const ended = heard('obs:transition-ended', () => true, TRANSITION_WAIT.maxMs);
+    await o.call('SetCurrentProgramScene', { sceneName });
+    await ended;
+  } finally {
+    if (usual && obs === o && status === 'connected') {
+      await o.call('SetCurrentSceneTransition', { transitionName: usual }).catch((err) => log.warn(`could not put the transition back to ${usual}: ${err.message}`));
+    }
+    swapping = false;
+  }
+}
+
+/*
+  A media source played from the top, shown in its scene first: a stinger
+  that lives in OBS, played by Omnilayer (engine/omnilayer.js). Answers how
+  long it runs, in ms, when OBS knows yet — 0 when it does not.
+*/
+export async function playMedia(sceneName, inputName) {
+  const scene = await sceneOrOnAir(sceneName);
+  const id = await itemId(scene, inputName);
+  const o = ensure();
+  await o.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: id, sceneItemEnabled: true });
+  try {
+    await o.call('TriggerMediaInputAction', { inputName, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' });
+  } catch (err) {
+    // Not something that plays (a capture chosen by mistake): hidden again, not left over the stream.
+    await o.call('SetSceneItemEnabled', { sceneName: scene, sceneItemId: id, sceneItemEnabled: false }).catch(() => {});
+    throw err;
+  }
+  try {
+    const { mediaDuration } = await o.call('GetMediaInputStatus', { inputName });
+    return Number(mediaDuration) > 0 ? Number(mediaDuration) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Resolves when a media source reaches its end, or after `ms`; true if it did. */
+export const mediaEnded = (inputName, ms) => heard('obs:media-ended', (name) => name === inputName, ms);
 
 /*
   The scene a step names, or the one on air when it names none. A Show/Hide
@@ -577,6 +684,8 @@ export const isConnected = () => status === 'connected';
 
 export const service = {
   setScene, setSourceVisible, setText, setFilterEnabled,
+  // A stinger that lives in OBS, for Omnilayer: played from the top, and its end.
+  playMedia, mediaEnded,
   toggleSourceVisible, toggleFilter, toggleMuted,
   setVolumeDb, setMuted, saveReplayBuffer, stopStream, setBrowserUrl, setTransform, setMetersWanted,
   placeSource, videoSize, sceneSources, currentScene, isConnected,

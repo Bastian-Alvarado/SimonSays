@@ -77,10 +77,12 @@ interface Props {
   listAssets?: () => Promise<any[]>;
   uploadAsset?: (file: File) => Promise<any>;
   onClose: () => void;
+  /** How many pixels across the drawing is, to fit a picture to it. */
+  size?: number;
   t: any;
 }
 
-export const PixelReferencePanel = ({ reference, setReference, image, moving, setMoving, listAssets, uploadAsset, onClose, t }: Props) => {
+export const PixelReferencePanel = ({ reference, setReference, image, moving, setMoving, listAssets, uploadAsset, onClose, size = 100, t }: Props) => {
   const [busy, setBusy] = useState('');
   const [choosing, setChoosing] = useState(false);
   const [uploads, setUploads] = useState<{ url: string; name?: string }[]>([]);
@@ -89,7 +91,7 @@ export const PixelReferencePanel = ({ reference, setReference, image, moving, se
   useEffect(() => {
     if (!fitting || !image) return;
     setFitting(false);
-    setReference((r) => (r ? { ...r, ...fitReference(image.naturalWidth, image.naturalHeight) } : r));
+    setReference((r) => (r ? { ...r, ...fitReference(image.naturalWidth, image.naturalHeight, size) } : r));
   }, [fitting, image]);
   useEffect(() => {
     if (!choosing || !listAssets) return;
@@ -164,7 +166,7 @@ export const PixelReferencePanel = ({ reference, setReference, image, moving, se
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button onClick={() => setMoving(!moving)} className={`${small} ${moving ? 'border-sky-400 text-sky-300' : ''}`} data-pixel-reference-move><Move size={11} /> {moving ? (t.pixelReferenceMoving || 'Dragging moves it — click to draw again') : (t.pixelReferenceMove || 'Drag to move it')}</button>
-            <button onClick={() => { if (image) set(fitReference(image.naturalWidth, image.naturalHeight)); }} disabled={!image} className={small} data-pixel-reference-fit><Maximize size={11} /> {t.pixelReferenceFit || 'Fit to the drawing'}</button>
+            <button onClick={() => { if (image) set(fitReference(image.naturalWidth, image.naturalHeight, size)); }} disabled={!image} className={small} data-pixel-reference-fit><Maximize size={11} /> {t.pixelReferenceFit || 'Fit to the drawing'}</button>
             <button onClick={() => { setReference(null); setMoving(false); }} className={`${small} hover:text-rose-400`} data-pixel-reference-remove><Trash2 size={11} /> {t.pixelReferenceRemove || 'Take it away'}</button>
           </div>
         </>

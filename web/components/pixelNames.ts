@@ -44,6 +44,22 @@ export function pixelActionLabel(kit: PixelAvatarDef | null | undefined, name: s
   return kit?.actions.find((a) => a.name === name)?.label || avatarActionNames(t)[name] || name;
 }
 
+/*
+  An emoji for a deck button that plays something an avatar does, by what
+  it is called: the usual names a drawing's moves have. Anything else gets
+  the sparkle every such button had.
+*/
+const ACTION_ICONS: Record<string, string> = {
+  wave: '👋', drink: '🥤', celebrate: '🎉', thumbs: '👍', facepalm: '🤦', laugh: '😂', love: '😍', cry: '😭',
+  scared: '😱', nervous: '😅', blush: '😊', yawn: '🥱', mindblown: '🤯', smug: '😏', shout: '📢', whisper: '🤫',
+  sleep: '😴', nod: '👍', shake: '🙅', think: '🤔', glint: '👓', wink: '😉', bounce: '🦘', surprised: '😮', wow: '🤩',
+  sad: '😢', angry: '😠', dizzy: '😵', peek: '🙈', look: '👀', looksweep: '👀',
+  lookup: '⬆️', lookupright: '↗️', lookright: '➡️', lookdownright: '↘️', lookdown: '⬇️', lookdownleft: '↙️', lookleft: '⬅️', lookupleft: '↖️',
+  'talk-angry': '😤', 'talk-sad': '😞', 'talk-surprised': '😲', 'talk-love': '🥰', 'talk-starstruck': '🤩', 'talk-thinking': '🤔',
+  happy: '😊', ko: '💫', unimpressed: '😑', focused: '🧐', 'talk-focused': '🧐',
+};
+export const pixelActionIcon = (name: string): string => ACTION_ICONS[name] || '✨';
+
 /** The faces offered to choose from: the drawing itself, then its own, without the in-between ones the living avatar uses by itself. */
 export function pixelFaceChoices(kit: PixelAvatarDef): string[] {
   return ['neutral', ...kit.faces.map((f) => f.name).filter((n) => !['blink-half', 'talking-soft', 'talking-loud'].includes(n))];
@@ -57,8 +73,9 @@ export function pixelFaceChoices(kit: PixelAvatarDef): string[] {
  */
 export function pixelFaceCrop(kit: PixelAvatarDef): string {
   if (kit.example === 'simonsays') return '22 34 48 44';
-  const last = Math.min(99, Math.max(0, kit.split?.headLastRow ?? 99));
-  let x0 = 100; let y0 = 100; let x1 = -1; let y1 = -1;
+  const N = kit.size || 100;
+  const last = Math.min(N - 1, Math.max(0, kit.split?.headLastRow ?? N - 1));
+  let x0 = N; let y0 = N; let x1 = -1; let y1 = -1;
   kit.base.forEach((row, y) => {
     if (y > last) return;
     for (let x = 0; x < row.length; x += 1) {
@@ -66,7 +83,7 @@ export function pixelFaceCrop(kit: PixelAvatarDef): string {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
   });
-  if (x1 < 0) return '0 0 100 100';
+  if (x1 < 0) return `0 0 ${N} ${N}`;
   let w = x1 - x0 + 3; let h = y1 - y0 + 3;
   // The thumbnail is 48 wide to 44 tall.
   if (w / h < 48 / 44) w = (h * 48) / 44; else h = (w * 44) / 48;

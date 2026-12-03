@@ -13,7 +13,7 @@
  * the marks that float over it.
  */
 import React, { useMemo } from 'react';
-import { pixelGrid, pixelSplit, pixelPaths, pixelHatWorn, pixelHatPaths, pixelHeadroom, pixelBubblePaths } from '../../shared/pixel-avatars.js';
+import { pixelGrid, pixelSplit, pixelPaths, pixelHatWorn, pixelHatPaths, pixelHeadroom, pixelBubblePaths, pixelSize } from '../../shared/pixel-avatars.js';
 import type { AvatarPose } from './PixelAvatar';
 import type { PixelAvatarDef } from '../types';
 
@@ -40,23 +40,28 @@ interface Props {
   facing?: 'left' | 'front' | 'right' | null;
   /** A frame of something it does, over everything else. */
   action?: { name: string; frame: number } | null;
+  /** A frame of one of its loops (resting, or a face, moving): the drawing as it is then, the faces laid over it. */
+  loop?: { name: string; frame: number } | null;
 }
 
-export const PixelKitAvatar = ({ kit, faces = 'neutral', extras = [], colours = {}, className, style, crop, outfit = '', eyes, bubble = 0, pose, facing = null, action = null }: Props) => {
+export const PixelKitAvatar = ({ kit, faces = 'neutral', extras = [], colours = {}, className, style, crop, outfit = '', eyes, bubble = 0, pose, facing = null, action = null, loop = null }: Props) => {
   const faceKey = ([] as string[]).concat(faces).join('+');
   const extraKey = extras.join('+');
   const eyeKey = eyes ? `${eyes.look || ''}|${eyes.sparkle || ''}|${eyes.half ? 1 : 0}` : '';
   const actionKey = action ? `${action.name}:${action.frame}` : '';
+  const loopKey = loop ? `${loop.name}:${loop.frame}` : '';
   const groups = useMemo((): Record<'body' | 'head' | 'carried', Record<string, string>> => {
-    const grid = pixelGrid(kit, { faces: faceKey.split('+'), extras: extraKey ? extraKey.split('+') : [], outfit, eyes, action, facing }) as string[];
+    const grid = pixelGrid(kit, { faces: faceKey.split('+'), extras: extraKey ? extraKey.split('+') : [], outfit, eyes, action, facing, loop }) as string[];
     const split = pixelSplit(kit, grid, { facing }) as Record<'body' | 'head' | 'carried', string[]>;
     const paths = (rows: string[]) => pixelPaths(kit, rows) as Record<string, string>;
     return { body: paths(split.body), head: paths(split.head), carried: paths(split.carried) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kit, faceKey, extraKey, outfit, eyeKey, actionKey, facing]);
+  }, [kit, faceKey, extraKey, outfit, eyeKey, actionKey, loopKey, facing]);
   const deep = faceKey.split('+').includes('deep-sleep');
   const bubblePaths = useMemo(() => pixelBubblePaths(kit, deep ? bubble : 0) as Record<string, string>, [kit, deep, bubble]);
   const headroom = useMemo(() => pixelHeadroom(kit) as number, [kit]);
+  // How many pixels across its drawing is: 100, or more for one drawn bigger.
+  const N = pixelSize(kit) as number;
   const hat = facing === 'front' ? null : pixelHatWorn(kit, extras, outfit) as string | null;
   const hatPaths = useMemo(() => (hat ? pixelHatPaths(kit, hat) as Record<string, string> : {}), [kit, hat]);
   const overHat = useMemo(() => new Set(kit.overHat || []), [kit]);
@@ -80,7 +85,7 @@ export const PixelKitAvatar = ({ kit, faces = 'neutral', extras = [], colours = 
     : `translate(${pose?.turnX || 0} ${(pose?.turnY || 0) - (pose?.headUp || 0)})`;
   return (
     <svg
-      viewBox={crop || `0 ${-headroom} 100 ${100 + headroom}`} shapeRendering="crispEdges" preserveAspectRatio="xMidYMid meet"
+      viewBox={crop || `0 ${-headroom} ${N} ${N + headroom}`} shapeRendering="crispEdges" preserveAspectRatio="xMidYMid meet"
       className={className} style={{ display: 'block', width: '100%', height: '100%', ...style }}
       data-avatar="svg" data-avatar-kit={kit.id} data-avatar-action={action ? `${action.name}:${action.frame + 1}` : undefined}
       data-avatar-facing={facing || undefined}

@@ -390,7 +390,8 @@ test('the Pixel avatars screen takes the whole width, and which avatar is open i
   // The editor beside the colours from a laptop up, and opened as big as fits across and down.
   const editor = read('../../web/components/pixel/PixelEditor.tsx');
   assert.ok(editor.includes('xl:grid-cols-[11rem_minmax(0,1fr)_15rem]'));
-  assert.ok(editor.includes('Math.min(12, Math.floor(w / 100), h ? Math.floor(h / 100) : 12)'));
+  // As many screen pixels a pixel as fit its own size across and down (two at least, for one drawn bigger).
+  assert.ok(editor.includes('Math.max(2, Math.min(12, Math.floor(w / N), h ? Math.floor(h / N) : 12))'));
   assert.equal(read('../../web/constants.ts').split('    pixelNoOthers: ').length - 1, 2, 'pixelNoOthers is not in both languages');
 });
 
@@ -730,6 +731,11 @@ test('something a tab avatar does is a dock button of its own, played on every a
   assert.deepEqual([b.category, b.op, b.name, b.pixel], ['avatar', 'wave-hello', 'Wave hello', true]);
   assert.equal(docks.dockBuiltin('avatar_do:NOT OK'), null);
   assert.equal(docks.dockBuiltin('avatar_drink').op, 'drink', 'the built-in ones are as they were');
+  // Added from the deck screen, it comes with the move's own name and an emoji for it, not its id and a sparkle.
+  const view = fs.readFileSync(new URL('../../web/components/views/DockActionsView.tsx', SCRIPT_URL), 'utf8');
+  assert.ok(view.includes('addBuiltin(id, a.label, pixelActionIcon(a.name))'), 'a move added to the deck is named by its id');
+  const names = fs.readFileSync(new URL('../../web/components/pixelNames.ts', SCRIPT_URL), 'utf8');
+  assert.ok(names.includes("wave: '👋'") && names.includes("ACTION_ICONS[name] || '✨'"), 'moves have no emoji of their own');
 });
 
 let { avatar: dockPa } = edit.addAction(pixel.blankPixelAvatar('pa-dock', 'Docky'), { label: 'Wave hello' });
@@ -874,4 +880,102 @@ test('the list folds by group with counts, the preview sits over the drawing, an
   for (const key of ['pixelGroupOutfitsHint', 'pixelGroupFacesHint', 'pixelGroupExtrasHint', 'pixelGroupHatsHint', 'pixelGroupActionsHint', 'pixelSpecialList', 'pixelReadyTitle', 'pixelReadyLeft', 'pixelReadyDone', 'pixelStepDrawn', 'pixelStepHead', 'pixelStepTalking', 'pixelStepBlink', 'pixelStepFront', 'pixelPipTalk', 'pixelPipShow', 'pixelPartEffect', 'pixelPartOpacityNow', 'pixelStartStarterGo', 'pixelStartBlankHintStarter']) {
     assert.equal(strings.split(`    ${key}: `).length - 1, 2, `${key} is not in both languages`);
   }
+});
+
+test('a loop is the drawing as it moves: laid first, the talking mouth over it where its head is, and only kept when it has frames', () => {
+  const pa = pixel.cleanPixelAvatar({ ...pixel.blankPixelAvatar('loopy', 'Loopy'), faces: [{ name: 'talking', patches: [{ at: [10, 10], rows: ['S'] }] }],
+    loops: { rest: { from: 1, frames: [{ ms: 100, at: [0, 0], patches: [{ at: [0, 0], rows: ['H'] }] }, { ms: 200, at: [2, 1], patches: [] }] } } });
+  assert.equal(pixel.pixelLoop(pa, 'rest').from, 1);
+  assert.equal(pixel.pixelGrid(pa, { loop: { name: 'rest', frame: 0 } })[0][0], 'H', 'the loop frame is not drawn');
+  assert.equal(pixel.pixelGrid(pa, { loop: { name: 'rest', frame: 1 }, faces: ['talking'] })[11][12], 'S', 'the mouth did not move with the head');
+  assert.ok(!('loops' in pixel.cleanPixelAvatar(pixel.blankPixelAvatar('plain', 'Plain'))), 'an avatar without loops changed shape');
+  assert.throws(() => pixel.cleanPixelAvatar({ ...pixel.blankPixelAvatar('x', 'X'), loops: { nope: { frames: [{ ms: 100, patches: [] }] } } }), /no face/);
+  const layer = read('../../web/components/AvatarLayer.tsx');
+  assert.ok(layer.includes("(pixelLoop(kit, 'rest') ? 'rest' : null)") && layer.includes('action={acting} loop={looping}'), 'the living avatar does not play loops');
+});
+
+test('it talks through what it does: the mouth laid where each frame says, not where something covers it, and only over the face', () => {
+  const blank = pixel.blankPixelAvatar('talky', 'Talky');
+  const base = blank.base.map((row, y) => (y === 20 ? `${'P'.repeat(10)}${row.slice(10)}` : row));
+  const pa = pixel.cleanPixelAvatar({
+    ...blank, base, talkOver: 'p',
+    faces: [{ name: 'talking', patches: [] }],
+    actions: [{ name: 'nod', label: 'Nod', words: [], outfits: { '': [
+      { ms: 100, at: [1, 0], patches: [] },
+      { ms: 100, at: [1, 0], quiet: true, patches: [] },
+      { ms: 100, patches: [] },
+    ] } }],
+    loops: { rest: { from: 0, frames: [{ ms: 100, at: [0, 0], patches: [] }], talk: [[{ at: [0, 20], rows: ['PPI'] }], [{ at: [0, 20], rows: ['PPI'] }], [{ at: [0, 20], rows: ['PPI'] }]] } },
+  });
+  const said = (frame) => pixel.pixelGrid(pa, { action: { name: 'nod', frame }, faces: ['neutral', 'talking'] })[20].slice(0, 4);
+  assert.equal(said(0), 'PPPI', 'the mouth is not where the frame says it is');
+  assert.equal(said(1), 'PPPP', 'a covered mouth still talked');
+  assert.equal(said(2), 'PPPP', 'a frame that says nothing of its mouth talked');
+  assert.deepEqual(pa.actions[0].outfits[''].map((f) => [f.at || null, f.quiet || false]), [[[1, 0], false], [[1, 0], true], [null, false]]);
+  // Over the face's other colours (talkOver), only the mouth itself, not the skin it fills with.
+  const pale = pixel.cleanPixelAvatar({ ...pa, base: pa.base.map((row, y) => (y === 20 ? `pppp${row.slice(4)}` : row)) });
+  assert.equal(pixel.pixelGrid(pale, { action: { name: 'nod', frame: 0 }, faces: ['neutral', 'talking'] })[20].slice(0, 4), 'pppI', 'the mouth painted its fill over a pale face');
+});
+
+// ------------------------------------------------------------ a bigger drawing
+
+/** An avatar drawn `size` pixels across: a dot in the far corner, a face that paints past where 100 would end, and a move. */
+function drawnAt(size) {
+  const rows = Array.from({ length: size }, () => '.'.repeat(size));
+  rows[size - 1] = `${'.'.repeat(size - 1)}O`;
+  return {
+    id: `big-${size}`, name: `Big ${size}`, size,
+    parts: [{ id: 'outline', char: 'O', color: '#222222', name: 'Outline' }, { id: 'skin', char: 'P', color: '#eeccbb', name: 'Skin' }],
+    base: rows,
+    faces: [{ name: 'blink', patches: [{ at: [size - 10, 110], rows: ['PPP'] }] }],
+    actions: [{ name: 'nod', outfits: { '': [{ ms: 100, patches: [{ at: [size - 4, size - 4], rows: ['PPPP'] }] }] } }],
+    split: { headLastRow: size - 30 },
+  };
+}
+
+test('a pixel avatar can be drawn bigger than 100 pixels: it says its size, and every grid, place and limit follows it', () => {
+  const big = pixel.cleanPixelAvatar(drawnAt(184));
+  assert.equal(big.size, 184);
+  assert.equal(pixel.pixelSize(big), 184);
+  const rest = pixel.pixelGrid(big);
+  assert.equal(rest.length, 184);
+  assert.ok(rest.every((r) => r.length === 184));
+  assert.equal(rest[183][183], 'O', 'the far corner of the drawing is lost');
+  // A face and a frame paint past where a 100-pixel drawing would stop.
+  assert.equal(pixel.pixelGrid(big, { faces: ['blink'] })[110].slice(174, 177), 'PPP');
+  assert.equal(pixel.pixelGrid(big, { action: { name: 'nod', frame: 0 } })[180].slice(180, 184), 'PPPP');
+  // Split for breathing at its own head line, every part still its full width and height (two more for the body).
+  const split = pixel.pixelSplit(big, rest);
+  assert.equal(split.head.length, 184);
+  assert.equal(split.body.length, 186);
+  assert.equal(split.body[183][183], 'O');
+  // Saved as a picture at its own size, and drawn on screen in its own units.
+  assert.match(pixel.pixelSvg(big, { size: 368 }), /viewBox="0 0 184 184" width="368" height="368"/);
+  // One drawn at 100 is stored as it always was, with no size; a size the format cannot hold is refused, as is a drawing of the wrong size.
+  assert.equal('size' in pixel.cleanPixelAvatar(drawnAt(100)), false);
+  assert.throws(() => pixel.cleanPixelAvatar(drawnAt(pixel.PIXEL_SIZE_MAX + 1)), /its size/);
+  assert.throws(() => pixel.cleanPixelAvatar({ ...drawnAt(120), base: drawnAt(100).base }), /must be 120 rows/);
+  assert.throws(() => pixel.cleanPixelAvatar({ ...drawnAt(184), split: { headLastRow: 184 } }), /where the head ends/);
+  // It has as much more room as it has more pixels.
+  assert.equal(pixel.pixelBytesLimit(), pixel.PIXEL_LIMITS.bytes);
+  assert.equal(pixel.pixelBytesLimit(200), pixel.PIXEL_LIMITS.bytes * 4);
+});
+
+test('a bigger drawing is drawn on as a whole: paint, patches and what a frame paints reach its far side', () => {
+  const big = pixel.cleanPixelAvatar(drawnAt(150));
+  const painted = edit.paint(big, { kind: 'base' }, [[149, 0, 'P'], [120, 140, 'O']]);
+  assert.equal(painted.base[0][149], 'P', 'the drawing cannot be painted past 100');
+  assert.equal(painted.base[140][120], 'O');
+  const faced = edit.paint(big, { kind: 'face', name: 'blink' }, [[130, 145, 'O']]);
+  assert.equal(pixel.pixelGrid(faced, { faces: ['blink'] })[145][130], 'O', 'a face cannot be painted past 100');
+  assert.equal(edit.framePixels(big, 'nod', '', 0).length, 150);
+  assert.equal(edit.differingPixels(big, painted, { kind: 'base' }), 2);
+});
+
+test('a pixel avatar with no face to sleep in never dozes off, so a face or an alert never startles it first', () => {
+  const layer = fs.readFileSync(new URL('../../web/components/AvatarLayer.tsx', SCRIPT_URL), 'utf8');
+  assert.ok(layer.includes("const canSleep = !kit || pixelHasFace(kit, 'sleepy') || pixelHasFace(kit, 'deep-sleep');"), 'an avatar without sleep faces still dozes off');
+  assert.ok(layer.includes('const sleep = useDozing(speaking, config.talkWith && canSleep ? (config.sleepAfter ?? 3) : 0);'), 'dozing does not ask whether it can sleep');
+  // The startle comes only from sleep: awake, nothing startles it.
+  assert.ok(layer.includes('const startled = useStartle((AVATAR_SLEEP_FACES as string[]).includes(resting), wakeKey);'));
 });

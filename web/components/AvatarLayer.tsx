@@ -16,7 +16,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelAvatar } from './PixelAvatar';
 import { PixelKitAvatar } from './PixelKitAvatar';
-import { pixelColours, pixelFacesNow, pixelActionFrames, pixelTurns, pixelHats, pixelHasFace, pixelHeadroom, pixelOutfit } from '../../shared/pixel-avatars.js';
+import { pixelColours, pixelFacesNow, pixelActionFrames, pixelTurns, pixelHats, pixelHasFace, pixelHeadroom, pixelOutfit, pixelLoop, pixelSize } from '../../shared/pixel-avatars.js';
 import type { PixelAvatarDef } from '../types';
 import { avatarColours, avatarFacesNow, AVATAR_HATS, avatarReactionFor, avatarLookToward, avatarOverwhelmed, avatarRestingFace, avatarSleepState, AVATAR_SLEEP_FACES, AVATAR_STARTLE_MS, AVATAR_HYPE_MS, AVATAR_OVERWHELM, AVATAR_REACTION_DEFAULTS, AVATAR_EXPRESSIONS_LIST, AVATAR_WATCHES, AVATAR_BREATH_MS, AVATAR_BUBBLE_BREATH, AVATAR_BREATH, AVATAR_DOZING_BREATH, AVATAR_HEAD_FOLLOW_MS, avatarHeadTurn, AVATAR_HEADROOM, AVATAR_DIZZY_ROCK_MS, AVATAR_DIZZY_LOLL, AVATAR_SHAKE_OFF, avatarLollAt, avatarRegularTurns, AVATAR_TURN_STEP_MS, avatarActionFrames } from '../../shared/avatar.js';
 
@@ -366,31 +366,63 @@ export const LivingAvatar = ({
   const acting = doing && frameNow ? doing : null;
 
   /*
+    A pixel avatar's loops: the face it shows now, moving as it was drawn to
+    (hearts that float up, a quicker bob), or, resting, its resting loop. A
+    loop is the whole of how it moves then — its own breathing, blinks and
+    bob — so none of this avatar's own is laid on top; talking lays only the
+    mouth over each frame, where that frame's head is. Round and round from
+    the frame it starts again at, until the face changes.
+  */
+  const moodNow = reaction || expression;
+  const loopName = !kit || acting ? null
+    : moodNow && moodNow !== 'neutral' ? (pixelLoop(kit, moodNow) ? moodNow : null)
+      : (pixelLoop(kit, 'rest') ? 'rest' : null);
+  const [loopAt, setLoopAt] = useState<{ name: string; frame: number } | null>(null);
+  useEffect(() => {
+    const loop = loopName ? pixelLoop(kit, loopName) as { from: number; frames: { ms: number }[] } | null : null;
+    if (!loop || !loopName) { setLoopAt(null); return undefined; }
+    let timer: ReturnType<typeof setTimeout>;
+    const show = (i: number) => {
+      setLoopAt({ name: loopName, frame: i });
+      timer = setTimeout(() => show(i + 1 < loop.frames.length ? i + 1 : loop.from), loop.frames[i].ms);
+    };
+    show(0);
+    return () => clearTimeout(timer);
+  }, [kit, loopName]);
+  const looping = loopName && loopAt?.name === loopName ? loopAt : null;
+
+  /*
     While it does it, it holds still with its resting face and its mouth
     shut: each frame is drawn for the head and body exactly where they sit
     at rest, and nobody talks with a glass at their lips.
   */
-  const faces = acting ? (frameNow?.eyes === 'shut' ? ['neutral', 'blink'] : ['neutral'])
-    : kit ? pixelFacesNow(kit, { expression, reaction, mouthOpen, blinking, voice: loud ? 'loud' : soft ? 'soft' : 'normal' })
-      : avatarFacesNow({ expression, reaction, mouthOpen, blinking, voice: loud ? 'loud' : soft ? 'soft' : 'normal' });
-  const snoring = deep && !speaking && !acting;
-  const jolting = (reaction || expression) === 'startled';
+  const voiceNow = loud ? 'loud' : soft ? 'soft' : 'normal';
+  const talkingFace = voiceNow === 'soft' ? 'talking-soft' : voiceNow === 'loud' ? 'talking-loud' : 'talking';
+  // A pixel avatar whose frames say where the mouth is talks through what it does (pixelGrid lays the mouth there).
+  const actingTalk = acting && kit && mouthOpen ? [talkingFace] : [];
+  const faces = acting ? [...(frameNow?.eyes === 'shut' ? ['neutral', 'blink'] : ['neutral']), ...actingTalk]
+    : looping ? (mouthOpen ? [talkingFace] : ['neutral'])
+      : kit ? pixelFacesNow(kit, { expression, reaction, mouthOpen, blinking, voice: voiceNow })
+        : avatarFacesNow({ expression, reaction, mouthOpen, blinking, voice: voiceNow });
+  const snoring = deep && !speaking && !acting && !looping;
+  const jolting = (reaction || expression) === 'startled' && !looping;
   return (
     <div
       className="relative shrink-0" data-avatar="figure"
       style={{
         width: '100%', height: '100%',
         // Dizzy comes first: it is what the pile-up did to it, talking or not.
-        animation: acting ? undefined
+        animation: acting || looping ? undefined
           : dizzy ? `simonsaysAvatarTeeter ${AVATAR_DIZZY_ROCK_MS}ms ease-in-out infinite`
           : shake && loud && speaking ? 'simonsaysAvatarShake 0.12s linear infinite'
             : hop && speaking ? 'simonsaysAvatarHop 0.24s ease-in-out infinite alternate'
               : jolting ? `simonsaysAvatarStartle ${AVATAR_STARTLE_MS}ms ease-out`
                 : snoring ? `simonsaysAvatarSnore ${AVATAR_BREATH_MS}ms ease-in-out infinite` : undefined,
         // Nodding off, and teetering, pivot at the feet.
-        ...(snoring || dizzy ? { transformOrigin: '50% 100%' } : {}),
+        ...(snoring || (dizzy && !looping) ? { transformOrigin: '50% 100%' } : {}),
       }}
       data-avatar-doing={acting ? acting.name : undefined}
+      data-avatar-loop={looping ? looping.name : undefined}
     >
       {/* Named so no theme's keyframes collide with them. */}
       <style>{AVATAR_KEYFRAMES}</style>
@@ -399,8 +431,8 @@ export const LivingAvatar = ({
           kit={kit} faces={faces} extras={extras} colours={colours} outfit={costume} bubble={snoring ? AVATAR_BUBBLE_BREATH[snore] : 0}
           eyes={acting ? { look: 'right', sparkle: 'normal', half: false } : { look: eyesOn, sparkle, half: lid === 'half' }}
           // What it does is drawn from the side: facing the front, it turns to the side it was drawn facing while it does it.
-          pose={acting ? {} : { bodyUp: breath[0], headUp: breath[1], turnX: head.x, turnY: head.y }} facing={turns ? (acting && facingNow === 'front' ? kit.drawnFacing || 'left' : facingNow) : null}
-          action={acting}
+          pose={acting || looping ? {} : { bodyUp: breath[0], headUp: breath[1], turnX: head.x, turnY: head.y }} facing={turns ? (acting && facingNow === 'front' ? kit.drawnFacing || 'left' : facingNow) : null}
+          action={acting} loop={looping}
         />
       ) : (
         <PixelAvatar
@@ -580,7 +612,14 @@ export const AvatarLayer = ({ config, voice, alert, accent, mic, asked, dress, a
 }) => {
   const { glance: glanceAt, dizzy } = useGlances(config.watch !== false, self, layers, happenings, config.overwhelm !== false, config.overwhelmCount ?? AVATAR_OVERWHELM.count);
   const { speaking, loud, soft } = talkingNow(config.talkWith, voice, mic);
-  const sleep = useDozing(speaking, config.talkWith ? (config.sleepAfter ?? 3) : 0);
+  /*
+    A pixel avatar with no face to sleep in never dozes off: it would stand
+    still, its resting loop stopped for a face it does not have, and the next
+    face or alert would first startle it awake with its "startled" face — a
+    shocked look that has nothing to do with what was asked for.
+  */
+  const canSleep = !kit || pixelHasFace(kit, 'sleepy') || pixelHasFace(kit, 'deep-sleep');
+  const sleep = useDozing(speaking, config.talkWith && canSleep ? (config.sleepAfter ?? 3) : 0);
   const resting = avatarRestingFace(config.expression || 'neutral', { asleep: sleep !== 'awake', deep: sleep === 'deep', speaking });
   const reacted = avatarReaction(config, alert?.config?.type);
   // An action's face wins over an alert's, and both over the layer's own.
@@ -625,15 +664,17 @@ export const AvatarLayer = ({ config, voice, alert, accent, mic, asked, dress, a
   const worn = avatarDressed(config, dress, kit);
   // Room above it for its tallest hat: the built-in one's, or the one its pixel avatar has.
   const headroom = kit ? pixelHeadroom(kit) as number : AVATAR_HEADROOM;
+  // How many pixels across the drawing is: 100, or more for a pixel avatar drawn bigger.
+  const N = kit ? pixelSize(kit) as number : 100;
   // Eyes it can find glance about; one that turns looks about by turning. Neither, and there is nothing to glance with.
   const canGlance = !kit || Boolean(kit.eyes) || Boolean(pixelTurns(kit));
   /*
     The outline: one of the drawing's own pixels thick, so it is as crisp as
-    the rest of it at any size — a hundredth of the drawing's width, worked
+    the rest of it at any size — one pixel of the drawing's width, worked
     out the same way the box below is — drawn as four shadows that together
     trace every edge.
   */
-  const dot = `min(1cqw, calc(${label ? 82 : 100}cqh / ${100 + headroom}))`;
+  const dot = `min(${+(100 / N).toFixed(4)}cqw, calc(${label ? 82 : 100}cqh / ${N + headroom}))`;
   const outline = config.outline
     ? [[dot, '0'], [`calc(-1 * ${dot})`, '0'], ['0', dot], ['0', `calc(-1 * ${dot})`]].map(([x, y]) => `drop-shadow(${x} ${y} 0 ${config.outline})`).join(' ')
     : undefined;
@@ -656,7 +697,7 @@ export const AvatarLayer = ({ config, voice, alert, accent, mic, asked, dress, a
       */}
       <div
         className="shrink-0"
-        style={{ width: `var(--avatar-size, ${label ? `min(100cqw, calc(82cqh * 100 / ${100 + headroom}))` : `min(100cqw, calc(100cqh * 100 / ${100 + headroom}))`})`, aspectRatio: `100 / ${100 + headroom}`, ...(outline ? { filter: outline } : {}) }}
+        style={{ width: `var(--avatar-size, ${label ? `min(100cqw, calc(82cqh * ${N} / ${N + headroom}))` : `min(100cqw, calc(100cqh * ${N} / ${N + headroom}))`})`, aspectRatio: `${N} / ${N + headroom}`, ...(outline ? { filter: outline } : {}) }}
         data-avatar-outline={config.outline || undefined}
       >
         <LivingAvatar

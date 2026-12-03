@@ -171,7 +171,7 @@ test('the microphone also says when the voice is soft, so the mouth can open onl
   assert.equal(png.midDb({ threshold: -30, loud: -10 }), -20);
   assert.deepEqual(softly, [true, true, false, false, true, false]);
   const layer = read('../../web/components/AvatarLayer.tsx');
-  assert.ok(layer.includes("voice: loud ? 'loud' : soft ? 'soft' : 'normal'"), 'the mouth ignores how loud the voice is');
+  assert.ok(layer.includes("const voiceNow = loud ? 'loud' : soft ? 'soft' : 'normal';") && layer.includes('pixelFacesNow(kit, { expression, reaction, mouthOpen, blinking, voice: voiceNow })'), 'the mouth ignores how loud the voice is');
   assert.ok(read('../../web/components/views/PngtuberView.tsx').includes('data-mic-soft-mark'), 'the meter does not show where soft ends');
 });
 

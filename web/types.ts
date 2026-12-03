@@ -1029,7 +1029,7 @@ export interface PixelAvatarDef {
   faces: { name: string; label: string; patches: PixelPatch[]; glances: boolean; blinks: boolean }[];
   extras: { name: string; label: string; patches: PixelPatch[]; hat: boolean; art?: { x: number; y: number; size: number; palette: string[]; rows: string[] }; words: string[] }[];
   outfits: { name: string; label: string; rows: string[]; headwear: boolean; ownFace?: { region: number[]; glasses: PixelPatch[]; faces: Record<string, PixelPatch[]> }; lashesTo?: number; words: string[] }[];
-  actions: { name: string; label: string; words: string[]; outfits: Record<string, { ms: number; eyes?: 'shut'; patches: PixelPatch[] }[]> }[];
+  actions: { name: string; label: string; words: string[]; outfits: Record<string, { ms: number; eyes?: 'shut'; patches: PixelPatch[]; at?: [number, number]; quiet?: boolean }[]>; talk?: PixelPatch[][] }[];
   split: { headLastRow: number; carried: string[]; follow: boolean };
   overHat: string[];
   eyes: Record<string, any> | null;
@@ -1038,4 +1038,10 @@ export interface PixelAvatarDef {
   /** The front view: its own drawing and faces, and the outfits and extras as they look from the front, by their names. */
   turn: { front: { base: string[]; faces: PixelAvatarDef['faces']; headLastRow: number; outfits?: { name: string; rows: string[] }[]; extras?: { name: string; patches: PixelPatch[] }[] }; mirrorKeep: number[][] } | null;
   drawnFacing: 'left' | 'right';
+  /** How many pixels across and down its drawing is: 100 when left out (shared/pixel-avatars.js, PIXEL_SIZE_MAX at most). */
+  size?: number;
+  /** Resting ('rest') or a face, moving: played round and round while the living avatar shows it (shared/pixel-avatars.js). */
+  loops?: Record<string, { from: number; frames: { ms: number; at: [number, number]; patches: PixelPatch[] }[]; talk?: PixelPatch[][] }>;
+  /** Part chars of the face a loop's mouth may paint over besides its own colours. */
+  talkOver?: string;
 }

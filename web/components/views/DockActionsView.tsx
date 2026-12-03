@@ -14,7 +14,7 @@ import { Button } from '../Button';
 import { DockActionsGrid } from '../DockActionsGrid';
 import { DOCK_BUILTINS, dockBuiltin, pixelActionBuiltinId } from '../../../shared/dock-builtins.js';
 import { AVATAR_ACTIONS_LIST } from '../../../shared/avatar.js';
-import { pixelActionLabel } from '../pixelNames';
+import { pixelActionLabel, pixelActionIcon } from '../pixelNames';
 import type { PixelAvatarDef } from '../../types';
 import { youtubeCategoryName } from '../../../shared/youtube-categories.js';
 import { Check, Copy, ExternalLink, Plus, Minus, Monitor, Palette, Upload, Trash2 } from 'lucide-react';
@@ -232,8 +232,9 @@ export const DockActionsView: React.FC<DockActionsViewProps> = ({
     The built-in ones, which name themselves rather than an action. Otherwise
     identical: they take a cell, a label, a colour and a picture like the rest.
   */
-  const addBuiltin = (id: string) => setDockButtons(
-    [...dockButtons, { id: newId(), actionId: '', builtin: id, label: '', page, slot: firstFree(), color: '', icon: '', image: '' }],
+  // A move of a pixel avatar comes with its own name and an emoji, rather than its id and a sparkle; both stay editable.
+  const addBuiltin = (id: string, label = '', icon = '') => setDockButtons(
+    [...dockButtons, { id: newId(), actionId: '', builtin: id, label, page, slot: firstFree(), color: '', icon, image: '' }],
   );
   const removeBuiltin = (id: string) => setDockButtons(dockButtons.filter((b) => b.builtin !== id));
   const builtinsOn = new Set(dockButtons.map((b) => b.builtin).filter(Boolean));
@@ -394,10 +395,10 @@ export const DockActionsView: React.FC<DockActionsViewProps> = ({
                   const on = builtinsOn.has(id);
                   return (
                     <div key={id} className="flex items-center gap-3 bg-zinc-950/50 border border-zinc-800 rounded-xl px-3 py-2" data-dock-builtin={id}>
-                      <span className="text-sm leading-none w-4 text-center shrink-0">✨</span>
+                      <span className="text-sm leading-none w-4 text-center shrink-0">{pixelActionIcon(a.name)}</span>
                       <span className="flex-1 min-w-0 text-xs font-bold text-zinc-200 truncate">{a.label}</span>
                       <button
-                        onClick={() => (on ? removeBuiltin(id) : addBuiltin(id))}
+                        onClick={() => (on ? removeBuiltin(id) : addBuiltin(id, a.label, pixelActionIcon(a.name)))}
                         title={on ? t.dockActionsRemove : t.dockActionsAdd}
                         className={`p-2 rounded-lg border transition-colors ${on ? 'border-current-accent/40 text-current-accent bg-current-accent/10' : 'border-zinc-800 text-zinc-500 hover:text-white'}`}
                       >

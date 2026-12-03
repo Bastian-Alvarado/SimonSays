@@ -265,8 +265,139 @@ test('the canvas follows what is live on the Omnilayer scene, and scene bindings
   assert.ok(stage.includes('{moving && !showGuides && <OmniCover moving={moving} />}'), 'the wipe is not drawn');
 });
 
+// ------------------------------------------------------------ stingers
+
+test('a stinger is a way to switch, with a media source and a cut point held to what they can be', () => {
+  const c = omni.cleanOmnilayer({ transition: 'stinger', stinger: { source: '  Stinger  ', cutMs: 99999 } });
+  assert.deepEqual([c.transition, c.stinger], ['stinger', { source: 'Stinger', cutMs: 10000 }]);
+  assert.deepEqual(omni.cleanOmnilayer({}).stinger, { source: '', cutMs: 1000 }, 'a new setup has no stinger chosen');
+  assert.deepEqual(omni.cleanOmnilayer({ stinger: { cutMs: 'soon' } }, c).stinger, { source: 'Stinger', cutMs: 1000 }, 'a cut point that is not a number was kept');
+});
+
+store.setLayouts([L169, LBRB, LFULL]);
+doubles.obsScene = 'Omnilayer';
+await store.omnilayer({ op: 'go', layoutId: 'om-169', transition: 'cut' });
+await settle();
+await store.omnilayer({ op: 'set', settings: { transition: 'stinger', stinger: { source: 'Stinger', cutMs: 150 } } });
+doubles.stingerMs = 400;
+doubles.stingerEndsMs = 300;
+const stung = [];
+const stingStarted = Date.now();
+const origStingPush = obsCalls.push.bind(obsCalls);
+obsCalls.length = 0;
+obsCalls.push = (...items) => { for (const c of items) stung.push([Date.now() - stingStarted, ...c]); return origStingPush(...items); };
+const stingGo = store.omnilayer({ op: 'go', layoutId: 'om-brb' });
+await wait(60);
+const midSting = omni.getOmnilayer();
+await stingGo;
+obsCalls.push = origStingPush;
+const afterSting = omni.getOmnilayer();
+const playedAt = stung.findIndex((c) => c[1] === 'play');
+const layoutMoves = stung.filter((c) => c[1] === 'visible' && c[3] !== 'Stinger');
+const stingerHidden = stung.filter((c) => c[1] === 'visible' && c[3] === 'Stinger' && c[4] === false);
+test('behind a stinger: OBS plays it from the top, the layout changes at the cut point, and it is hidden at its end', () => {
+  assert.ok(playedAt === 0 && stung[0][2] === 'Omnilayer' && stung[0][3] === 'Stinger', `the stinger was not played first: ${JSON.stringify(stung)}`);
+  assert.equal(midSting.live, 'om-169', 'the layout changed before the stinger covered the screen');
+  assert.ok(layoutMoves.length && layoutMoves.every((c) => c[0] >= 140), `the sources moved before the cut point: ${JSON.stringify(layoutMoves)}`);
+  assert.equal(stingerHidden.length, 1, 'the stinger was left showing after its end');
+  assert.ok(stingerHidden[0][0] >= 290, `the stinger was hidden before its end, at ${stingerHidden[0][0]} ms`);
+  assert.equal(afterSting.live, 'om-brb');
+  assert.equal(afterSting.stingerPlaying, false);
+});
+test('a stinger is OBS’s to draw: the overlay is never told to cover the screen for it', () => {
+  assert.equal(midSting.moving, null, 'the overlay would draw its wipe over the stinger');
+  assert.equal(midSting.stingerPlaying, true, 'the screens are not told a stinger is playing');
+});
+
+// A stinger with no video chosen: the wipe instead, and the card says why — through the placing that follows.
+await store.omnilayer({ op: 'set', settings: { stinger: { source: '' } } });
+const unchosenPhases = [];
+const onUnchosen = ({ key, value }) => { if (key === 'omnilayer') unchosenPhases.push(value.moving?.phase || 'none'); };
+bus.on(EVENTS.CONFIG, onUnchosen);
+obsCalls.length = 0;
+await store.omnilayer({ op: 'go', layoutId: 'om-169' });
+bus.off?.(EVENTS.CONFIG, onUnchosen);
+const unchosen = omni.getOmnilayer();
+const playedUnchosen = obsCalls.some((c) => c[0] === 'play');
+test('a stinger asked for with none chosen switches behind the wipe, and says so until one is chosen', () => {
+  assert.ok(unchosenPhases.includes('cover'), unchosenPhases.join(' → '));
+  assert.ok(!playedUnchosen, 'something was played with no stinger chosen');
+  assert.equal(unchosen.live, 'om-169');
+  assert.ok(unchosen.problems.some((p) => p.code === 'no_stinger'), JSON.stringify(unchosen.problems));
+});
+await store.omnilayer({ op: 'set', settings: { stinger: { source: 'Stinger' } } });
+const clearedOnChoosing = omni.getOmnilayer().problems.some((p) => p.code === 'no_stinger');
+
+// OBS cannot play it: a cut, said by name.
+doubles.obsNoMedia = ['Stinger'];
+obsCalls.length = 0;
+await store.omnilayer({ op: 'go', layoutId: 'om-brb' });
+await wait(30);
+const unplayable = omni.getOmnilayer();
+const unplayableHidden = obsCalls.some((c) => c[0] === 'visible' && c[2] === 'Stinger' && c[3] === false);
+doubles.obsNoMedia = [];
+test('choosing a stinger clears what was said; one OBS cannot play is a cut, said by name, and not left showing', () => {
+  assert.ok(!clearedOnChoosing, 'the warning outlived the choice it was about');
+  assert.equal(unplayable.live, 'om-brb', 'the layout did not change');
+  assert.equal(unplayable.stingerPlaying, false);
+  assert.deepEqual(unplayable.problems.filter((p) => p.code === 'stinger_missing').map((p) => [p.source, p.scene]), [['Stinger', 'Omnilayer']]);
+  assert.ok(unplayableHidden, 'a stinger that would not play was left over the stream');
+});
+
+// From another OBS scene: Omnilayer's first, so the stinger is seen covering the change.
+doubles.obsScene = 'Old BRB';
+doubles.stingerMs = 200;
+doubles.stingerEndsMs = 150;
+const scenesBeforeAway = scenes.length;
+obsCalls.length = 0;
+const awayOrder = [];
+const origAwayPush = obsCalls.push.bind(obsCalls);
+obsCalls.push = (...items) => { for (const c of items) awayOrder.push(c[0]); return origAwayPush(...items); };
+const origScenePush = scenes.push.bind(scenes);
+scenes.push = (...names) => { for (const n of names) awayOrder.push(`scene:${n}`); return origScenePush(...names); };
+await store.omnilayer({ op: 'go', layoutId: 'om-169' });
+obsCalls.push = origAwayPush;
+scenes.push = origScenePush;
+const awaySwitchedTo = scenes.slice(scenesBeforeAway);
+test('a stinger from another OBS scene switches to Omnilayer’s first, then plays where it is seen', () => {
+  assert.equal(awaySwitchedTo[0], 'Omnilayer', `OBS went to ${awaySwitchedTo}`);
+  assert.deepEqual(awayOrder.slice(0, 2), ['scene:Omnilayer', 'play'], `the stinger played before OBS was on its scene: ${awayOrder.join(', ')}`);
+});
+
+// A step can ask for the stinger, and a scene step can name a transition of OBS's for its one switch.
+runCommand('omstinger', [{ type: 'layout_switch', config: { layoutId: 'om-full', transition: 'stinger' } }]);
+obsCalls.length = 0;
+chat('!omstinger', mod);
+await wait(700);
+const stepStung = obsCalls.some((c) => c[0] === 'play' && c[2] === 'Stinger');
+const afterStepSting = omni.getOmnilayer().live;
+runCommand('omraid', [{ type: 'obs_scene', config: { sceneName: 'Raid', transition: 'Stinger' } }, { type: 'obs_scene', config: { sceneName: 'Omnilayer' } }]);
+obsCalls.length = 0;
+chat('!omraid', mod);
+await wait(200);
+const sceneTransitions = obsCalls.filter((c) => c[0] === 'scene');
+doubles.obsScene = 'Omnilayer';
+doubles.stingerMs = undefined;
+doubles.stingerEndsMs = undefined;
+test('the "go live with a layout" step can ask for the stinger', () => {
+  assert.ok(stepStung, 'the step did not play the stinger');
+  assert.equal(afterStepSting, 'om-full');
+});
+test('a scene step can name a transition for its switch alone; one without leaves OBS’s own', () => {
+  assert.deepEqual(sceneTransitions, [['scene', 'Raid', 'Stinger']], JSON.stringify(sceneTransitions));
+});
+test('OBS puts its usual transition back after a switch that named one, and plays a stinger from the top', () => {
+  const src = fs.readFileSync(new URL('../platforms/obs.js', SCRIPT_URL), 'utf8');
+  const setScene = src.slice(src.indexOf('export async function setScene'), src.indexOf('export async function playMedia'));
+  assert.ok(setScene.includes("await o.call('SetCurrentSceneTransition', { transitionName: transition });"), 'the transition asked for is not selected');
+  assert.ok(setScene.includes('} finally {') && setScene.includes("o.call('SetCurrentSceneTransition', { transitionName: usual })"), 'the usual transition is not put back whatever happens');
+  assert.ok(setScene.includes("heard('obs:transition-ended'"), 'the usual one is put back before the transition ends');
+  assert.ok(src.includes("mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART'"), 'the stinger is not played from the top');
+  assert.ok(src.includes("obs.call('GetSceneTransitionList'),"), 'the scene step has no transitions to choose from');
+});
+
 // Put everything back.
 store.deleteAction('act-om-brb');
-await store.omnilayer({ op: 'set', settings: { enabled: false, live: '', scene: '', transition: 'cover', coverMs: 450, holdMs: 250 } });
+await store.omnilayer({ op: 'set', settings: { enabled: false, live: '', scene: '', transition: 'cover', coverMs: 450, holdMs: 250, stinger: { source: '', cutMs: 1000 } } });
 store.setLayouts(layoutsBefore);
 await wait(200);

@@ -1,7 +1,7 @@
 {
   "name": "simonsays-web",
   "private": true,
-  "version": "3.2.0",
+  "version": "3.3.0",
   "type": "module",
   "description": "Configuration UI and overlay renderer. Holds no authority — the server does.",
   "scripts": {
@@ -11,11 +11,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/anton": "^5.3.0",
     "@fontsource/baloo-2": "^5.3.0",
     "@fontsource/chakra-petch": "^5.3.0",
     "@fontsource/creepster": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/montserrat": "^5.3.0",
+    "@fontsource/oswald": "^5.3.0",
     "@fontsource/pixelify-sans": "^5.3.0",
     "@fontsource/special-elite": "^5.3.0",
     "@fontsource/vt323": "^5.3.0",

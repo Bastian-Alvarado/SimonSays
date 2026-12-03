@@ -16,7 +16,7 @@
  */
 
 /** Fonts the UI already loads. The alert builder offers the same list. */
-export const CHAT_FONTS = ['Montserrat', 'Inter', 'JetBrains Mono', 'Creepster', 'VT323', 'Impact', 'Georgia'];
+export const CHAT_FONTS = ['Montserrat', 'Inter', 'JetBrains Mono', 'Creepster', 'VT323', 'Anton', 'Oswald', 'Impact', 'Georgia'];
 
 /**
  * The family name an uploaded font file is known by.

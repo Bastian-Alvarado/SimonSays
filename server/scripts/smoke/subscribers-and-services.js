@@ -325,7 +325,9 @@ test('a toggle asks OBS where it is before flipping it, and a Show/Hide step fin
   const shown = obs.slice(obs.indexOf('export async function toggleSourceVisible'), obs.indexOf('export async function toggleFilter'));
   assert.ok(shown.includes("'GetSceneItemEnabled'") && shown.includes('sceneItemEnabled: !sceneItemEnabled'), 'the source is flipped without asking what it is');
   assert.ok(obs.includes("ensure().call('ToggleInputMute'"), 'the mute is not OBS\'s own toggle');
-  assert.ok(obs.includes('async function sceneOrOnAir(sceneName)') && obs.split('await sceneOrOnAir(sceneName)').length - 1 === 2, 'a Show/Hide step with no scene still asks OBS for a scene called nothing');
+  // Show/Hide and its toggle each find their scene that way (a stinger played for Omnilayer does too).
+  const setShown = obs.slice(obs.indexOf('export async function setSourceVisible'), obs.indexOf('export async function toggleSourceVisible'));
+  assert.ok(obs.includes('async function sceneOrOnAir(sceneName)') && setShown.includes('await sceneOrOnAir(sceneName)') && shown.includes('await sceneOrOnAir(sceneName)'), 'a Show/Hide step with no scene still asks OBS for a scene called nothing');
   // The editor offers the third choice on all three, and the scene the Show/Hide step never had.
   const editor = fs.readFileSync(new URL('../../web/components/views/ActionsView.tsx', SCRIPT_URL), 'utf8');
   assert.equal(editor.split('<OnOffChoice value={step.config.').length - 1, 3, 'not every on/off step can toggle');

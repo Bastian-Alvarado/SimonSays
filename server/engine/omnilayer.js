@@ -19,7 +19,9 @@
  * first; with the screen covered, the layout changes and the sources jump to
  * their new places, and only once both have had time to land is it
  * uncovered — so nothing is ever seen half-moved, however long the overlay
- * and OBS each take to catch up.
+ * and OBS each take to catch up. A stinger does the same with a video that
+ * lives in OBS: a media source at the top of the scene, played from the
+ * start, with the layout changed at the moment it covers the screen.
  *
  * The existing way keeps working: while this is off, layouts follow the OBS
  * scenes they are bound to, as before; and while it is on, a scene other
@@ -36,8 +38,8 @@ import { ON_SCREEN_SOURCE } from '../../shared/remote-players.js';
 
 const log = createLogger('omnilayer');
 
-/** How a layout can arrive: all at once, or behind a wipe. */
-export const OMNI_TRANSITIONS = ['cut', 'cover'];
+/** How a layout can arrive: all at once, behind a wipe, or behind a stinger played in OBS. */
+export const OMNI_TRANSITIONS = ['cut', 'cover', 'stinger'];
 /** How a game fits its slot: whole inside it, stretched to it, or filling it with the overflow cropped. */
 export const SOURCE_FITS = ['fit', 'stretch', 'fill'];
 
@@ -65,7 +67,23 @@ const DEFAULT = {
    * its id, and by name to find it again if the id changes.
    */
   vertical: { enabled: false, canvas: '', canvasName: '', scene: '' },
+  /**
+   * The stinger: a media source in OBS, at the top of this scene, holding the
+   * video, and how far into it (ms) the screen is covered — where the layout
+   * changes. On the vertical canvas too, when that scene holds the same source.
+   */
+  stinger: { source: '', cutMs: 1000 },
 };
+
+/** The stinger's settings, held to their shape. */
+function cleanStinger(from, prev = DEFAULT.stinger) {
+  const f = from && typeof from === 'object' ? from : {};
+  const pick = (k) => (Object.prototype.hasOwnProperty.call(f, k) ? f[k] : prev?.[k]);
+  return {
+    source: String(pick('source') ?? '').trim().slice(0, 256),
+    cutMs: bounded(pick('cutMs'), 0, 10_000, DEFAULT.stinger.cutMs),
+  };
+}
 
 /** The vertical canvas's settings, held to their shape. */
 function cleanVerticalTarget(from, prev = DEFAULT.vertical) {
@@ -97,9 +115,12 @@ function cleanVerticalTarget(from, prev = DEFAULT.vertical) {
   cover by itself, for the case the server cannot help with: the connection
   between them dropping mid-wipe, so the "uncover" never arrives.
 
+  `stingerMaxMs` is how long a stinger may show when OBS could not say how
+  long its video is, before it is hidden whether or not OBS said it ended.
+
   An object rather than constants so the smoke test can shorten them.
 */
-export const TIMING = { settleMs: 80, placeDeadlineMs: 2000, spareMs: 2000 };
+export const TIMING = { settleMs: 80, placeDeadlineMs: 2000, spareMs: 2000, stingerMaxMs: 15_000 };
 
 let db = null;
 let obs = null;
@@ -167,6 +188,7 @@ export function cleanOmnilayer(incoming, prev = DEFAULT) {
     live: String((has('live') ? from.live : prev.live) ?? '').slice(0, 64),
     types: cleanSceneTypes(has('types') ? from.types : prev.types),
     vertical: cleanVerticalTarget(has('vertical') ? from.vertical : prev.vertical, prev.vertical),
+    stinger: cleanStinger(has('stinger') ? from.stinger : prev.stinger, prev.stinger),
   };
 }
 
@@ -191,12 +213,14 @@ export function normaliseSourceLayer(c) {
 
 /*
   What the screens get: the settings — `transition` is how a switch happens,
-  cut or cover — and `moving`, the wipe in progress if there is one, which
-  the overlay draws. Kept apart by name so the one can never be read as the
-  other.
+  cut, cover or stinger — and `moving`, the wipe in progress if there is one,
+  which the overlay draws. Kept apart by name so the one can never be read as
+  the other. A stinger is OBS's to draw, so it is never `moving` (an overlay
+  would cover the screen for it); `stingerPlaying` says one is on instead.
 */
 export function getOmnilayer() {
-  return { ...(db?.get() ?? DEFAULT), moving: transition, problems };
+  const stinging = transition?.phase === 'stinger';
+  return { ...(db?.get() ?? DEFAULT), moving: stinging ? null : transition, stingerPlaying: stinging, problems };
 }
 
 /**
@@ -264,6 +288,10 @@ export function configure(patch) {
   const next = cleanOmnilayer(patch, prev);
   if (next.enabled && !next.live) next.live = layoutsNow()[0]?.id || '';
   db.set(next);
+  // A stinger chosen again, or another way of switching: what was said about the old one no longer holds.
+  if (next.transition !== prev.transition || JSON.stringify(next.stinger) !== JSON.stringify(prev.stinger)) {
+    problems = problems.filter((p) => !STINGER_PROBLEMS.includes(p.code));
+  }
   publish();
   if (next.enabled && (!prev.enabled || next.scene !== prev.scene)) schedulePlace(0);
   return getOmnilayer();
@@ -289,13 +317,20 @@ export async function goLive(layoutId, { transition: how } = {}) {
 
   seq += 1;
   const mine = seq;
-  const style = OMNI_TRANSITIONS.includes(how) ? how : s.transition;
+  let style = OMNI_TRANSITIONS.includes(how) ? how : s.transition;
+  // A stinger with no video chosen yet: the wipe, so the switch still looks like one, and the card says why.
+  if (style === 'stinger' && (!s.stinger?.source || !obs?.playMedia)) {
+    problems = [...problems.filter((p) => p.code !== 'no_stinger'), { code: 'no_stinger' }];
+    log.warn('a stinger was asked for, but none is chosen; behind the wipe instead');
+    style = 'cover';
+  }
   if (style === 'cut' || (s.live === layout.id && !transition)) {
     transition = null;
     await apply(layout, s.live, { takeScene: true });
     publish();
     return getOmnilayer();
   }
+  if (style === 'stinger') return stingerSwitch(layout, mine, s);
 
   /*
     From here the screen is covered, so every way out of this function
@@ -328,6 +363,103 @@ export async function goLive(layoutId, { transition: how } = {}) {
   transition = null;
   publish();
   return getOmnilayer();
+}
+
+/*
+  Behind a stinger that lives in OBS: its media source shown and played from
+  the top, the layout changed at the cut point — when the video covers the
+  screen — and the source hidden again once it reaches its end.
+
+  The video is OBS's, so nothing here can hold it: if OBS is slow to place
+  the sources, the stinger carries on regardless, as with the wipe's
+  deadline. OBS not playing it at all is a cut, said on the card. A newer
+  switch arriving mid-stinger takes over the layout; the stinger is still
+  hidden at its end, unless that newer switch played it again.
+*/
+let stingerRun = 0;
+/** Problems with the stinger itself, rather than with where the sources go. */
+const STINGER_PROBLEMS = ['no_stinger', 'stinger_missing'];
+
+async function stingerSwitch(layout, mine, s) {
+  const { source, cutMs } = s.stinger;
+  const scene = s.scene || obs?.currentScene?.() || '';
+  const from = s.live;
+  const run = ++stingerRun;
+  transition = { phase: 'stinger', id: mine, to: layout.id, from };
+  publish();
+
+  // OBS on another scene: this one first, so the stinger plays where it can be seen, then covers the change.
+  const now = obs.currentScene?.() || '';
+  if (s.scene && now && now !== s.scene) {
+    try { await obs.setScene(s.scene); } catch (err) { log.warn(`could not switch OBS to ${s.scene}: ${err.message}`); }
+    if (mine !== seq) return getOmnilayer();
+  }
+
+  const started = Date.now();
+  let answer = null;
+  const playing = obs.playMedia(scene, source).then((ms) => { answer = { ms }; }, (err) => { answer = { err }; });
+  const answered = await within(playing, TIMING.placeDeadlineMs);
+  if (!answered || answer?.err) {
+    // Shown and then not played, or played once OBS got round to it: either way, not left over the stream.
+    const hide = () => { if (run === stingerRun) obs.setSourceVisible(scene, source, false).catch(() => {}); };
+    hide();
+    if (!answered) playing.then(hide);
+    problems = [...problems.filter((p) => p.code !== 'stinger_missing'), { code: 'stinger_missing', source, scene, message: answer?.err?.message || '' }];
+    log.warn(`the stinger “${source}” would not play in ${scene || 'the scene on air'}: ${answer?.err?.message || 'OBS did not answer'}; a cut instead`);
+    if (mine === seq) {
+      if (layoutsNow().some((l) => l.id === layout.id)) await apply(layout, from, { takeScene: true }).catch((err) => log.warn(`going live with ${layout.name}: ${err.message}`));
+      transition = null;
+      publish();
+    }
+    return getOmnilayer();
+  }
+  problems = problems.filter((p) => p.code !== 'stinger_missing' && p.code !== 'no_stinger');
+  const vertical = await showOnVertical(source);
+  const ending = afterStinger(run, scene, source, answer.ms, vertical);
+
+  await wait(Math.max(0, cutMs - (Date.now() - started)));
+  if (mine !== seq) return getOmnilayer();
+  // Deleted, or swapped out by a profile, while the stinger was arriving: there is nothing to put live.
+  if (layoutsNow().some((l) => l.id === layout.id)) {
+    const placing = apply(layout, from, { takeScene: true })
+      .catch((err) => log.warn(`going live with ${layout.name}: ${err.message}`));
+    if (!(await within(placing, TIMING.placeDeadlineMs))) {
+      problems = [...problems.filter((p) => p.code !== 'obs_slow'), { code: 'obs_slow' }];
+      log.warn(`OBS took longer than ${TIMING.placeDeadlineMs} ms to place ${layout.name}; the stinger carried on anyway`);
+    }
+  }
+  await ending;
+  if (mine !== seq) return getOmnilayer();
+  transition = null;
+  publish();
+  return getOmnilayer();
+}
+
+/** The stinger shown in the vertical canvas's scene too, when that is set up and holds it; where, to hide it again. */
+async function showOnVertical(source) {
+  const v = db.get().vertical;
+  if (!v?.enabled || !v.scene || !obs?.canvases || !obs.setSourceVisibleIn) return null;
+  try {
+    const { canvases: list = [] } = await obs.canvases();
+    const canvas = list.find((c) => c.uuid === v.canvas) || (v.canvasName ? list.find((c) => c.name === v.canvasName) : null);
+    if (!canvas) return null;
+    await obs.setSourceVisibleIn(canvas.uuid, v.scene, source, true);
+    return { canvas: canvas.uuid, scene: v.scene };
+  } catch {
+    // Not in the vertical scene: the vertical stream switches with a cut.
+    return null;
+  }
+}
+
+/** Waits for the stinger to reach its end, then hides it — unless a newer switch has played it again since. */
+async function afterStinger(run, scene, source, lengthMs, vertical) {
+  // OBS says when it ends; its length, when OBS knew it, bounds the wait, with some to spare.
+  const most = lengthMs > 0 ? lengthMs + TIMING.spareMs : TIMING.stingerMaxMs;
+  if (obs.mediaEnded) await obs.mediaEnded(source, most);
+  else await wait(lengthMs || most);
+  if (run !== stingerRun) return;
+  try { await obs.setSourceVisible(scene, source, false); } catch (err) { log.debug(`could not hide the stinger: ${err.message}`); }
+  if (vertical) await obs.setSourceVisibleIn(vertical.canvas, vertical.scene, source, false).catch(() => {});
 }
 
 /** Stored as live and announced to the screens and to actions — the part of going live that cannot wait on OBS. */
@@ -410,14 +542,15 @@ async function place(layout, { takeScene = false } = {}) {
   if (!obs?.placeSource) return;
   const s = db.get();
   const found = [];
+  const stingerSaid = problems.filter((p) => STINGER_PROBLEMS.includes(p.code));
   if (obs.isConnected && !obs.isConnected()) {
-    problems = [{ code: 'obs_offline' }];
+    problems = [{ code: 'obs_offline' }, ...stingerSaid];
     publish();
     return;
   }
   const scene = s.scene || obs.currentScene?.() || '';
   if (!scene) {
-    problems = [{ code: 'no_scene' }];
+    problems = [{ code: 'no_scene' }, ...stingerSaid];
     publish();
     return;
   }
@@ -453,7 +586,8 @@ async function place(layout, { takeScene = false } = {}) {
     }
   }
   await placeVertical(layout, found, leaving);
-  problems = found;
+  // What is wrong with the stinger is not about where things go: it stays said until a stinger plays, or its settings change.
+  problems = [...found, ...problems.filter((p) => STINGER_PROBLEMS.includes(p.code))];
   if (found.length) log.warn(`placing ${layout.name}: ${found.map((f) => f.source || f.scene || f.canvas).join(', ')} could not be placed`);
   publish();
 }

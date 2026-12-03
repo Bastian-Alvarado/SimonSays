@@ -1,9 +1,9 @@
 # Privacy
 
 SimonSays is software you run yourself, on your own computer or on a spare
-PC or phone on your network. It has no website and no accounts, and it sends
-nothing to the people who make it: no analytics, no crash reports, no
-tracking of any kind.
+PC or phone on your network. There is no SimonSays account and no SimonSays
+service behind it, and it sends nothing to the people who make it: no
+analytics, no crash reports, no tracking of any kind.
 
 ## Who is responsible for the data
 
@@ -62,8 +62,35 @@ Only what a feature you turn on needs, sent straight to that service:
 - **Pictures** from the addresses you give (Discord pages, welcome cards),
   and avatars and emotes from the platforms' own image servers.
 - **OBS and DroidCam**, on your own network.
+- **GitHub**, once a day, to see whether a newer version of SimonSays is out
+  (and when you press Check for updates in Settings → About). Only when you
+  choose to install an update does it download the new version from GitHub,
+  and any packages that version needs from npm (registry.npmjs.org).
 
 Each service handles what it receives under its own privacy policy.
+
+## YouTube
+
+SimonSays uses the YouTube API Services. Once you connect your channel, it
+uses the access you grant to:
+
+- read your channel's name and id, and find your live broadcast;
+- read your live chat: viewers' channel names and ids, their messages, Super
+  Chats, Super Stickers and memberships;
+- post messages in your chat, and time out or ban viewers, when your commands
+  and actions ask for it;
+- change your stream's title and category, when you ask for it.
+
+What it keeps of that is listed above, under what it keeps about your
+viewers. It stays on the computer running SimonSays and is not shared with
+anyone, the authors included. Google's own handling of your data is covered by
+the Google Privacy Policy (http://www.google.com/policies/privacy).
+
+You can take away SimonSays's access at any time on the Google security
+settings page (https://security.google.com/settings/security/permissions).
+Signing out of YouTube in SimonSays deletes its YouTube sign-in at once; to
+delete what it kept about your viewers too, see Deleting below. A viewer who
+wants their data deleted asks the streamer whose copy holds it.
 
 The details for a bug report (Settings → About → Report a problem) are not
 sent anywhere: they are copied for you to read, change and paste yourself,

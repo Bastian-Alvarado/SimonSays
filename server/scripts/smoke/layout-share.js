@@ -33,7 +33,8 @@ const layer = (l, uid) => l.layers.find((x) => x.uid === uid);
 test('a shared layout leaves out what is the sharer\'s: scenes, scene type, avatar, sources, timers, which omnibar, uploaded pictures', () => {
   const { file, pictures } = S.shareFile([mine]);
   assert.equal(file.kind, 'simonsays-layouts');
-  assert.equal(file.version, 1);
+  assert.equal(file.version, 2);
+  assert.ok(!('files' in file), 'no uploads were asked for, yet the file carries some');
   const out = file.layouts[0];
   assert.ok(!('scenes' in out) && !('sceneType' in out));
   assert.deepEqual(layer(out, 'a1').config, { character: '', size: 2 });
@@ -103,12 +104,77 @@ test('the editor shares and adds layouts from a file, and the profile menu makes
   const view = fs.readFileSync(new URL('../../web/components/views/LayoutsView.tsx', SCRIPT_URL), 'utf8');
   assert.ok(view.includes('<LayoutShare layouts={layouts} working={working ? toStored(working) : null}'), 'the editor has no share');
   const share = fs.readFileSync(new URL('../../web/components/LayoutShare.tsx', SCRIPT_URL), 'utf8');
-  assert.ok(share.includes('shareFile(list, { leaveMine })') && share.includes('onAdd(incoming.slice(0, room))'), 'sharing or adding lost its rules');
+  assert.ok(share.includes('shareFile(list, { leaveMine, files: gathered ? gathered.files : null })') && share.includes('incoming.layouts.slice(0, room)') && share.includes('onAdd(done.layouts)'), 'sharing or adding lost its rules');
   const menu = fs.readFileSync(new URL('../../web/components/ProfileSwitcher.tsx', SCRIPT_URL), 'utf8');
-  assert.ok(menu.includes("actions.profileCreate(group, name.trim(), { layouts, lang:"), 'the profile menu makes no profile from a file');
+  assert.ok(menu.includes('bringInUploads(bundle.files, bundle.layouts') && menu.includes('actions.profileCreate(group, name.trim(), { layouts: done.layouts, lang:'), 'the profile menu makes no profile from a file');
   const strings = fs.readFileSync(new URL('../../web/constants.ts', SCRIPT_URL), 'utf8');
   for (const key of ['layoutShare', 'layoutShareAdd', 'layoutShareAddHint', 'layoutShareTitle', 'layoutShareOne', 'layoutShareAll', 'layoutShareLeaveMine', 'layoutShareLeaveMineHint',
-    'layoutShareDone', 'layoutShareLeftPictures', 'layoutShareNoRoom', 'layoutShareSomeAdded', 'layoutShareAdded', 'refuseLayoutShareNotAFile', 'profileFromFile', 'profileFromFileHint', 'profileFilePrompt']) {
+    'layoutShareDone', 'layoutShareLeftPictures', 'layoutShareNoRoom', 'layoutShareSomeAdded', 'layoutShareAdded', 'refuseLayoutShareNotAFile', 'profileFromFile', 'profileFromFileHint', 'profileFilePrompt',
+    'layoutShareCarry', 'layoutShareCarryHint', 'layoutSharePacking', 'layoutShareDoneFiles', 'layoutShareAddingFiles', 'layoutShareFilesAdded', 'layoutShareFontKept', 'layoutShareFilesFailed']) {
     assert.equal(strings.split(`    ${key}: `).length - 1, 2, key);
   }
+});
+
+// ------------------------------------------------ the pictures and fonts a shared layout draws with (version 2)
+
+const styled = {
+  id: 'rito', name: 'Rito', fontFamily: 'Oswald', css: ':scope { --line: red; }',
+  layers: [
+    { uid: 'i1', type: 'images', config: { sources: ['/media/rito-decor.png'] } },
+    { uid: 'b1', type: 'shape', css: ':scope { background: url("/media/rito-fire%201.webp") center / cover; }', config: {} },
+    { uid: 't1', type: 'text', css: ':scope { font-family: "Anton", sans-serif; }', config: { text: 'RITO' } },
+    { uid: 'w1', type: 'images', config: { sources: ['https://example.com/logo.png'] } },
+  ],
+};
+const assets = [
+  { name: 'rito-decor.png', kind: 'image', size: 3 }, { name: 'rito-fire 1.webp', kind: 'image', size: 3 },
+  { name: 'Anton.ttf', kind: 'font', size: 3 }, { name: 'Oswald.ttf', kind: 'font', size: 3 },
+  { name: 'Unused.ttf', kind: 'font', size: 3 }, { name: 'unused.png', kind: 'image', size: 3 },
+];
+
+test('a shared layout finds the uploads it draws with: its images, the pictures its CSS paints with, the uploaded fonts it names', () => {
+  assert.deepEqual(S.uploadsUsed([styled], assets).sort(), ['Anton.ttf', 'Oswald.ttf', 'rito-decor.png', 'rito-fire 1.webp']);
+  assert.deepEqual(S.uploadsUsed([styled], []), [], 'only uploads that are here');
+});
+
+test('with its uploads, a shared layout keeps its pictures, styles and custom CSS, and the file carries the files', () => {
+  const files = [{ name: 'rito-decor.png', data: 'QUJD' }];
+  const { file, pictures } = S.shareFile([styled], { files });
+  assert.equal(pictures, 0);
+  assert.deepEqual(file.files, files);
+  const out = file.layouts[0];
+  assert.deepEqual(layer(out, 'i1').config.sources, ['/media/rito-decor.png'], 'an uploaded picture was taken out although it travels');
+  assert.equal(out.css, styled.css);
+  assert.equal(layer(out, 'b1').css, styled.layers[1].css);
+  assert.equal(out.fontFamily, 'Oswald');
+  const back = S.readShareBundle(JSON.stringify(file));
+  assert.deepEqual(back.files, files);
+  assert.equal(S.readShareFile(JSON.stringify(file)).length, 1, 'the old reader still reads it');
+});
+
+test('a file\'s uploads are added, never over one that is there: same file skipped, a taken picture name gets its own, a taken font name kept', () => {
+  const files = [
+    { name: 'rito-decor.png', data: 'QUJD' }, // 3 bytes, as the one here: the same file
+    { name: 'rito-fire 1.webp', data: 'QUJDRA==' }, // invalid name (a space): dropped on reading
+    { name: 'new.webp', data: 'QQ==' },
+    { name: 'Anton.ttf', data: 'QUJDRA==' }, // a different font by that name
+    { name: '../evil.png', data: 'QQ==' }, { name: 'page.html', data: 'QQ==' }, { name: 'x.png', data: '<script>' },
+  ];
+  const read = S.readShareBundle(JSON.stringify({ kind: 'simonsays-layouts', version: 2, layouts: [styled], files }));
+  assert.deepEqual(read.files.map((f) => f.name), ['rito-decor.png', 'new.webp', 'Anton.ttf'], 'a name the app would not take, or data that is not base64, came through');
+  const plan = S.planUploads([...read.files, { name: 'rito-decor.png', data: 'QUJDREVG' }], [...assets, { name: 'rito-decor-2.png', kind: 'image', size: 1 }]);
+  assert.deepEqual(plan.same, ['rito-decor.png']);
+  assert.deepEqual(plan.kept, ['Anton.ttf']);
+  assert.deepEqual(plan.send.map((f) => f.as), ['new.webp', 'rito-decor-3.png']);
+  const moved = S.renameMedia([styled], plan.renames)[0];
+  assert.deepEqual(layer(moved, 'i1').config.sources, ['/media/rito-decor-3.png']);
+  assert.equal(layer(moved, 'b1').css, styled.layers[1].css, 'a picture that was not renamed was touched');
+});
+
+test('the share menu can put the uploads in the file, remembered, and adding a file adds its uploads before its layouts', () => {
+  const share = fs.readFileSync(new URL('../../web/components/LayoutShare.tsx', SCRIPT_URL), 'utf8');
+  assert.ok(share.includes('data-layout-share-carry') && share.includes("const CARRY_KEY = 'layout_share_carry_uploads'"), 'no choice to carry the uploads');
+  assert.ok(share.indexOf('bringInUploads(incoming.files') < share.indexOf('onAdd(done.layouts)'), 'layouts are added before their uploads');
+  const helper = fs.readFileSync(new URL('../../web/components/layoutShareFiles.ts', SCRIPT_URL), 'utf8');
+  assert.ok(helper.includes('planUploads(files, await listAssets())') && helper.includes('renameMedia(layouts, plan.renames)'));
 });

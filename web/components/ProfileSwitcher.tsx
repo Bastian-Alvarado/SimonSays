@@ -18,7 +18,9 @@ import React, { useState } from 'react';
 import { Button } from './Button';
 import { fill } from '../words';
 import { LAYOUT_TEMPLATES } from '../../shared/layout-template-list.js';
-import { readShareFile } from '../../shared/layout-share.js';
+import { readShareBundle } from '../../shared/layout-share.js';
+import { bringInUploads } from './layoutShareFiles';
+import { uploadsSaid } from './LayoutShare';
 import {
   Layers, Plus, Copy, Pencil, Trash2, Save, Undo2, Check, ChevronDown, LayoutTemplate, Upload,
 } from 'lucide-react';
@@ -48,6 +50,9 @@ interface ProfileSwitcherProps {
     profileDuplicate: (group: string, name: string) => void;
     profileRename: (group: string, id: string, name: string) => void;
     profileDelete: (group: string, id: string) => void;
+    /** This app's uploads: a layouts file's pictures and fonts are added to them. */
+    listAssets: () => Promise<any[]>;
+    uploadAsset: (file: File) => Promise<any>;
   };
   /**
    * A moderator's bar (2.0.0): `browse` lists the profiles to look at — the
@@ -158,14 +163,18 @@ export const ProfileSwitcher: React.FC<ProfileSwitcherProps> = ({ group, profile
   const fromFile = async (file: File | undefined) => {
     setOpen(false);
     if (!file) return;
-    let layouts: any[];
-    try { layouts = readShareFile(await file.text()); } catch {
+    let bundle: { layouts: any[]; files: { name: string; data: string }[] };
+    try { bundle = readShareBundle(await file.text()); } catch {
       window.alert(t.refuseLayoutShareNotAFile || 'That file is not a SimonSays layouts file.');
       return;
     }
     const suggested = file.name.replace(/(\.simonsays-layouts)?\.json$/i, '').replace(/[-_]+/g, ' ').trim();
-    const name = window.prompt(fill(t.profileFilePrompt || 'Name for the new profile (layouts in that file: {n})', { n: layouts.length }), suggested);
-    if (name?.trim()) actions.profileCreate(group, name.trim(), { layouts, lang: t.lang === 'es' ? 'es' : 'en' });
+    const name = window.prompt(fill(t.profileFilePrompt || 'Name for the new profile (layouts in that file: {n})', { n: bundle.layouts.length }), suggested);
+    if (!name?.trim()) return;
+    // Its pictures and fonts first, so the layouts point at what is here (shared/layout-share.js planUploads).
+    const done = await bringInUploads(bundle.files, bundle.layouts, actions.listAssets, actions.uploadAsset);
+    actions.profileCreate(group, name.trim(), { layouts: done.layouts, lang: t.lang === 'es' ? 'es' : 'en' });
+    if (done.kept.length || done.failed.length) window.alert(uploadsSaid(t, done));
   };
 
   const duplicate = () => {

@@ -403,8 +403,10 @@ async function runStep(step, ctx, services, runState) {
       return;
 
     // ---------- OBS ----------
+    // With a transition named, that one for this switch only (a stinger for one command); the usual one otherwise.
     case 'obs_scene':
-      await obs.setScene(interpolate(cfg.sceneName, ctx));
+      if (cfg.transition) await obs.setScene(interpolate(cfg.sceneName, ctx), { transition: cfg.transition });
+      else await obs.setScene(interpolate(cfg.sceneName, ctx));
       return;
 
     /*

@@ -98,7 +98,7 @@ export const doubles = {
 };
 /** Every camera control the engine asked for. */
 export const droidcamCalls = [];
-/* What Omnilayer asked OBS for: ['place', scene, source, box] and ['visible', scene, source, on]. */
+/* What Omnilayer asked OBS for: ['place', scene, source, box], ['visible', scene, source, on] and ['play', scene, source]; and a scene step's transition, ['scene', name, transition]. */
 export const obsCalls = [];
 /** What Fetch a web address steps asked for: { url, method, body, headers }. */
 export const webRequests = [];
@@ -131,7 +131,20 @@ engine.initEngine({
     setCategory: async () => {},
   },
   obs: {
-    setScene: async (name) => { scenes.push(name); doubles.obsScene = name; },
+    // With a transition named for the one switch, that is kept too: ['scene', name, transition].
+    setScene: async (name, opts) => {
+      scenes.push(name);
+      doubles.obsScene = name;
+      if (opts?.transition) obsCalls.push(['scene', name, opts.transition]);
+    },
+    // A stinger for Omnilayer: played from the top (['play', scene, source]), answering its length (doubles.stingerMs);
+    // one OBS cannot play (doubles.obsNoMedia) fails; its end comes after doubles.stingerEndsMs, or when the wait runs out.
+    playMedia: async (scene, source) => {
+      obsCalls.push(['play', scene, source]);
+      if ((doubles.obsNoMedia || []).includes(source)) throw new Error(`No source was found by the name of ${source}`);
+      return doubles.stingerMs ?? 0;
+    },
+    mediaEnded: (source, ms) => new Promise((r) => setTimeout(() => r(doubles.stingerEndsMs != null), Math.min(ms, doubles.stingerEndsMs ?? ms))),
     // A source a scene does not hold (doubles.obsNoItem) gets OBS's own answer, which names neither.
     setSourceVisible: async (scene, source, visible) => {
       obsCalls.push(['visible', scene, source, visible]);

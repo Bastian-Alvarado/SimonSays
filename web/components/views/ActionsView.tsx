@@ -1291,6 +1291,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                         <select value={step.config.transition || ''} onChange={(e) => updateActionStepConfig(step.id, 'transition', e.target.value)} className={runInput}>
                             <option value="">{t.layoutSwitchAsSet || 'As set up on the Layouts screen'}</option>
                             <option value="cover">{t.omniCover || 'Behind a wipe'}</option>
+                            <option value="stinger">{t.omniStinger || 'Behind a stinger in OBS'}</option>
                             <option value="cut">{t.omniCutOption || 'A cut'}</option>
                         </select>
                     </div>
@@ -1800,9 +1801,16 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                 <div className="space-y-1"> 
                     <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.scene}</label> 
                     <select value={step.config.sceneName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sceneName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                        <option value="">Select Scene...</option> 
-                        {obsData.scenes.map((s: any) => (<option key={s.sceneName} value={s.sceneName}>{s.sceneName}</option>))} 
-                    </select> 
+                        <option value="">Select Scene...</option>
+                        {obsData.scenes.map((s: any) => (<option key={s.sceneName} value={s.sceneName}>{s.sceneName}</option>))}
+                    </select>
+                    {/* A transition for this switch only, such as a stinger: OBS goes back to its usual one after. */}
+                    <label className="block pt-2 text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.obsSceneTransition || 'Transition'}</label>
+                    <select value={step.config.transition || ''} onChange={(e) => updateActionStepConfig(step.id, 'transition', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent" data-obs-scene-transition>
+                        <option value="">{t.obsSceneTransitionUsual || 'The one OBS has selected'}</option>
+                        {[...new Set([...(step.config.transition ? [step.config.transition] : []), ...(obsData.transitions || []).map((tr: any) => tr.transitionName).filter(Boolean)])].map((name: string) => (<option key={name} value={name}>{name}</option>))}
+                    </select>
+                    <p className="text-[9px] text-zinc-600">{t.obsSceneTransitionHint || 'Only for this switch: OBS goes back to its usual transition once this one ends.'}</p>
                 </div>
             )}
 

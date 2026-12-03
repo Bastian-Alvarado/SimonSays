@@ -42,6 +42,11 @@
 /* Pixelify Sans, a heavy pixel face, for the Mania Menu theme. Its weights stop at 700, which is what anything heavier gets. */
 @import '@fontsource/pixelify-sans/400.css';
 @import '@fontsource/pixelify-sans/700.css';
+/* Oswald, a narrow label face, and Anton (in one-weight-fonts.css, above), the tall shouting one: Rito Rojo's pair, offered to every layout. */
+@import '@fontsource/oswald/400.css';
+@import '@fontsource/oswald/500.css';
+@import '@fontsource/oswald/600.css';
+@import '@fontsource/oswald/700.css';
 
 @tailwind base;
 @tailwind components;

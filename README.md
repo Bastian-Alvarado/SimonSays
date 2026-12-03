@@ -72,6 +72,12 @@ analytics and no tracking. Its one cookie is the sign-in's, set only once
 somebody signs in. What it keeps about you and your viewers,
 where, and what reaches which service is in [PRIVACY.md](PRIVACY.md).
 
+## Terms
+
+Using SimonSays means agreeing to its terms of use in [TERMS.md](TERMS.md),
+including the terms of each platform you connect (for YouTube, the YouTube
+Terms of Service).
+
 ## License
 
 Source available under the Apache License 2.0 with the **Commons Clause**

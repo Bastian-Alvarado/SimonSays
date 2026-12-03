@@ -540,7 +540,7 @@ test('the one-weight fonts are declared for every weight, so no look gets a fake
   const styles = fs.readFileSync(new URL('../../web/styles.css', SCRIPT_URL), 'utf8');
   const fonts = fs.readFileSync(new URL('../../web/one-weight-fonts.css', SCRIPT_URL), 'utf8');
   assert.ok(styles.includes("@import './one-weight-fonts.css';"), 'the fonts declared for every weight are not loaded');
-  for (const pkg of ['vt323', 'special-elite']) {
+  for (const pkg of ['vt323', 'special-elite', 'anton']) {
     assert.ok(!styles.includes(`@fontsource/${pkg}/400.css`), `${pkg} is still declared at 400 alone, beside the declaration for every weight`);
     // Every character range the package has, each with its files, declared for the whole range of weights.
     const packaged = fs.readFileSync(new URL(`../../web/node_modules/@fontsource/${pkg}/400.css`, SCRIPT_URL), 'utf8');
@@ -552,7 +552,7 @@ test('the one-weight fonts are declared for every weight, so no look gets a fake
     }
   }
   const faces = fonts.split('@font-face').slice(1);
-  assert.equal(faces.length, 5, 'VT323 has three ranges and Special Elite two');
+  assert.equal(faces.length, 8, 'VT323 has three ranges, Special Elite two and Anton three');
   for (const face of faces) assert.ok(face.includes('font-weight: 100 900;'), 'a face is declared for fewer than every weight');
 });
 

@@ -2,6 +2,17 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.3.0] — 2026-12-03
+
+- Stinger transitions that live in OBS. With Omnilayer, switching can now be Behind a stinger in OBS: add your stinger video to the Omnilayer scene as a Media Source at the very top, choose it on the Layouts screen with its cut point, and going live plays it, changes the layout at the moment it covers the screen, and hides it again at its end. A command or deck button can ask for it with the Omnilayer step.
+- The OBS scene step can name a transition for that one switch, such as your Stinger; OBS goes back to its usual transition once it ends.
+- A pixel avatar can do up to 64 things instead of 40, and hold up to 8 MB instead of 2, so one can be animated frame for frame.
+- A pixel avatar can be drawn bigger than 100 by 100 pixels, up to 200 by 200, so a character drawn bigger keeps every pixel. Its room to be kept grows with it. The Pixel avatars tab draws, edits and exports it at its own size.
+- Sharing layouts as a file now takes along the pictures, videos and fonts you uploaded that they use (a choice in the Share menu, on by default), so they look the same on the other side, styles and custom CSS included. Adding such a file puts them in your uploads first, never over one that is there.
+- Anton and Oswald come with the app, for any layout, text layer or chat.
+- PRIVACY.md now says that the app asks GitHub once a day whether a newer version is out, and that installing an update downloads it from GitHub and npm. It no longer says the app has no website: the SimonSays site now has the policy as a page of its own, in English and Spanish.
+- TERMS.md: terms of use, with the platforms' own terms you agree to when you connect them (for YouTube, the YouTube Terms of Service, as its API rules ask). PRIVACY.md has a YouTube section: what the connection reads and does, the Google Privacy Policy, and how to take its access away. Both are pages on the SimonSays site too.
+
 ## [3.2.0] — 2026-11-15
 
 - A new look for the dashboard and the docks: a control console, with a bar across the top that says whether you are on air, a numbered menu, windows with title bars, readouts for the live numbers, and pages that use the whole screen (Stream plan, Game and People on stream sit in two columns on a wide one). Dark and light both have it, and the accent colour is still yours to pick. What your viewers see on stream has not changed.

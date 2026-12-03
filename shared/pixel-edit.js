@@ -28,12 +28,13 @@
  * changed in place, so the tab can keep the old one to undo to.
  */
 
-import { pixelGrid, PIXEL_SIZE, pixelCharOk, PIXEL_NAME, blankPixelAvatar } from './pixel-avatars.js';
+import { pixelGrid, PIXEL_SIZE, pixelSize, pixelCharOk, PIXEL_NAME, blankPixelAvatar } from './pixel-avatars.js';
 import { hexToHsl, hslToHex } from './avatar.js';
 
 const copy = (v) => JSON.parse(JSON.stringify(v));
-const blankRows = () => Array.from({ length: PIXEL_SIZE }, () => '.'.repeat(PIXEL_SIZE));
-const inGrid = (x, y) => x >= 0 && y >= 0 && x < PIXEL_SIZE && y < PIXEL_SIZE;
+// An empty drawing, and whether a pixel is on it: 100 across unless the avatar is drawn bigger (pixelSize).
+const blankRows = (n = PIXEL_SIZE) => Array.from({ length: n }, () => '.'.repeat(n));
+const inGrid = (x, y, n = PIXEL_SIZE) => x >= 0 && y >= 0 && x < n && y < n;
 
 /**
  * What can be drawn, as a target:
@@ -99,8 +100,8 @@ function withRows(pa, target, rows) {
  * outfit at rest — its eyes shut if the frame shuts them — for a frame.
  */
 export function beneath(pa, target) {
-  if (isWhole(target)) return blankRows();
-  if (target.kind === 'front-face' || target.kind === 'front-extra') return copy(pa.turn?.front?.base || blankRows());
+  if (isWhole(target)) return blankRows(pixelSize(pa));
+  if (target.kind === 'front-face' || target.kind === 'front-extra') return copy(pa.turn?.front?.base || blankRows(pixelSize(pa)));
   // An extra can be drawn over one of the outfits, to see it as it is worn there: the hair a hat hides in it.
   if (target.kind === 'extra' && target.outfit) return pixelGrid(pa, { faces: ['neutral'], outfit: target.outfit });
   if (target.kind === 'frame') {
@@ -126,12 +127,13 @@ export function beneath(pa, target) {
 /** Patches laid over rows, as the drawing lays them: '.' keeps, '_' clears. */
 export function layPatches(rows, patches) {
   const grid = rows.map((r) => r.split(''));
+  const n = rows.length;
   for (const { at: [x0, y0], rows: prow } of patches || []) {
     prow.forEach((row, dy) => {
       for (let dx = 0; dx < row.length; dx += 1) {
         const c = row[dx];
         const x = x0 + dx; const y = y0 + dy;
-        if (c === '.' || !inGrid(x, y)) continue;
+        if (c === '.' || !inGrid(x, y, n)) continue;
         grid[y][x] = c === '_' ? '.' : c;
       }
     });
@@ -157,11 +159,12 @@ export function patchBoxes(pa, target) {
  * drawing: nothing; on an outfit: the drawing as drawn).
  */
 export function paint(pa, target, cells) {
+  const n = pixelSize(pa);
   const whole = wholeRows(pa, target);
   if (whole) {
     const grid = whole.map((r) => r.split(''));
     for (const [x, y, v] of cells) {
-      if (!inGrid(x, y)) continue;
+      if (!inGrid(x, y, n)) continue;
       // Back to what is under it: on an outfit, the drawing as drawn — from the front, the front view.
       grid[y][x] = v === '_' ? '.' : v === '.' ? (target.kind === 'outfit' ? pa.base[y][x] : target.kind === 'front-outfit' ? pa.turn.front.base[y][x] : '.') : v;
     }
@@ -174,7 +177,7 @@ export function paint(pa, target, cells) {
   const covering = (x, y) => out.filter((p) => y >= p.at[1] && y < p.at[1] + p.rows.length && x >= p.at[0] && x < p.at[0] + (p.rows[y - p.at[1]]?.length ?? 0));
   const loose = [];
   for (const [x, y, v] of cells) {
-    if (!inGrid(x, y)) continue;
+    if (!inGrid(x, y, n)) continue;
     const over = covering(x, y);
     if (v === '.') {
       for (const p of over) p.rows[y - p.at[1]][x - p.at[0]] = '.';
@@ -212,8 +215,8 @@ export function paint(pa, target, cells) {
 export function regionPatch(pa, target, [x0, y0, x1, y1]) {
   if (isWhole(target) || !patchesOf(pa, target)) return pa;
   const shown = composed(pa, target);
-  const [ax, bx] = [Math.max(0, Math.min(x0, x1)), Math.min(PIXEL_SIZE - 1, Math.max(x0, x1))];
-  const [ay, by] = [Math.max(0, Math.min(y0, y1)), Math.min(PIXEL_SIZE - 1, Math.max(y0, y1))];
+  const [ax, bx] = [Math.max(0, Math.min(x0, x1)), Math.min(pixelSize(pa) - 1, Math.max(x0, x1))];
+  const [ay, by] = [Math.max(0, Math.min(y0, y1)), Math.min(pixelSize(pa) - 1, Math.max(y0, y1))];
   const rows = [];
   for (let y = ay; y <= by; y += 1) {
     let row = '';
@@ -416,7 +419,7 @@ export function setItem(pa, kind, name, changes) {
 export function differingPixels(a, b, target) {
   const x = composed(a, target); const y = composed(b, target);
   let n = 0;
-  for (let r = 0; r < PIXEL_SIZE; r += 1) for (let c = 0; c < PIXEL_SIZE; c += 1) if (x[r][c] !== y[r][c]) n += 1;
+  for (let r = 0; r < x.length; r += 1) for (let c = 0; c < x[r].length; c += 1) if (x[r][c] !== y[r]?.[c]) n += 1;
   return n;
 }
 
@@ -624,7 +627,7 @@ export function startOutfitFrames(pa, action, outfit, from = null) {
 export function framePixels(pa, action, outfit, index) {
   const f = framesOf(pa, action, outfit)?.[index];
   if (!f) return null;
-  return layPatches(blankRows(), f.patches.map((p) => ({ at: p.at, rows: p.rows.map((r) => r.replace(/_/g, '.')) })));
+  return layPatches(blankRows(pixelSize(pa)), f.patches.map((p) => ({ at: p.at, rows: p.rows.map((r) => r.replace(/_/g, '.')) })));
 }
 
 // ------------------------------------------------------------------- turning
@@ -640,7 +643,7 @@ export function framePixels(pa, action, outfit, index) {
 /** It turns, starting from a front view that is the drawing as it is; or it no longer turns, and its front view goes. */
 export function setTurns(pa, on) {
   const next = copy(pa);
-  next.turn = on ? (pa.turn || { front: { base: copy(pa.base), faces: [], headLastRow: pa.split?.headLastRow ?? 99, outfits: [], extras: [] }, mirrorKeep: [] }) : null;
+  next.turn = on ? (pa.turn || { front: { base: copy(pa.base), faces: [], headLastRow: pa.split?.headLastRow ?? pixelSize(pa) - 1, outfits: [], extras: [] }, mirrorKeep: [] }) : null;
   return next;
 }
 
@@ -706,11 +709,12 @@ export function removeFrontFace(pa, name) {
 /** Which way it faces as drawn, its front view's head line, and the boxes kept unmirrored ([x0, y0, x1, y1], at most 8). */
 export function setTurn(pa, { drawnFacing, frontHeadLastRow, mirrorKeep } = {}) {
   const next = copy(pa);
+  const last = pixelSize(pa) - 1;
   if (drawnFacing === 'left' || drawnFacing === 'right') next.drawnFacing = drawnFacing;
-  if (next.turn && Number.isInteger(frontHeadLastRow)) next.turn.front.headLastRow = Math.max(-1, Math.min(99, frontHeadLastRow));
+  if (next.turn && Number.isInteger(frontHeadLastRow)) next.turn.front.headLastRow = Math.max(-1, Math.min(last, frontHeadLastRow));
   if (next.turn && Array.isArray(mirrorKeep)) {
     next.turn.mirrorKeep = mirrorKeep.slice(0, 8).map((b) => {
-      const [x0, y0, x1, y1] = b.map((v) => Math.max(0, Math.min(99, Math.round(Number(v) || 0))));
+      const [x0, y0, x1, y1] = b.map((v) => Math.max(0, Math.min(last, Math.round(Number(v) || 0))));
       return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
     });
   }
@@ -746,12 +750,13 @@ export function setOwnFaceBox(pa, outfit, { region, lashesTo } = {}) {
   const next = copy(pa);
   const o = next.outfits.find((x) => x.name === outfit);
   if (!o?.ownFace) return pa;
+  const last = pixelSize(pa) - 1;
   if (Array.isArray(region) && region.length === 4) {
-    const [x0, y0, x1, y1] = region.map((v) => Math.max(0, Math.min(99, Math.round(Number(v) || 0))));
+    const [x0, y0, x1, y1] = region.map((v) => Math.max(0, Math.min(last, Math.round(Number(v) || 0))));
     o.ownFace.region = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
   }
   if (lashesTo === null) delete o.lashesTo;
-  else if (Number.isInteger(lashesTo)) o.lashesTo = Math.max(0, Math.min(99, lashesTo));
+  else if (Number.isInteger(lashesTo)) o.lashesTo = Math.max(0, Math.min(last, lashesTo));
   return next;
 }
 
@@ -831,7 +836,7 @@ export function guessEyes(pa) {
   const dark = byLight[0]; const light = byLight[byLight.length - 1];
   const iris = [...pool].filter((p) => p !== dark && p !== light).sort((a, b) => vividness(b.color) - vividness(a.color))[0] || dark;
   const skin = pool.find((p) => /skin|piel/i.test(`${p.id} ${p.name}`)) || pool.find((p) => p !== dark && p !== light && p !== iris) || light;
-  const last = Math.max(20, Math.min(99, pa.split?.headLastRow ?? 76));
+  const last = Math.max(20, Math.min(pixelSize(pa) - 1, pa.split?.headLastRow ?? 76));
   const mid = Math.round(last * 0.75);
   return {
     boxes: [[30, 40], [56, 66]],
@@ -900,12 +905,13 @@ const isHatTarget = (target) => target?.kind === 'hat';
 
 /** What a face, extra or frame itself paints, pixel by pixel: '.' nothing, '_' a pixel it clears, or a part's char. */
 export function ownPixels(pa, target) {
-  const grid = blankRows().map((r) => r.split(''));
+  const n = pixelSize(pa);
+  const grid = blankRows(n).map((r) => r.split(''));
   for (const { at: [x0, y0], rows } of patchesOf(pa, target) || []) {
     rows.forEach((row, dy) => {
       for (let dx = 0; dx < row.length; dx += 1) {
         const c = row[dx]; const x = x0 + dx; const y = y0 + dy;
-        if (c !== '.' && inGrid(x, y)) grid[y][x] = c;
+        if (c !== '.' && inGrid(x, y, n)) grid[y][x] = c;
       }
     });
   }
@@ -1040,7 +1046,8 @@ function hatTops(art) {
 
 export function pixelWarnings(pa) {
   const out = [];
-  const last = pa.split?.headLastRow ?? 99;
+  const N = pixelSize(pa);
+  const last = pa.split?.headLastRow ?? N - 1;
   const paints = (p, below) => p.rows.some((r, dy) => p.at[1] + dy > below && /[^._]/.test(r));
   for (const f of pa.faces) {
     if (!f.patches.length) out.push({ code: 'empty', kind: 'face', name: f.name });
@@ -1055,7 +1062,7 @@ export function pixelWarnings(pa) {
       const tops = hatTops(e.art);
       let pokes = 0;
       // Two whole rows clear of the hat's top, and three pixels of it: a pixel of outline at a brim's edge is how a hat is drawn, not hair poking through.
-      for (const [x, top] of tops) for (let y = 0; y < Math.min(top - 1, last + 1); y += 1) if (x >= 0 && x < PIXEL_SIZE && head[y][x] !== '.') pokes += 1;
+      for (const [x, top] of tops) for (let y = 0; y < Math.min(top - 1, last + 1); y += 1) if (x >= 0 && x < N && head[y][x] !== '.') pokes += 1;
       if (pokes >= 3) { out.push({ code: 'hat-hair-pokes', name: e.name, outfit: o, pixels: pokes }); break; }
     }
   }
@@ -1082,11 +1089,12 @@ export function pixelWarnings(pa) {
 export function pixelReadySteps(pa) {
   const drawn = (rows) => (rows || []).some((r) => /[^.]/.test(r));
   const filled = (name) => Boolean(pa.faces.find((f) => f.name === name)?.patches.some((p) => p.rows.some((r) => /[^.]/.test(r))));
-  const last = pa.split?.headLastRow ?? 99;
+  const N = pixelSize(pa);
+  const last = pa.split?.headLastRow ?? N - 1;
   const steps = [
     { id: 'drawn', done: drawn(pa.base) },
     // Placed: something drawn on both sides of it, so a head moves on a body. At the very bottom it is set not to split (a prop, a head alone): nothing to place.
-    ...(last >= 99 ? [] : [{ id: 'head', done: drawn(pa.base.slice(0, last + 1)) && drawn(pa.base.slice(last + 1)) }]),
+    ...(last >= N - 1 ? [] : [{ id: 'head', done: drawn(pa.base.slice(0, last + 1)) && drawn(pa.base.slice(last + 1)) }]),
     { id: 'talking', done: filled('talking') },
     { id: 'blink', done: filled('blink') },
   ];
