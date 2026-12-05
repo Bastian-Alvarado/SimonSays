@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">SimonSays</string>
     <string name="version">Version %1$s</string>
+    <string name="window_server">Server</string>
+    <string name="window_dashboard">Dashboard</string>
+    <string name="status_label">Status</string>
 
     <string name="state_stopped">Stopped</string>
     <string name="state_preparing">Getting ready…</string>
@@ -30,6 +33,33 @@
     <string name="tip_charger">Keep the phone on the charger and on Wi-Fi while you stream.</string>
     <string name="share_log">Share the log</string>
     <string name="no_log">There is no log yet.</string>
+
+    <string name="window_setup">Setup</string>
+    <string name="choose_title">How will this phone be used?</string>
+    <string name="choose_server_title">Run SimonSays here</string>
+    <string name="choose_server_body">This phone runs SimonSays for your stream. Keep it plugged in and on your Wi-Fi.</string>
+    <string name="choose_dock_title">Just the dock</string>
+    <string name="choose_dock_body">SimonSays already runs on another computer or phone. This phone shows its dock and its dashboard.</string>
+    <string name="choose_later">You can change this later.</string>
+    <string name="open_dock">Open the dock</string>
+    <string name="open_dashboard">Open the dashboard</string>
+    <string name="open_browser">Open it in the browser instead</string>
+    <string name="switch_to_dock">Use this phone only as a dock</string>
+    <string name="switch_to_dock_confirm">SimonSays stops running on this phone. Your settings and data stay here, in case you switch back.</string>
+    <string name="switch_yes">Switch</string>
+    <string name="cancel">Cancel</string>
+    <string name="window_dock">Dock</string>
+    <string name="dock_addresses_help">The address you open SimonSays at: your home one, such as http://192.168.1.20:8080, and your own https one for when you are away. The first one that answers is used.</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="dock_no_addresses">Add the address of your SimonSays first.</string>
+    <string name="dock_address_bad">That is not an address. Write it as http://192.168.1.20:8080 or https://your.address.</string>
+    <string name="switch_to_server">Run SimonSays on this phone instead</string>
+    <string name="web_unreachable">Can’t reach SimonSays</string>
+    <string name="web_unreachable_detail">Tried %1$s. Trying again every few seconds.</string>
+    <string name="retry">Try again</string>
+    <string name="web_saved">Saved</string>
+    <string name="web_save_failed">The file could not be saved.</string>
 
     <string name="channel_running">SimonSays running</string>
     <string name="note_preparing">Getting ready…</string>

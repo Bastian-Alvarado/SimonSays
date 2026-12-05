@@ -31,6 +31,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The dock and the dashboard inside the app. It keeps its page when the phone turns. -->
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- specialUse, not dataSync: Android 15 stops a dataSync service after 6 hours, mid-stream. -->
         <service
             android:name=".ServerService"

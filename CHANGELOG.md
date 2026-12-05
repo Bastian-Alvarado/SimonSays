@@ -2,6 +2,14 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.5.0] — 2026-12-05
+
+- The Android app has the SimonSays look: the dashboard's windows, keys, colours and fonts, with a status panel that turns amber while starting and red when it stops.
+- The dock and the dashboard open inside the Android app, full screen and already signed in; saving backups and choosing pictures work there too.
+- On first start the Android app asks what the phone is for: running SimonSays, or just the dock of one that runs elsewhere, opened at the first of your addresses that answers.
+- Opening the Android app starts SimonSays again when the phone did not after an update.
+- A SimonSays on a port other than 8081 connects again when opened at its own address, without ?server= in it.
+
 ## [3.4.0] — 2026-12-05
 
 - SimonSays for Android: SimonSays-Android.apk runs it on a phone with no Termux. Tap Start and open the address it shows; it brings its own Node, keeps running with the screen off, starts with the phone and updates from Settings → About. The Termux command is still there.

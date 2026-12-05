@@ -24,6 +24,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(SCRIPT_URL)), '..', '..');
 const { PLATFORM_KEYS, cleanReleaseManifest, platformPackageName, packageName } = await import('../../../shared/release.js');
 const updater = await import('../../engine/updater.js');
 const { isMainScript } = await import('../../../start.js');
+const { resolveServerUrl } = await import('../../../shared/server-url.js');
 
 // A built copy of the Android app's package, as scripts/portable.mjs --platform android leaves it.
 const program = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-android-'));
@@ -70,6 +71,8 @@ test('the app keeps to what Android needs to let it run all stream long', () => 
   // Said to Android within seconds of being started, before the slow unpacking.
   assert.ok(service.indexOf('goForeground(getString(R.string.note_preparing));') < service.indexOf('if (intent != null && ACTION_STOP.equals'), 'the service is slow to say it is running, and Android stops it');
   assert.ok(service.includes('PowerManager.PARTIAL_WAKE_LOCK'), 'the phone sleeps under the server');
+  // A phone may refuse the restart after an update (BootReceiver); opening the app starts it, unless it stopped on its own.
+  assert.ok(read('../../android/app/src/main/java/xyz/simondoeseverything/simonsays/MainActivity.java').includes('if (Home.wanted(this) && ServerService.state == ServerService.State.STOPPED) {'), 'a server Android did not restart after an update stays stopped');
 });
 
 test('the app runs the launcher with the streamer\'s things in a home an APK update never touches', () => {
@@ -100,6 +103,51 @@ test('the app speaks English and Spanish, every word in both', () => {
     assert.equal(holes(es.get(k)), holes(text), `${k} does not keep its %1$s in Spanish`);
     assert.ok(!/(^|[^\\])'/.test(es.get(k)), `${k} has an apostrophe Android would refuse`);
   }
+});
+
+test('the dock and the dashboard open inside the app, signed in on the phone\'s own server and told where the server is', () => {
+  const java = (f) => read(`../../android/app/src/main/java/xyz/simondoeseverything/simonsays/${f}.java`);
+  const web = java('WebActivity');
+  const home = java('Home');
+  // The phone's own server: signed in with the owner key, which only the app can read, from where the server keeps it.
+  assert.ok(read('../api/auth.js').includes("secrets = collection('auth_secrets', {});") && read('../api/auth.js').includes('secrets.get().ownerKey'), 'the owner key moved, and the app no longer finds it');
+  assert.ok(home.includes('"auth_secrets.json"') && home.includes('optString("ownerKey", "")'), 'the app reads the owner key from somewhere else');
+  assert.ok(read('../api/http.js').includes("case 'POST /auth/owner-key': {"), 'the owner-key sign-in the app uses is gone');
+  assert.ok(web.includes('"/auth/owner-key"') && web.includes('cookies.setCookie(at, cookie)'), 'the app does not sign its pages in');
+  // At localhost, a secure page, so the dock's Twitch player can play.
+  assert.ok(web.includes('list.add("http://localhost:" + Home.port(this));'));
+  // The live connection named outright too, so a dock-only phone also works with a SimonSays from before the page found its own port.
+  assert.ok(web.includes('"server=" + Uri.encode(socket)'), 'the app does not tell the page where its server is');
+  assert.deepEqual(resolveServerUrl({ protocol: 'http:', hostname: 'localhost', port: '8082', search: '?mode=dock&server=ws%3A%2F%2Flocalhost%3A8082' }), { url: 'ws://localhost:8082', remember: 'ws://localhost:8082' });
+  assert.equal(resolveServerUrl({ protocol: 'http:', hostname: 'localhost', port: '8082', search: '?mode=dock' }, { servedByServer: true }).url, 'ws://localhost:8082', 'a page the server served on 8082 looks for it on another port');
+  // A dock-only phone reaches the streamer's SimonSays at its home address, which is plain http.
+  assert.ok(read('../../android/app/src/main/res/xml/network_security.xml').includes('<base-config cleartextTrafficPermitted="true" />'), 'a dock-only phone could not open http://192.168.x.x');
+  assert.ok(read('../../android/app/src/main/AndroidManifest.xml').includes('android:name=".WebActivity"'));
+  // Full screen: the bars hidden until a swipe brings them back.
+  assert.ok(web.includes('c.hide(WindowInsets.Type.systemBars());') && web.includes('BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE'), 'the dock is not full screen');
+  // Android 8 to 10 ignore adjustResize in full screen: without measuring, the keyboard covers the field being typed in.
+  assert.ok(web.includes('root.getWindowVisibleDisplayFrame(seen);'), 'on Android 8 to 10 the keyboard covers the page');
+  // window.open(url) often skips shouldOverrideUrlLoading on a new window's first load, so it is caught as it starts.
+  assert.ok(web.includes('public void onPageStarted(WebView w, String url, Bitmap icon) {'), 'a page\'s new windows open nowhere');
+  // A late answer reaching a screen Android rebuilt (another language, font size) is dropped.
+  assert.ok(web.includes('if (isFinishing() || isDestroyed()) return;'));
+  // Which addresses answer is asked of /api/health, which needs no sign-in.
+  assert.ok(read('../api/http.js').includes("if (!(url.pathname === '/api/health' && req.method === 'GET')) {"), 'the health check now needs a sign-in, and a dock-only phone finds no address');
+});
+
+test('only SimonSays\'s own page can ask the app to save a file', () => {
+  /*
+    The app's SimonSaysApp is put into every frame of every page, the Twitch
+    player's iframe included, and Android does not say which frame called. A
+    call without the token, which only the hook run in SimonSays's own top page
+    holds, is dropped; and so is one made once the top page is another site.
+  */
+  const web = read('../../android/app/src/main/java/xyz/simondoeseverything/simonsays/WebActivity.java');
+  assert.ok(web.includes('if (ours(url)) v.evaluateJavascript(SAVE_HOOK.replace("%TOKEN%", saveToken), null);'), 'the save hook runs on any page');
+  assert.ok(web.includes("var token='%TOKEN%';") && web.includes('SimonSaysApp.save(token,'), 'the hook no longer sends its token');
+  assert.ok(web.includes('if (!saveToken.equals(token)) return;'), 'the app saves for a call without the token');
+  assert.ok(web.includes('if (!ours(web.getUrl())) return;'), 'the app saves while another site is the top page');
+  assert.ok(web.includes('java.util.UUID.randomUUID().toString()'), 'the token is not random');
 });
 
 test('the APK is built from the release\'s own Android package, with a Node pinned by its checksum', () => {

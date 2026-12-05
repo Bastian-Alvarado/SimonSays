@@ -6,13 +6,12 @@ package xyz.simondoeseverything.simonsays;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,10 +19,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -38,26 +40,28 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The one screen: whether SimonSays is running, the address to open on the
- * computer, Start/Stop, and what keeps Android from stopping it.
+ * The app's one screen, in the dashboard's SS-APP look (Look). What it shows
+ * depends on what the phone is for (Home.mode):
+ *
+ *   - not chosen yet: the question, run SimonSays here or just the dock;
+ *   - server: whether SimonSays is running, the address for the computer,
+ *     Start/Stop, the dock and the dashboard inside the app, and what keeps
+ *     Android from stopping it;
+ *   - dock: the addresses of a SimonSays that runs elsewhere, and the dock
+ *     and the dashboard inside the app (WebActivity).
  */
 public class MainActivity extends Activity {
-    private static final int BG = 0xFF0F1115;
-    private static final int CARD = 0xFF191C23;
-    private static final int TEXT = 0xFFECEEF2;
-    private static final int DIM = 0xFF9AA0AC;
-    private static final int ACCENT = 0xFF8B5CF6;
-    private static final int GOOD = 0xFF22C55E;
-    private static final int BAD = 0xFFEF4444;
-
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private Look look;
+    private ScrollView scroll;
+    private String shown = null;
     private TextView status;
     private TextView detail;
     private TextView address;
-    private LinearLayout addressCard;
+    private LinearLayout addressWindow;
     private Button startStop;
-    private Button openHere;
+    private boolean startStopIsStart = true;
     private TextView battery;
     private Button batteryButton;
     private String version = "";
@@ -67,74 +71,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(28), dp(20), dp(28));
-
-        TextView title = text(getString(R.string.app_name), 28, TEXT, true);
-        col.addView(title);
+        getWindow().setStatusBarColor(Look.GROUND);
+        getWindow().setNavigationBarColor(Look.GROUND);
+        look = new Look(this);
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { /* none */ }
-        col.addView(text(getString(R.string.version, version), 13, DIM, false));
-
-        status = text("", 20, TEXT, true);
-        status.setPadding(0, dp(24), 0, dp(4));
-        col.addView(status);
-        detail = text("", 14, DIM, false);
-        col.addView(detail);
-
-        addressCard = card();
-        addressCard.addView(text(getString(R.string.open_on_computer), 14, DIM, false));
-        address = text("", 22, TEXT, true);
-        address.setTextIsSelectable(true);
-        address.setPadding(0, dp(6), 0, dp(10));
-        addressCard.addView(address);
-        LinearLayout row = new LinearLayout(this);
-        row.addView(button(getString(R.string.copy), false, v -> copy()), weight());
-        row.addView(space(10));
-        row.addView(button(getString(R.string.share), false, v -> share()), weight());
-        addressCard.addView(row);
-        col.addView(addressCard);
-
-        startStop = button("", true, v -> toggle());
-        col.addView(startStop, full(16));
-        openHere = button(getString(R.string.open_here), false, v -> openHere());
-        col.addView(openHere, full(10));
-
-        LinearLayout keep = card();
-        keep.addView(text(getString(R.string.keep_running), 16, TEXT, true));
-        battery = text("", 14, DIM, false);
-        battery.setPadding(0, dp(6), 0, dp(8));
-        keep.addView(battery);
-        batteryButton = button(getString(R.string.battery_button), false, v -> askBattery());
-        keep.addView(batteryButton);
-        keep.addView(link(getString(R.string.app_settings), v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
-        Switch boot = new Switch(this);
-        boot.setText(getString(R.string.start_on_boot));
-        boot.setTextColor(TEXT);
-        boot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        boot.setChecked(Home.startOnBoot(this));
-        boot.setPadding(0, dp(14), 0, 0);
-        boot.setOnCheckedChangeListener((b, on) -> Home.setStartOnBoot(this, on));
-        keep.addView(boot);
-        keep.addView(text(getString(R.string.tip_charger), 13, DIM, false));
-        col.addView(keep);
-
-        col.addView(link(getString(R.string.share_log), v -> shareLog()));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Look.GROUND);
         scroll.setFillViewport(true);
-        scroll.addView(col);
+        Look.clearOfBars(scroll);
         setContentView(scroll);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        tick.run();
+        render();
     }
 
     @Override
@@ -149,6 +100,133 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Builds the screen for what the phone is for, when that changed. */
+    private void render() {
+        String mode = Home.mode(this);
+        ui.removeCallbacks(tick);
+        if (!mode.equals(shown)) {
+            shown = mode;
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(look.dp(20), look.dp(24), look.dp(20), look.dp(28));
+            col.addView(look.wordmark());
+            TextView model = look.label("SS-APP · " + getString(R.string.version, version), Look.STONE);
+            model.setPadding(0, look.dp(2), 0, 0);
+            col.addView(model);
+            if (mode.equals("server")) buildServer(col);
+            else if (mode.equals("dock")) buildDock(col);
+            else buildChoice(col);
+            scroll.removeAllViews();
+            scroll.addView(col);
+            scroll.scrollTo(0, 0);
+        }
+        if (mode.equals("server")) {
+            // It should be running but is not: Android would not let an update or a restart start it in the
+            // background (BootReceiver), so it starts now that the app is open. Not after it stopped on its own.
+            if (Home.wanted(this) && ServerService.state == ServerService.State.STOPPED) {
+                try { ServerService.start(this); } catch (Exception ignored) { /* Start is still there */ }
+            }
+            tick.run();
+        }
+    }
+
+    // ------------------------------------------------------------------ the first question
+
+    private void buildChoice(LinearLayout col) {
+        LinearLayout w = look.window(getString(R.string.window_setup));
+        LinearLayout body = look.body(w);
+        body.addView(look.text(Look.upper(getString(R.string.choose_title)), 22, Look.CREAM, look.display));
+        body.addView(look.choice("RUN", getString(R.string.choose_server_title), getString(R.string.choose_server_body), v -> {
+            Home.setMode(this, "server");
+            render();
+        }), look.full(16));
+        body.addView(look.choice("DOCK", getString(R.string.choose_dock_title), getString(R.string.choose_dock_body), v -> {
+            Home.setMode(this, "dock");
+            render();
+        }), look.full(14));
+        TextView later = look.sentence(getString(R.string.choose_later), 13, Look.STONE);
+        body.addView(later, look.full(14));
+        col.addView(w, look.full(22));
+    }
+
+    // ------------------------------------------------------------------ a phone that runs SimonSays
+
+    private void buildServer(LinearLayout col) {
+        // The server: its state on the LCD, and Start/Stop.
+        LinearLayout server = look.window(getString(R.string.window_server));
+        LinearLayout serverBody = look.body(server);
+        serverBody.addView(look.label(getString(R.string.status_label), Look.STONE));
+        status = look.text("", 24, Look.LCD_INK, look.display);
+        status.setPadding(look.dp(14), look.dp(10), look.dp(14), look.dp(10));
+        status.setLetterSpacing(0.04f);
+        serverBody.addView(status, look.full(8));
+        detail = look.sentence("", 14, Look.STONE);
+        serverBody.addView(detail, look.full(10));
+        startStop = look.key(getString(R.string.start), true, v -> toggle());
+        startStopIsStart = true;
+        serverBody.addView(startStop, look.full(14));
+        col.addView(server, look.full(22));
+
+        // The dashboard: here, inside the app, and the address for the computer, once the server answers.
+        addressWindow = look.window(getString(R.string.window_dashboard));
+        LinearLayout addrBody = look.body(addressWindow);
+        LinearLayout here = new LinearLayout(this);
+        here.addView(look.key(getString(R.string.open_dock), true, v -> openWeb(WebActivity.PAGE_DOCK)), Look.weight());
+        here.addView(look.space(12));
+        here.addView(look.key(getString(R.string.open_dashboard), false, v -> openWeb(WebActivity.PAGE_DASHBOARD)), Look.weight());
+        addrBody.addView(here);
+        addrBody.addView(look.sentence(getString(R.string.open_on_computer), 14, Look.STONE), look.full(18));
+        address = look.text("", 19, Look.CREAM, look.monoBold);
+        address.setTextIsSelectable(true);
+        address.setPadding(look.dp(12), look.dp(12), look.dp(12), look.dp(12));
+        address.setBackgroundColor(Look.WELL);
+        addrBody.addView(address, look.full(10));
+        LinearLayout row = new LinearLayout(this);
+        row.addView(look.key(getString(R.string.copy), false, v -> copy()), Look.weight());
+        row.addView(look.space(12));
+        row.addView(look.key(getString(R.string.share), false, v -> share()), Look.weight());
+        addrBody.addView(row, look.full(12));
+        addrBody.addView(look.link(getString(R.string.open_browser), v -> openHere()));
+        col.addView(addressWindow, look.full(22));
+
+        // What keeps Android from stopping it.
+        LinearLayout keep = look.window(getString(R.string.keep_running));
+        LinearLayout keepBody = look.body(keep);
+        battery = look.sentence("", 14, Look.STONE);
+        keepBody.addView(battery);
+        batteryButton = look.key(getString(R.string.battery_button), true, v -> askBattery());
+        keepBody.addView(batteryButton, look.full(12));
+        keepBody.addView(look.link(getString(R.string.app_settings), v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
+        Switch boot = new Switch(this);
+        boot.setText(getString(R.string.start_on_boot));
+        boot.setTextColor(Look.CREAM);
+        boot.setTypeface(look.bodyBold);
+        boot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        int[][] states = { { android.R.attr.state_checked }, {} };
+        boot.setThumbTintList(new ColorStateList(states, new int[] { Look.CREAM, Look.STONE }));
+        boot.setTrackTintList(new ColorStateList(states, new int[] { Look.ROSE, Look.KEY }));
+        boot.setChecked(Home.startOnBoot(this));
+        boot.setPadding(0, look.dp(16), 0, look.dp(4));
+        boot.setOnCheckedChangeListener((b, on) -> Home.setStartOnBoot(this, on));
+        keepBody.addView(boot);
+        keepBody.addView(look.sentence(getString(R.string.tip_charger), 13, Look.STONE));
+        col.addView(keep, look.full(22));
+
+        TextView log = look.link(getString(R.string.share_log), v -> shareLog());
+        log.setPadding(0, look.dp(18), 0, look.dp(4));
+        col.addView(log);
+        col.addView(look.link(getString(R.string.switch_to_dock), v -> new AlertDialog.Builder(this)
+            .setTitle(getString(R.string.switch_to_dock))
+            .setMessage(getString(R.string.switch_to_dock_confirm))
+            .setPositiveButton(getString(R.string.switch_yes), (d, i) -> {
+                ServerService.stop(this);
+                Home.setMode(this, "dock");
+                render();
+            })
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()));
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             int port = Home.port(MainActivity.this);
@@ -157,52 +235,61 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** The screen as things are: the service's state, and whether the server really answers. */
+    /** The server screen as things are: the service's state, and whether the server really answers. */
     private void show() {
+        if (!"server".equals(shown) || status == null) return;
         ServerService.State s = ServerService.state;
         boolean up = running != null;
         int port = Home.port(this);
         List<String> at = Home.addresses();
         url = at.isEmpty() ? "" : "http://" + at.get(0) + ":" + port;
 
+        // The LCD: mint and lit when it runs, amber while it gets there, rose when it stopped on its own, dark when off.
         if (up) {
-            status.setText(getString(R.string.state_running));
-            status.setTextColor(GOOD);
+            lcd(getString(R.string.state_running), Look.MINT, Look.LCD_INK);
             detail.setText(running.isEmpty() || running.equals(version) ? "" : getString(R.string.running_version, running));
         } else if (s == ServerService.State.FAILED) {
-            status.setText(getString(R.string.state_failed));
-            status.setTextColor(BAD);
+            lcd(getString(R.string.state_failed), Look.ROSE, Look.CREAM);
             detail.setText(ServerService.problem);
         } else if (s == ServerService.State.PREPARING) {
-            status.setText(getString(R.string.state_preparing));
-            status.setTextColor(TEXT);
+            lcd(getString(R.string.state_preparing), Look.MARIGOLD, Look.VOID);
             detail.setText(getString(R.string.preparing_detail));
         } else if (s == ServerService.State.STARTING || s == ServerService.State.RUNNING) {
-            status.setText(getString(R.string.state_starting));
-            status.setTextColor(TEXT);
+            lcd(getString(R.string.state_starting), Look.MARIGOLD, Look.VOID);
             detail.setText("");
         } else if (s == ServerService.State.STOPPING) {
-            status.setText(getString(R.string.state_stopping));
-            status.setTextColor(TEXT);
+            lcd(getString(R.string.state_stopping), Look.MARIGOLD, Look.VOID);
             detail.setText("");
         } else {
-            status.setText(getString(R.string.state_stopped));
-            status.setTextColor(DIM);
+            lcd(getString(R.string.state_stopped), Look.WELL, Look.STONE);
             detail.setText("");
         }
+        detail.setVisibility(detail.getText().length() == 0 ? View.GONE : View.VISIBLE);
 
-        addressCard.setVisibility(up ? View.VISIBLE : View.GONE);
+        addressWindow.setVisibility(up ? View.VISIBLE : View.GONE);
         address.setText(url.isEmpty() ? getString(R.string.no_wifi) : url);
         boolean busy = s == ServerService.State.PREPARING || s == ServerService.State.STARTING || s == ServerService.State.STOPPING;
         boolean on = up || busy || (s == ServerService.State.RUNNING);
-        startStop.setText(getString(on && s != ServerService.State.STOPPING ? R.string.stop : R.string.start));
+        boolean showStart = !(on && s != ServerService.State.STOPPING);
+        startStop.setText(Look.upper(getString(showStart ? R.string.start : R.string.stop)));
+        // Start is the rose key; Stop is a plain one, so it is not pressed by habit.
+        if (showStart != startStopIsStart) {
+            startStopIsStart = showStart;
+            look.dress(startStop, showStart);
+        }
         startStop.setEnabled(s != ServerService.State.STOPPING);
-        openHere.setVisibility(up ? View.VISIBLE : View.GONE);
+        startStop.setAlpha(startStop.isEnabled() ? 1f : 0.5f);
 
         boolean unlimited = ((PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName());
         battery.setText(getString(unlimited ? R.string.battery_ok : R.string.battery_limited));
-        battery.setTextColor(unlimited ? GOOD : DIM);
+        battery.setTextColor(unlimited ? Look.MINT : Look.STONE);
         batteryButton.setVisibility(unlimited ? View.GONE : View.VISIBLE);
+    }
+
+    private void lcd(String words, int lit, int ink) {
+        status.setText(Look.upper(words));
+        status.setTextColor(ink);
+        status.setBackgroundColor(lit);
     }
 
     private void toggle() {
@@ -263,68 +350,92 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(send, getString(R.string.share_log)));
     }
 
-    // ------------------------------------------------------------------ building the screen
+    // ------------------------------------------------------------------ a phone that is only a dock
 
-    private int dp(int v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
+    private void buildDock(LinearLayout col) {
+        LinearLayout w = look.window(getString(R.string.window_dock));
+        LinearLayout body = look.body(w);
+        body.addView(look.sentence(getString(R.string.dock_addresses_help), 14, Look.STONE));
 
-    private TextView text(String s, int sp, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        body.addView(list, look.full(6));
+
+        LinearLayout add = new LinearLayout(this);
+        add.setGravity(Gravity.CENTER_VERTICAL);
+        EditText field = new EditText(this);
+        field.setHint("http://192.168.1.20:8080");
+        field.setHintTextColor(0xFF6E6862);
+        field.setTextColor(Look.CREAM);
+        field.setTypeface(look.mono);
+        field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        field.setBackgroundColor(Look.WELL);
+        field.setPadding(look.dp(12), look.dp(12), look.dp(12), look.dp(12));
+        add.addView(field, Look.weight());
+        add.addView(look.space(12));
+        Runnable adding = () -> {
+            // Enter reaches here twice (down and up), the second time with the field already emptied.
+            if (field.getText().toString().trim().isEmpty()) return;
+            String clean = Home.cleanAddress(field.getText().toString());
+            if (clean == null) { Toast.makeText(this, getString(R.string.dock_address_bad), Toast.LENGTH_LONG).show(); return; }
+            List<String> all = Home.dockAddresses(this);
+            if (!all.contains(clean)) all.add(clean);
+            Home.setDockAddresses(this, all);
+            field.setText("");
+            fillAddresses(list);
+        };
+        add.addView(look.key(getString(R.string.add), false, v -> adding.run()));
+        field.setOnEditorActionListener((v, action, e) -> { adding.run(); return true; });
+        body.addView(add, look.full(12));
+        fillAddresses(list);
+
+        LinearLayout open = new LinearLayout(this);
+        open.addView(look.key(getString(R.string.open_dock), true, v -> openWeb(WebActivity.PAGE_DOCK)), Look.weight());
+        open.addView(look.space(12));
+        open.addView(look.key(getString(R.string.open_dashboard), false, v -> openWeb(WebActivity.PAGE_DASHBOARD)), Look.weight());
+        body.addView(open, look.full(18));
+        col.addView(w, look.full(22));
+
+        col.addView(look.link(getString(R.string.switch_to_server), v -> {
+            Home.setMode(this, "server");
+            render();
+        }));
     }
 
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(14));
-        c.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(18);
-        c.setLayoutParams(lp);
-        return c;
+    /** The saved addresses, each with its remove key. */
+    private void fillAddresses(LinearLayout list) {
+        list.removeAllViews();
+        for (String at : Home.dockAddresses(this)) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundColor(Look.WELL);
+            row.setPadding(look.dp(12), look.dp(4), look.dp(4), look.dp(4));
+            TextView t = look.text(at, 15, Look.CREAM, look.monoBold);
+            t.setSingleLine(true);
+            row.addView(t, Look.weight());
+            TextView x = look.text("×", 22, Look.ROSE, look.monoBold);
+            x.setGravity(Gravity.CENTER);
+            x.setContentDescription(getString(R.string.remove) + " " + at);
+            x.setPadding(look.dp(12), look.dp(4), look.dp(12), look.dp(6));
+            x.setOnClickListener(v -> {
+                List<String> all = Home.dockAddresses(this);
+                all.remove(at);
+                Home.setDockAddresses(this, all);
+                fillAddresses(list);
+            });
+            row.addView(x);
+            list.addView(row, look.full(8));
+        }
     }
 
-    private Button button(String s, boolean primary, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 18 : 15);
-        b.setTextColor(primary ? Color.WHITE : TEXT);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(primary ? ACCENT : 0xFF262A33);
-        bg.setCornerRadius(dp(12));
-        b.setBackground(bg);
-        b.setPadding(dp(14), dp(primary ? 16 : 12), dp(14), dp(primary ? 16 : 12));
-        b.setOnClickListener(click);
-        return b;
-    }
-
-    private TextView link(String s, View.OnClickListener click) {
-        TextView t = text(s, 14, ACCENT, true);
-        t.setPadding(0, dp(14), 0, dp(4));
-        t.setGravity(Gravity.START);
-        t.setOnClickListener(click);
-        return t;
-    }
-
-    private LinearLayout.LayoutParams full(int top) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(top);
-        return lp;
-    }
-
-    private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1); }
-
-    private View space(int w) {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(w), 1));
-        return v;
+    private void openWeb(String page) {
+        if ("dock".equals(Home.mode(this)) && Home.dockAddresses(this).isEmpty()) {
+            Toast.makeText(this, getString(R.string.dock_no_addresses), Toast.LENGTH_LONG).show();
+            return;
+        }
+        startActivity(new Intent(this, WebActivity.class).putExtra(WebActivity.PAGE, page));
     }
 }

@@ -183,6 +183,17 @@ address it shows on your computer. It keeps running with the screen off,
 starts again when the phone turns on, and updates itself from
 **Settings → About** like any other copy.
 
+The dock and the dashboard also open inside the app, full screen and
+already signed in. To connect Twitch from there, add
+`http://localhost:8081/` (with the port the app shows) to your Twitch
+app's OAuth Redirect URLs as well.
+
+Already running SimonSays on a computer? Install the same app on any
+Android phone or tablet and choose **Just the dock**. Add the address you
+open SimonSays at (your home one, and your own https one for when you are
+away), and the app opens that SimonSays's dock and dashboard at the first
+address that answers.
+
 Or with [Termux](https://f-droid.org/packages/com.termux/) (from F-Droid),
 one command installs it: it is on the SimonSays website, linked under **About**. It
 checks the release as it arrives, takes a port of its own, starts SimonSays

@@ -16,6 +16,26 @@ final class Health {
 
     static boolean ok(int port) { return version(port) != null; }
 
+    /** Whether a SimonSays answers at this address (http://host:port or https://host): its /api/health needs no sign-in. */
+    static boolean answers(String base) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/health").openConnection();
+            c.setConnectTimeout(2500);
+            c.setReadTimeout(3000);
+            if (c.getResponseCode() != 200) return false;
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[512];
+                int n = in.read(buf);
+                return n > 0 && new String(buf, 0, n, StandardCharsets.UTF_8).contains("\"ok\"");
+            }
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** The version /api/health says, or null when it does not answer. */
     static String version(int port) {
         HttpURLConnection c = null;

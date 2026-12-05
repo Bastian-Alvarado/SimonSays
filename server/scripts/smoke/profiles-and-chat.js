@@ -1169,6 +1169,16 @@ test('a page served from a default port finds the backend behind it', () => {
     'a page served straight off the server stopped finding it');
   assert.equal(at('http:', 'localhost', '5173').url, 'ws://localhost:8081',
     'the dev server stopped pointing back at the API');
+  /*
+    The server serves the page and the socket on one port, which need not be
+    8081: the phone app's server, or one started with another PORT. A page it
+    served itself guessed 8081 anyway and never connected.
+  */
+  const built = (port) => resolveServerUrl({ protocol: 'http:', hostname: '192.168.1.20', port, search: '' }, { servedByServer: true });
+  assert.equal(built('8080').url, 'ws://192.168.1.20:8080', 'a page served on 8080 looks for its server on 8081');
+  assert.equal(built('8081').url, 'ws://192.168.1.20:8081');
+  assert.equal(resolveServerUrl({ protocol: 'https:', hostname: 'example.com', port: '', search: '' }, { servedByServer: true }).url,
+    'wss://example.com', 'a proxied page stopped using its own origin');
 });
 
 test('an address given once survives the round trip that drops it', () => {
@@ -1208,6 +1218,8 @@ test('the browser side asks the shared rule rather than keeping its own', () => 
   const hook = fs.readFileSync(new URL('../../web/hooks/useBackend.ts', SCRIPT_URL), 'utf8');
   assert.ok(hook.includes('resolveServerUrl(window.location, {'),
     'the hook works the address out for itself again');
+  assert.ok(hook.includes('servedByServer: !(import.meta as any).env?.DEV'),
+    'the built page no longer says the server served it, so it guesses 8081 again');
   assert.ok(!hook.includes('${API_PORT}`'), 'the old guess is still in the hook, so the two can disagree');
   assert.ok(hook.includes("localStorage.setItem(REMEMBERED, remember)"),
     'the address given in the query is no longer remembered');

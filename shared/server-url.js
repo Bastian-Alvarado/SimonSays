@@ -16,9 +16,11 @@
  *
  *   3. A guess from the page's own address.
  *
- * The guess is the part worth explaining. The API listens on its own port, so
- * for a page served straight off the server — a phone on the LAN at
- * 192.168.1.201:8081 — the answer is that same host and port.
+ * The guess is the part worth explaining. The server serves the page and the
+ * socket on one port, so for a page it served itself — a phone on the LAN at
+ * 192.168.1.201:8081, or SimonSays started on another port — the answer is
+ * that same host and port. Only the development page, which Vite serves on a
+ * port of its own, has to guess the API's port.
  *
  * But a page served from a default port is behind something: a reverse proxy
  * on 443 with a real certificate, which is also where the websocket will have
@@ -34,8 +36,9 @@ export const DEFAULT_API_PORT = '8081';
 /**
  * @param {{protocol: string, hostname: string, port: string, search: string}} where
  *        The page's address — window.location, or anything shaped like it.
- * @param {{remembered?: string|null, apiPort?: string}} known
- *        What was stored last time, and which port to fall back to.
+ * @param {{remembered?: string|null, apiPort?: string, servedByServer?: boolean}} known
+ *        What was stored last time, which port to fall back to, and whether
+ *        the SimonSays server served this page (false for the Vite dev page).
  *
  * Deliberately no second stored key. This used to fall back to `server_url`,
  * which the TikTok proxy setting writes — so setting a proxy pointed the whole
@@ -54,6 +57,12 @@ export function resolveServerUrl(where, known = {}) {
     serves the page on 443 is what serves the socket, at the same origin.
   */
   if (!where.port) return { url: `${wss}//${where.hostname}`, remember: null };
+
+  /*
+    The server served this page, so it is listening right here. Guessing 8081
+    instead broke every SimonSays started on another port.
+  */
+  if (known.servedByServer) return { url: `${wss}//${where.hostname}:${where.port}`, remember: null };
 
   return { url: `${wss}//${where.hostname}:${known.apiPort || DEFAULT_API_PORT}`, remember: null };
 }

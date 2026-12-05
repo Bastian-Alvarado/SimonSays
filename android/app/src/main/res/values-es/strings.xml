@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">SimonSays</string>
     <string name="version">Versión %1$s</string>
+    <string name="window_server">Servidor</string>
+    <string name="window_dashboard">Panel</string>
+    <string name="status_label">Estado</string>
 
     <string name="state_stopped">Detenido</string>
     <string name="state_preparing">Preparando…</string>
@@ -30,6 +33,33 @@
     <string name="tip_charger">Mantén el teléfono cargando y con Wi-Fi mientras transmites.</string>
     <string name="share_log">Compartir el registro</string>
     <string name="no_log">Aún no hay registro.</string>
+
+    <string name="window_setup">Configuración</string>
+    <string name="choose_title">¿Cómo se usará este teléfono?</string>
+    <string name="choose_server_title">Ejecutar SimonSays aquí</string>
+    <string name="choose_server_body">Este teléfono ejecuta SimonSays para tu stream. Mantenlo conectado a la corriente y a tu Wi-Fi.</string>
+    <string name="choose_dock_title">Solo el dock</string>
+    <string name="choose_dock_body">SimonSays ya se ejecuta en otra computadora o teléfono. Este teléfono muestra su dock y su panel.</string>
+    <string name="choose_later">Puedes cambiar esto más adelante.</string>
+    <string name="open_dock">Abrir el dock</string>
+    <string name="open_dashboard">Abrir el panel</string>
+    <string name="open_browser">Abrir en el navegador</string>
+    <string name="switch_to_dock">Usar este teléfono solo como dock</string>
+    <string name="switch_to_dock_confirm">SimonSays dejará de ejecutarse en este teléfono. Tus ajustes y datos se quedan aquí, por si vuelves a cambiar.</string>
+    <string name="switch_yes">Cambiar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="window_dock">Dock</string>
+    <string name="dock_addresses_help">La dirección en la que abres SimonSays: la de tu casa, como http://192.168.1.20:8080, y tu propia dirección https para cuando estés fuera. Se usa la primera que responda.</string>
+    <string name="add">Agregar</string>
+    <string name="remove">Quitar</string>
+    <string name="dock_no_addresses">Primero agrega la dirección de tu SimonSays.</string>
+    <string name="dock_address_bad">Eso no es una dirección. Escríbela como http://192.168.1.20:8080 o https://tu.direccion.</string>
+    <string name="switch_to_server">Ejecutar SimonSays en este teléfono</string>
+    <string name="web_unreachable">No se puede conectar con SimonSays</string>
+    <string name="web_unreachable_detail">Se intentó con %1$s. Se vuelve a intentar cada pocos segundos.</string>
+    <string name="retry">Reintentar</string>
+    <string name="web_saved">Guardado</string>
+    <string name="web_save_failed">No se pudo guardar el archivo.</string>
 
     <string name="channel_running">SimonSays en ejecución</string>
     <string name="note_preparing">Preparando…</string>

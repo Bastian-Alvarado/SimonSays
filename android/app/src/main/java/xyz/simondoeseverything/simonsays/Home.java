@@ -47,6 +47,57 @@ final class Home {
     static void setStartOnBoot(Context c, boolean on) { prefs(c).edit().putBoolean("boot", on).apply(); }
 
     /**
+     * What this phone is for: "server" (it runs SimonSays) or "dock" (it only
+     * shows the dock of a SimonSays that runs elsewhere). Asked on the first
+     * start; a phone that has already run the server is a server without asking.
+     */
+    static String mode(Context c) {
+        String m = prefs(c).getString("mode", "");
+        if (m.isEmpty() && (wanted(c) || new File(home(c), "data").isDirectory())) return "server";
+        return m;
+    }
+    static void setMode(Context c, String m) { prefs(c).edit().putString("mode", m).apply(); }
+
+    /** The addresses a dock-only phone tries, in order: home first, the https one for away. */
+    static List<String> dockAddresses(Context c) {
+        List<String> out = new ArrayList<>();
+        for (String s : prefs(c).getString("dock_addresses", "").split("\n")) if (!s.trim().isEmpty()) out.add(s.trim());
+        return out;
+    }
+    static void setDockAddresses(Context c, List<String> list) { prefs(c).edit().putString("dock_addresses", String.join("\n", list)).apply(); }
+
+    /**
+     * An address as typed, made whole: http:// when it says no scheme, and
+     * nothing after the host and port. Null when it is not an address.
+     */
+    static String cleanAddress(String typed) {
+        String s = typed == null ? "" : typed.trim();
+        if (s.isEmpty() || s.contains(" ")) return null;
+        if (!s.matches("(?i)^https?://.*")) s = "http://" + s;
+        try {
+            java.net.URI u = new java.net.URI(s);
+            if (u.getHost() == null || u.getHost().isEmpty()) return null;
+            return u.getScheme().toLowerCase() + "://" + u.getHost().toLowerCase() + (u.getPort() > 0 ? ":" + u.getPort() : "");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * The streamer's owner key, which the server keeps in data/auth_secrets.json.
+     * Only this app can read its own files, so the app signs its own dock in
+     * with it and the streamer never types it on this phone.
+     */
+    static String ownerKey(Context c) {
+        try {
+            String text = new String(Files.readAllBytes(new File(new File(home(c), "data"), "auth_secrets.json").toPath()), StandardCharsets.UTF_8);
+            return new org.json.JSONObject(text).optString("ownerKey", "");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /**
      * The .env, made the first time: the first free port from 8081, and
      * listening on the Wi-Fi as well, since the dashboard is opened from the
      * computer. Made once and then the streamer's, as on a PC.
