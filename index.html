@@ -3656,6 +3656,33 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
   #inst .sim-name { font-size: 22px; }
   .sim-bar { font-size: 11px; letter-spacing: .12em; }
 }
+
+/* The Get SimonSays picker (patch_pick.py) */
+.pick-win { padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--zinc); color: var(--cream); border: 3px solid var(--cream); border-radius: 0; box-shadow: 10px 10px 0 var(--void); }
+.pick-win::backdrop { background: rgba(5, 5, 5, .72); }
+.pick-bar { height: 40px; background: var(--cream); color: var(--zinc); display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; font: 700 12px/1 "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase; }
+.pick-x { flex: none; width: 22px; height: 22px; padding: 0; cursor: pointer; border: 2px solid var(--zinc); background: linear-gradient(45deg, transparent 45%, var(--zinc) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, var(--zinc) 45% 55%, transparent 55%); }
+.pick-x:focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
+.pick-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pick-body { display: flex; flex-direction: column; gap: 14px; padding: 24px 24px 22px; }
+.pick-title { margin: 0; font: 700 26px/1.15 "Chakra Petch", system-ui, sans-serif; text-transform: uppercase; color: var(--cream); }
+.pick-lede { margin: 0; font: 500 14.5px/1.55 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+.pick-list { display: grid; gap: 12px; margin-top: 4px; }
+.pick-opt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 16px; background: var(--well); border: 3px solid var(--stone); text-decoration: none; color: var(--cream); transition: transform .08s, box-shadow .08s, border-color .08s; }
+.pick-opt:hover, .pick-opt:focus-visible { border-color: var(--cream); box-shadow: 6px 6px 0 var(--void); outline: none; }
+.pick-opt:active { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--void); }
+.pick-opt.is-here { border-color: var(--rose); }
+.pick-tag { display: grid; place-items: center; min-width: 52px; padding: 9px 8px; background: var(--mint); color: var(--lcdink); font: 700 14px/1 "JetBrains Mono", monospace; letter-spacing: .08em; }
+.pick-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pick-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 700 17px/1.2 "Chakra Petch", system-ui, sans-serif; text-transform: uppercase; }
+.pick-here { display: none; padding: 3px 6px; background: var(--rose); color: var(--cream); font: 700 10px/1 "JetBrains Mono", monospace; letter-spacing: .12em; }
+.pick-opt.is-here .pick-here { display: inline-block; }
+.pick-file { font: 400 12px/1.4 "JetBrains Mono", monospace; color: var(--rose); overflow-wrap: anywhere; }
+.pick-note { font: 500 13px/1.45 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+.pick-arrow { font: 700 20px/1 "JetBrains Mono", monospace; color: var(--cream); }
+.pick-more { margin: 4px 0 0; font: 500 13.5px/1.55 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+.pick-more a { color: var(--cream); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 520px) { .pick-body { padding: 20px 16px 18px; } .pick-title { font-size: 22px; } .pick-opt { gap: 10px; padding: 12px; } .pick-tag { min-width: 44px; } }
 </style>
 </head>
 <body>
@@ -3699,13 +3726,14 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
 <h1 class="fc-hero-title"><span data-l="en">Your whole stream, run by one small server.</span><span data-l="es">Todo tu stream, manejado por un pequeño servidor.</span></h1>
 <p class="fc-hero-lede"><span data-l="en">Twitch, YouTube, TikTok LIVE, Discord, OBS and Spotify, driven by a server you run on your own computer, a spare PC or an old phone. The web app is where you set it up. Close it and everything keeps working.</span><span data-l="es">Twitch, YouTube, TikTok LIVE, Discord, OBS y Spotify, movidos por un servidor que corre en tu propia PC, una PC que te sobre o un teléfono viejo. La app web es donde lo configuras. Ciérrala y todo sigue funcionando.</span></p>
 <div class="fc-hero-cta">
-<a class="fc-btn-get" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-Setup.exe">
+<a class="fc-btn-get" href="#install" aria-haspopup="dialog">
 <p class="fc-btn-get-text"><span data-l="en">Get SimonSays</span><span data-l="es">Descarga SimonSays</span></p>
 </a>
 <a class="fc-btn-start" href="#install">
 <p class="fc-btn-start-text"><span data-l="en">How to install it</span><span data-l="es">Cómo instalarlo</span></p>
 </a>
 </div>
+<dialog class="pick-win" id="get-pick" aria-labelledby="get-pick-title"><div class="pick-bar"><span>SS-APP // <span data-l="en">Download</span><span data-l="es">Descarga</span></span><button type="button" class="pick-x" data-close><span class="pick-sr"><span data-l="en">Close</span><span data-l="es">Cerrar</span></span></button></div><div class="pick-body"><h2 class="pick-title" id="get-pick-title"><span data-l="en">Which device is it for?</span><span data-l="es">¿Para qué dispositivo es?</span></h2><p class="pick-lede"><span data-l="en">Pick where SimonSays will run. The download starts right away.</span><span data-l="es">Elige dónde se ejecutará SimonSays. La descarga empieza de inmediato.</span></p><div class="pick-list"><a class="pick-opt" data-os="windows" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-Setup.exe" download><span class="pick-tag">WIN</span><span class="pick-text"><span class="pick-name"><span data-l="en">Windows PC</span><span data-l="es">PC con Windows</span><span class="pick-here"><span data-l="en">This device</span><span data-l="es">Este dispositivo</span></span></span><span class="pick-file">SimonSays-Setup.exe</span><span class="pick-note"><span data-l="en">The installer, for 64-bit Windows.</span><span data-l="es">El instalador, para Windows de 64 bits.</span></span></span><span class="pick-arrow" aria-hidden="true">&#8595;</span></a><a class="pick-opt" data-os="android" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-Android.apk" download><span class="pick-tag">APK</span><span class="pick-text"><span class="pick-name"><span data-l="en">Android phone</span><span data-l="es">Teléfono Android</span><span class="pick-here"><span data-l="en">This device</span><span data-l="es">Este dispositivo</span></span></span><span class="pick-file">SimonSays-Android.apk</span><span class="pick-note"><span data-l="en">64-bit, Android 8 or newer.</span><span data-l="es">64 bits, Android 8 o superior.</span></span></span><span class="pick-arrow" aria-hidden="true">&#8595;</span></a><a class="pick-opt" data-os="linux" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-x86_64.AppImage" download><span class="pick-tag">LNX</span><span class="pick-text"><span class="pick-name"><span data-l="en">Linux</span><span data-l="es">Linux</span><span class="pick-here"><span data-l="en">This device</span><span data-l="es">Este dispositivo</span></span></span><span class="pick-file">SimonSays-x86_64.AppImage</span><span class="pick-note"><span data-l="en">AppImage, for 64-bit Intel or AMD.</span><span data-l="es">AppImage, para Intel o AMD de 64 bits.</span></span></span><span class="pick-arrow" aria-hidden="true">&#8595;</span></a></div><p class="pick-more"><span data-l="en">Termux, the portable zip, the tar.gz or from source: <a href="#install" data-close>the install guide</a>.</span><span data-l="es">Termux, el zip portátil, el tar.gz o desde el código fuente: <a href="#install" data-close>la guía de instalación</a>.</span></p></div></dialog>
 <div class="fc-platforms">
 <div class="fc-platform">
 <svg class="ss-pi" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></svg><p class="fc-platform-text">Twitch</p>
@@ -5058,6 +5086,24 @@ npm run serve</code></pre></div>
   if (site) { relabel(); addEventListener('site-lang', relabel); }
 })();
 
+</script>
+<script>
+// The Get SimonSays button asks which device it is for, and marks the one this page is open on.
+(() => {
+  const win = document.getElementById('get-pick');
+  const btn = document.querySelector('#ss-hero .fc-btn-get');
+  if (!win || !btn || typeof win.showModal !== 'function') return;
+  const ua = navigator.userAgent;
+  const here = /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'windows' : /Linux|X11/i.test(ua) && !/CrOS/i.test(ua) ? 'linux' : '';
+  const mine = here && win.querySelector('.pick-opt[data-os="' + here + '"]');
+  if (mine) mine.classList.add('is-here');
+  btn.addEventListener('click', (e) => { e.preventDefault(); win.showModal(); (mine || win.querySelector('.pick-opt')).focus(); });
+  win.addEventListener('click', (e) => {
+    if (e.target === win) return win.close(); // a click on the dimmed backdrop
+    if (e.target.closest('[data-close]')) return win.close();
+    if (e.target.closest('.pick-opt')) setTimeout(() => win.close(), 150);
+  });
+})();
 </script>
 </body>
 </html>
