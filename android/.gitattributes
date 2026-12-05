@@ -1,0 +1,4 @@
+# gradlew runs on Linux and macOS too: kept with LF endings whatever the checkout.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

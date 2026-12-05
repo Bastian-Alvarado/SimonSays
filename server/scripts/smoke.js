@@ -85,6 +85,7 @@ await import('./smoke/game-requests.js');
 await import('./smoke/moderation.js');
 await import('./smoke/pixel-avatars.js');
 await import('./smoke/house-avatar.js');
+await import('./smoke/android-app.js');
 await import('./smoke/sandwichxample.js');
 await import('./smoke/pngtuber.js');
 await import('./smoke/talk-people.js');

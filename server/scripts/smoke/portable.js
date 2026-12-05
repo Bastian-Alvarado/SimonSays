@@ -63,7 +63,9 @@ fs.rmSync(scratch, { recursive: true, force: true });
 test('its packages are installed for the platform built for, from the lock, with no package\'s scripts run, and its native pieces checked', () => {
   assert.ok(script.includes('npm ci --omit=dev --ignore-scripts --no-audit --no-fund --os=${platform} --cpu=${arch}'));
   assert.ok(script.includes("for (const pkg of ['@resvg/resvg-js', '@snazzah/davey'])"));
-  assert.ok(script.includes("if (!['win32', 'linux', 'darwin'].includes(platform))") && script.includes("if (!['x64', 'arm64'].includes(arch))"), 'the command line takes a platform it does not check');
+  assert.ok(script.includes("if (!['win32', 'linux', 'darwin', 'android'].includes(platform))") && script.includes("if (!['x64', 'arm64'].includes(arch))"), 'the command line takes a platform it does not check');
+  // Android (3.4.0) only on arm64: the one Node it is built for.
+  assert.ok(script.includes("if (android && arch !== 'arm64') fail("));
 });
 
 test('it starts on its own Node with nothing else on the PATH and a home of its own; installed.json only when asked', () => {

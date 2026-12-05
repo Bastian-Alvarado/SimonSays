@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SimonSays</string>
+    <string name="version">Version %1$s</string>
+
+    <string name="state_stopped">Stopped</string>
+    <string name="state_preparing">Getting ready…</string>
+    <string name="preparing_detail">The first start after installing or updating takes up to a minute.</string>
+    <string name="state_starting">Starting…</string>
+    <string name="state_running">Running</string>
+    <string name="state_stopping">Stopping…</string>
+    <string name="state_failed">It stopped</string>
+    <string name="running_version">SimonSays %1$s is running (updated from the dashboard).</string>
+
+    <string name="open_on_computer">Open this on your computer, on the same Wi-Fi:</string>
+    <string name="no_wifi">Connect this phone to Wi-Fi to open it from your computer.</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="share">Share</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="open_here">Open the dashboard on this phone</string>
+
+    <string name="keep_running">Keep it running</string>
+    <string name="battery_limited">Android may stop SimonSays to save battery, even mid-stream.</string>
+    <string name="battery_ok">Battery: not limited. Android leaves SimonSays running.</string>
+    <string name="battery_button">Don\'t limit battery</string>
+    <string name="app_settings">More settings for this app (some phones have their own battery manager there)</string>
+    <string name="start_on_boot">Start when the phone turns on</string>
+    <string name="tip_charger">Keep the phone on the charger and on Wi-Fi while you stream.</string>
+    <string name="share_log">Share the log</string>
+    <string name="no_log">There is no log yet.</string>
+
+    <string name="channel_running">SimonSays running</string>
+    <string name="note_preparing">Getting ready…</string>
+    <string name="note_unpacking">Getting ready: unpacking SimonSays (up to a minute)…</string>
+    <string name="note_starting">Starting…</string>
+    <string name="note_running">Running. Open %1$s on your computer.</string>
+    <string name="note_running_no_wifi">Running. Connect to Wi-Fi to open it from your computer.</string>
+    <string name="note_stopping">Stopping…</string>
+
+    <string name="problem_unpack">SimonSays could not be unpacked: %1$s</string>
+    <string name="problem_start">SimonSays could not start: %1$s</string>
+    <string name="problem_crashing">SimonSays kept stopping, so it was not started again. Share the log to see why.</string>
+</resources>

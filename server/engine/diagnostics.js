@@ -148,7 +148,9 @@ const PLATFORM_NAMES = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok',
 
 function system() {
   const termux = (process.env.PREFIX || '').includes('com.termux');
-  const kind = termux ? 'Android (Termux)' : { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
+  // The Android app (android/, 3.4.0) says so itself, with its own version.
+  const app = process.env.SIMONSAYS_ANDROID_APP;
+  const kind = termux ? 'Android (Termux)' : app ? `Android (app ${app})` : { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
   return `${kind}, ${os.type()} ${os.release()}, ${process.arch}`;
 }
 

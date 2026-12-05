@@ -1,0 +1,9 @@
+{
+  "//": "The Node the Android app carries (android/, scripts/android.mjs): built from nodejs.org's source by scripts/android-node-build.sh and kept as the pre-release node-android-v<version> of this repo's origin. The SHA-256 of each file it ships; a download that differs is refused. To move to another version, build it with that script, keep it as that version's pre-release, then change the version and the sums to what it printed.",
+  "version": "24.22.1",
+  "api": 26,
+  "sha256": {
+    "libnode.so": "77733ab5b4ad7cb72aeb14fabb51e16ed29ad0c8f4cc2d2e7c7e0885428e4612",
+    "libc++_shared.so": "ab4e6c71b96b851de45a8a9bd86369e7dbc2130a44b3b4520564be94847910f2"
+  }
+}

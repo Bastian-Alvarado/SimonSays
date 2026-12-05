@@ -399,4 +399,18 @@ function main() {
   start();
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
+/**
+ * Whether this file is the one Node was started with (and not imported by a test). Compared by
+ * the file's real path: Node gives this module its real path, while the path it was started with
+ * can reach it another way. Android shows an app's folder as both /data/user/0/… and /data/data/…,
+ * and the Android app (3.4.0) was left with a launcher that quietly did nothing.
+ */
+export function isMainScript(argv1 = process.argv[1], self = import.meta.url) {
+  if (!argv1) return false;
+  const given = path.resolve(argv1);
+  let real = given;
+  try { real = fs.realpathSync(given); } catch { /* not there: compared as given */ }
+  return self === pathToFileURL(given).href || self === pathToFileURL(real).href;
+}
+
+if (isMainScript()) main();

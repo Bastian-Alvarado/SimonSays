@@ -1,0 +1,10 @@
+# What Gradle and Android Studio make.
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# What scripts/android.mjs puts in for a build: the app's package and Node for Android.
+app/simonsays-inputs/
+# What scripts/android-node-build.sh leaves: Node for Android, before it is kept as a pre-release.
+/node-*/

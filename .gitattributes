@@ -1,0 +1,2 @@
+# Shell scripts run on Linux, Android and in WSL: always LF, whatever this checkout does.
+*.sh text eol=lf

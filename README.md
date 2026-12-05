@@ -97,6 +97,24 @@ is the same path, written down. The SimonSays website,
 linked under **About** on this page, has it step by step with pictures for
 Windows, Linux and Android phones, also in English and Spanish.
 
+### The simple install
+
+Two downloads that bring everything SimonSays needs, Node included, with
+nothing to set up by hand:
+
+- **A Windows PC** (the one that runs OBS): download **[SimonSays-Setup.exe](../../releases/latest/download/SimonSays-Setup.exe)**
+  from the latest release and open it. If Windows says it protected your PC, click
+  **More info**, then **Run anyway**. Pick English or Español, and it
+  installs just for you and opens the dashboard.
+- **An Android phone** (64-bit, Android 8 or newer, plugged in on your
+  Wi-Fi): download **[SimonSays-Android.apk](../../releases/latest/download/SimonSays-Android.apk)** and open it on the phone,
+  allowing the install. Open SimonSays, tap **Start** and **Don't limit
+  battery**, then open the address it shows on your computer.
+
+Either way, the first setup in the dashboard does the rest. Linux, a phone
+with Termux, the portable copy, or running it from source are in the full
+guide below.
+
 ### What you need
 
 - **A computer to run it on.** The one that runs OBS is simplest: Windows 10
@@ -158,7 +176,14 @@ and the dashboard.
 
 #### On an Android phone
 
-With [Termux](https://f-droid.org/packages/com.termux/) (from F-Droid),
+Download **[SimonSays-Android.apk](../../releases/latest/download/SimonSays-Android.apk)** from the latest release and open it on the phone
+(64-bit, Android 8 or newer), allowing the install when Android asks. It
+carries everything it needs, Node included: tap **Start**, then open the
+address it shows on your computer. It keeps running with the screen off,
+starts again when the phone turns on, and updates itself from
+**Settings → About** like any other copy.
+
+Or with [Termux](https://f-droid.org/packages/com.termux/) (from F-Droid),
 one command installs it: it is on the SimonSays website, linked under **About**. It
 checks the release as it arrives, takes a port of its own, starts SimonSays
 when the phone boots (with the Termux:Boot app), and never touches a

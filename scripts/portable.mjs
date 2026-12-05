@@ -31,6 +31,10 @@
  * whose things live in the user's own folder (start.js, homeFor). Without it
  * a portable copy keeps them in its own folder, as a zip copy always has.
  *
+ * --platform android (arm64 only, 3.4.0) is the app for the Android app
+ * (android/, scripts/android.mjs): no node/, which the APK carries itself
+ * (scripts/android-node.json), no scripts and no zip — the rest as above.
+ *
  * Built for this computer's own platform, it is then started once, on its own
  * Node, with nothing else on the PATH and a home of its own in a temporary
  * folder, and must answer /api/health with its version (--no-check skips it).
@@ -57,8 +61,10 @@ const arch = opt('--arch', process.arch);
 const fail = (why) => { console.error(`portable: ${why}`); process.exit(1); };
 const say = (...words) => console.log('portable:', ...words);
 
-if (!['win32', 'linux', 'darwin'].includes(platform)) fail(`no build for platform ${platform}`);
+if (!['win32', 'linux', 'darwin', 'android'].includes(platform)) fail(`no build for platform ${platform}`);
 if (!['x64', 'arm64'].includes(arch)) fail(`no build for arch ${arch}`);
+const android = platform === 'android';
+if (android && arch !== 'arm64') fail('the Android app is built for arm64 only');
 const version = appVersion(folder);
 if (!version) fail(`${folder} has no shared/version.js`);
 const notReady = webNotReady(folder, version);
@@ -66,10 +72,11 @@ if (notReady) fail(notReady);
 
 // ---------------------------------------------------------------- the Node it carries
 
-const pin = JSON.parse(fs.readFileSync(path.join(here, 'portable-node.json'), 'utf8'));
-const key = `${{ win32: 'win', linux: 'linux', darwin: 'darwin' }[platform]}-${arch}`;
+// The Android app's Node is built from source and carried by the APK (scripts/android-node.json): none is fetched here.
+const pin = JSON.parse(fs.readFileSync(path.join(here, android ? 'android-node.json' : 'portable-node.json'), 'utf8'));
+const key = `${{ win32: 'win', linux: 'linux', darwin: 'darwin', android: 'android' }[platform]}-${arch}`;
 const sum = pin.sha256?.[key];
-if (!pin.version || !sum) fail(`scripts/portable-node.json pins no Node for ${key}`);
+if (!pin.version || (!sum && !android)) fail(`scripts/portable-node.json pins no Node for ${key}`);
 const archive = `node-v${pin.version}-${key}.${platform === 'win32' ? 'zip' : platform === 'linux' ? 'tar.xz' : 'tar.gz'}`;
 const cache = path.join(os.tmpdir(), 'simonsays-portable-cache');
 fs.mkdirSync(cache, { recursive: true });
@@ -116,18 +123,20 @@ fs.rmSync(app, { recursive: true, force: true });
 fs.mkdirSync(app, { recursive: true });
 
 const started = Date.now();
-const unpacked = path.join(out, '.node');
-fs.rmSync(unpacked, { recursive: true, force: true });
-const inArchive = `node-v${pin.version}-${key}`;
-unpack(await nodeArchive(), unpacked, platform === 'win32' ? [] : [`${inArchive}/bin/node`, `${inArchive}/LICENSE`]);
-const nodeFrom = path.join(unpacked, `node-v${pin.version}-${key}`);
 const nodeExe = platform === 'win32' ? 'node.exe' : 'node';
-fs.mkdirSync(path.join(app, 'node'), { recursive: true });
-fs.copyFileSync(path.join(nodeFrom, platform === 'win32' ? nodeExe : path.join('bin', nodeExe)), path.join(app, 'node', nodeExe));
-fs.copyFileSync(path.join(nodeFrom, 'LICENSE'), path.join(app, 'node', 'LICENSE'));
-if (platform !== 'win32') fs.chmodSync(path.join(app, 'node', nodeExe), 0o755);
-fs.rmSync(unpacked, { recursive: true, force: true });
-say(`Node ${pin.version} for ${key}, its SHA-256 as pinned`);
+if (!android) {
+  const unpacked = path.join(out, '.node');
+  fs.rmSync(unpacked, { recursive: true, force: true });
+  const inArchive = `node-v${pin.version}-${key}`;
+  unpack(await nodeArchive(), unpacked, platform === 'win32' ? [] : [`${inArchive}/bin/node`, `${inArchive}/LICENSE`]);
+  const nodeFrom = path.join(unpacked, `node-v${pin.version}-${key}`);
+  fs.mkdirSync(path.join(app, 'node'), { recursive: true });
+  fs.copyFileSync(path.join(nodeFrom, platform === 'win32' ? nodeExe : path.join('bin', nodeExe)), path.join(app, 'node', nodeExe));
+  fs.copyFileSync(path.join(nodeFrom, 'LICENSE'), path.join(app, 'node', 'LICENSE'));
+  if (platform !== 'win32') fs.chmodSync(path.join(app, 'node', nodeExe), 0o755);
+  fs.rmSync(unpacked, { recursive: true, force: true });
+  say(`Node ${pin.version} for ${key}, its SHA-256 as pinned`);
+}
 
 const entries = appEntries(folder);
 if (!entries.some((e) => e.path === 'server/package-lock.json')) fail('the server has no package-lock.json');
@@ -187,7 +196,9 @@ const deepest = longest(app);
 if (deepest.length > MAX_PATH_IN) fail(`a path in the build is ${deepest.length} characters, more than ${MAX_PATH_IN}: ${deepest}`);
 say(`left out ${(pruned / 1024 / 1024).toFixed(1)} MB of types and source maps; the longest path is ${deepest.length} characters`);
 
-if (platform === 'win32') {
+if (android) {
+  // Started by the app's own service: no script to start it with.
+} else if (platform === 'win32') {
   fs.writeFileSync(path.join(app, 'SimonSays.cmd'), [
     '@echo off',
     'rem Starts SimonSays on the Node in this folder. Close this window to stop it.',
@@ -288,7 +299,9 @@ else {
 /** What has to stay executable where it is unpacked: Node and the scripts. */
 const executable = (rel) => /^SimonSays\/node\/node$|\.sh$/.test(rel);
 
-if (!flag('--no-zip') && platform === 'win32') {
+if (android) {
+  // scripts/android.mjs packs it into the APK.
+} else if (!flag('--no-zip') && platform === 'win32') {
   const zip = path.join(out, `SimonSays-${version}-${key}.zip`);
   fs.rmSync(zip, { force: true });
   if (process.platform === 'win32') run(winTar, ['-a', '-cf', zip, '-C', out, 'SimonSays']);

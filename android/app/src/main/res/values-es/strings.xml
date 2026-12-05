@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SimonSays</string>
+    <string name="version">Versión %1$s</string>
+
+    <string name="state_stopped">Detenido</string>
+    <string name="state_preparing">Preparando…</string>
+    <string name="preparing_detail">El primer inicio después de instalar o actualizar tarda hasta un minuto.</string>
+    <string name="state_starting">Iniciando…</string>
+    <string name="state_running">En ejecución</string>
+    <string name="state_stopping">Deteniendo…</string>
+    <string name="state_failed">Se detuvo</string>
+    <string name="running_version">SimonSays %1$s está en ejecución (actualizado desde el panel).</string>
+
+    <string name="open_on_computer">Abre esto en tu computadora, con el mismo Wi-Fi:</string>
+    <string name="no_wifi">Conecta este teléfono a una red Wi-Fi para abrirlo desde tu computadora.</string>
+    <string name="copy">Copiar</string>
+    <string name="copied">Copiado</string>
+    <string name="share">Compartir</string>
+    <string name="start">Iniciar</string>
+    <string name="stop">Detener</string>
+    <string name="open_here">Abrir el panel en este teléfono</string>
+
+    <string name="keep_running">Mantener en ejecución</string>
+    <string name="battery_limited">Android puede detener SimonSays para ahorrar batería, incluso en pleno directo.</string>
+    <string name="battery_ok">Batería: sin límites. Android deja SimonSays en ejecución.</string>
+    <string name="battery_button">No limitar la batería</string>
+    <string name="app_settings">Más ajustes de esta app (algunos teléfonos tienen ahí su propio gestor de batería)</string>
+    <string name="start_on_boot">Iniciar al encender el teléfono</string>
+    <string name="tip_charger">Mantén el teléfono cargando y con Wi-Fi mientras transmites.</string>
+    <string name="share_log">Compartir el registro</string>
+    <string name="no_log">Aún no hay registro.</string>
+
+    <string name="channel_running">SimonSays en ejecución</string>
+    <string name="note_preparing">Preparando…</string>
+    <string name="note_unpacking">Preparando: descomprimiendo SimonSays (hasta un minuto)…</string>
+    <string name="note_starting">Iniciando…</string>
+    <string name="note_running">En ejecución. Abre %1$s en tu computadora.</string>
+    <string name="note_running_no_wifi">En ejecución. Conéctate a una red Wi-Fi para abrirlo desde tu computadora.</string>
+    <string name="note_stopping">Deteniendo…</string>
+
+    <string name="problem_unpack">No se pudo descomprimir SimonSays: %1$s</string>
+    <string name="problem_start">SimonSays no pudo iniciarse: %1$s</string>
+    <string name="problem_crashing">SimonSays se detuvo varias veces, así que no se volvió a iniciar. Comparte el registro para ver el motivo.</string>
+</resources>

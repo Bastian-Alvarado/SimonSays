@@ -2,6 +2,13 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.4.0] — 2026-12-05
+
+- SimonSays for Android: SimonSays-Android.apk runs it on a phone with no Termux. Tap Start and open the address it shows; it brings its own Node, keeps running with the screen off, starts with the phone and updates from Settings → About. The Termux command is still there.
+- The install guides lead with the simple install, the Windows installer or the Android app; the full guide for Linux, Termux and running from source follows, as it was.
+- Report a problem names the Android app, with its version.
+- The launcher no longer does nothing when it is started through another path to its own folder, as Android does.
+
 ## [3.3.1] — 2026-12-03
 
 - A Pixel avatar layer drew nothing on the public edition once its example avatar (Sandwichxample) was deleted, and its “Drawn as” list showed your own avatar as if it were chosen, so choosing it changed nothing. Such a layer now draws your first pixel avatar, and the list shows what it really draws.

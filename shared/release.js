@@ -41,8 +41,10 @@ export const packageName = (version) => `simonsays-${version}.tgz`;
  * app with its dependencies installed for that platform, for a copy the
  * installer made, which has no npm to install them with
  * (scripts/portable.mjs builds them, scripts/release-bundle.mjs packs them).
+ * android-arm64 (3.4.0) is the Android app (android/), which carries its
+ * own Node and takes the rest from this package.
  */
-export const PLATFORM_KEYS = ['win32-x64', 'win32-arm64', 'linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64'];
+export const PLATFORM_KEYS = ['win32-x64', 'win32-arm64', 'linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'android-arm64'];
 export const platformPackageName = (version, key) => `simonsays-${version}-${key}.tgz`;
 
 /** release.json, held to its shape: anything off and it is not a release this can install. */
