@@ -3619,6 +3619,43 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
 .server-top .ss-emb { flex: none; background: var(--rose); padding: 3px 3px 0; line-height: 0; }
 .ss-hero-win .ss-spine { margin-top: 0; }
 @media (max-width: 760px) { .ss-hero-win { margin: 8px 10px 0 0; } .ss-hero-win .name { font-size: 34px; } .ss-hero-win .body { gap: 16px; } }
+
+/* ===== the simple install: two SS-APP windows before the full guide's path cards ===== */
+#in-hero .sim-wins { align-self: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.sim-win { display: flex; flex-direction: column; background: var(--zinc); border: 3px solid var(--cream); box-shadow: 10px 10px 0 var(--void); }
+#inst[data-os="windows"] .sim-win[data-os="windows"], #inst[data-os="android"] .sim-win[data-os="android"] { box-shadow: 10px 10px 0 var(--rose); }
+.sim-bar { height: 40px; background: var(--cream); color: var(--zinc); display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 16px;
+  font: 700 13px/1 "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase; }
+.sim-bar .x { flex: none; width: 20px; height: 20px; border: 2px solid var(--zinc); background: linear-gradient(45deg, transparent 45%, var(--zinc) 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, var(--zinc) 45% 55%, transparent 55%); }
+.sim-body { display: flex; flex-direction: column; gap: 16px; padding: 24px 24px 26px; flex: 1; }
+.sim-top { display: flex; align-items: center; justify-content: space-between; }
+.sim-icon { display: grid; place-items: center; width: 52px; height: 52px; background: var(--rose); color: var(--cream); }
+.sim-icon svg { display: block; width: 26px; height: 26px; stroke: var(--cream); }
+.sim-time { font: 400 12px/1.6 "JetBrains Mono", monospace; color: var(--rose); }
+#inst .sim-name { margin: 0; font: 700 26px/1.2 "Chakra Petch", "Montserrat", sans-serif; letter-spacing: .02em !important; text-transform: uppercase; color: var(--cream); }
+.sim-blurb { margin: 0; font: 500 14px/1.55 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+#inst a.sim-download { display: block; text-align: center; margin: 4px 0 6px; padding: 14px 16px; background: var(--rose); border: 3px solid var(--void); box-shadow: 6px 6px 0 var(--void);
+  color: var(--cream); font: 700 14px/1.3 "JetBrains Mono", monospace; text-transform: uppercase; letter-spacing: .06em; overflow-wrap: anywhere; transition: transform .08s, box-shadow .08s; }
+#inst a.sim-download:hover { filter: brightness(1.08); }
+#inst a.sim-download:active { transform: translate(2px, 2px); box-shadow: 3px 3px 0 var(--void); }
+.sim-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.sim-steps li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.sim-num { background: var(--mint); color: var(--lcdink); font: 700 14px/1 "JetBrains Mono", monospace; padding: 6px 9px; }
+.sim-steps p { margin: 0; font: 500 14.5px/1.6 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+.sim-steps strong { color: var(--cream); font-weight: 700; }
+#in-hero .sim-full { align-self: stretch; display: grid; gap: 12px; padding-top: 48px; margin-top: 24px; border-top: 2px solid var(--cream); }
+#in-full .fc-eyebrow { margin: 0; font-size: 12px; line-height: 19.2px; text-transform: uppercase; }
+#inst .sim-full-title { margin: 0; font: 700 40px/1.05 "Chakra Petch", "Montserrat", sans-serif; text-transform: uppercase; color: var(--cream); }
+.sim-full-lede { margin: 0; max-width: 760px; font: 500 17px/1.6 "Montserrat", system-ui, sans-serif; color: var(--stone); }
+@media (max-width: 860px) {
+  #in-hero .sim-wins { grid-template-columns: minmax(0, 1fr); }
+  #inst .sim-full-title { font-size: 30px; }
+}
+@media (max-width: 560px) {
+  .sim-body { padding: 20px 18px 22px; }
+  #inst .sim-name { font-size: 22px; }
+  .sim-bar { font-size: 11px; letter-spacing: .12em; }
+}
 </style>
 </head>
 <body>
@@ -3870,7 +3907,7 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
 <div class="fc-step-2">
 <p class="fc-step-num-2">02</p>
 <h3 class="fc-step-title-2"><span data-l="en">Download it</span><span data-l="es">Descárgala</span></h3>
-<p class="fc-step-body-2"><span data-l="en">SimonSays-Setup.exe on Windows, the Linux download, or one command on an Android phone.</span><span data-l="es">SimonSays-Setup.exe en Windows, la descarga para Linux, o un comando en un teléfono Android.</span></p>
+<p class="fc-step-body-2"><span data-l="en">SimonSays-Setup.exe on a Windows PC, or SimonSays-Android.apk on a phone. Every other way is in the install guide.</span><span data-l="es">SimonSays-Setup.exe en un PC con Windows, o SimonSays-Android.apk en un teléfono. Todas las demás formas están en la guía de instalación.</span></p>
 </div>
 <div class="fc-step-3">
 <p class="fc-step-num-3">03</p>
@@ -4023,7 +4060,7 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
 <p class="fc-crumb-label"><span data-l="en">SimonSays · Install guide</span><span data-l="es">SimonSays · Guía de instalación</span></p>
 </div>
 <h1 class="fc-hero-title"><span data-l="en">Install SimonSays.</span><span data-l="es">Instala SimonSays.</span></h1>
-<p class="fc-hero-lede"><span data-l="en">A small server you run on your own machine. One download and its installer on Windows and Linux, one command on an Android phone: a few minutes, most of it downloading.</span><span data-l="es">Un pequeño servidor que corre en tu propia máquina. Una descarga y su instalador en Windows y Linux, un comando en un teléfono Android: unos minutos, casi todo descargando.</span></p>
+<p class="fc-hero-lede"><span data-l="en">Two downloads that bring everything with them: the installer for the Windows PC that runs OBS, or the app for a spare Android phone. A few minutes, most of it downloading.</span><span data-l="es">Dos descargas que traen todo incluido: el instalador para el PC con Windows que ejecuta OBS, o la app para un teléfono Android que no uses. Unos minutos, casi todo descargando.</span></p>
 <div class="fc-moves">
 <div class="fc-move">
 <div class="fc-move-num">
@@ -4051,6 +4088,7 @@ h3, [class*="feature-title"], [class*="step-title"], [class*="release-name"], .f
 </div>
 </div>
 </div>
+<div class="sim-wins" id="in-simple"><article class="sim-win" data-os="windows"><div class="sim-bar"><span><span data-l="en">SS-APP // Windows</span><span data-l="es">SS-APP // Windows</span></span><span class="x"></span></div><div class="sim-body"><div class="sim-top"><span class="sim-icon"><svg aria-hidden="true" class="lucide lucide-monitor" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><rect height="14" rx="2" width="20" x="2" y="3"></rect><line x1="8" x2="16" y1="21" y2="21"></line><line x1="12" x2="12" y1="17" y2="21"></line></svg></span><span class="sim-time">~5 min</span></div><h2 class="sim-name"><span data-l="en">Windows PC</span><span data-l="es">PC con Windows</span></h2><p class="sim-blurb"><span data-l="en">The PC that runs OBS. Windows 10 or 11.</span><span data-l="es">El PC que ejecuta OBS. Windows 10 u 11.</span></p><a class="sim-download" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-Setup.exe" download><span data-l="en">Download SimonSays-Setup.exe</span><span data-l="es">Descargar SimonSays-Setup.exe</span></a><ol class="sim-steps"><li><span class="sim-num">1</span><p><span data-l="en"><strong>Open it.</strong> If Windows says it protected your PC, click <strong>More info</strong>, then <strong>Run anyway</strong>: the installer is not signed yet.</span><span data-l="es"><strong>Ábrelo.</strong> Si Windows dice que protegió tu PC, haz clic en <strong>Más información</strong> y luego en <strong>Ejecutar de todas formas</strong>: el instalador aún no está firmado.</span></p></li><li><span class="sim-num">2</span><p><span data-l="en"><strong>Pick English or Español.</strong> It installs just for you, with no administrator, and starts.</span><span data-l="es"><strong>Elige English o Español.</strong> Se instala solo para ti, sin administrador, y se inicia.</span></p></li><li><span class="sim-num">3</span><p><span data-l="en"><strong>Follow the first setup</strong> in the dashboard it opens. Later, its icon by the clock opens it again.</span><span data-l="es"><strong>Sigue la configuración inicial</strong> en el panel que se abre. Más adelante, su icono junto al reloj lo vuelve a abrir.</span></p></li></ol></div></article><article class="sim-win" data-os="android"><div class="sim-bar"><span><span data-l="en">SS-APP // Android</span><span data-l="es">SS-APP // Android</span></span><span class="x"></span></div><div class="sim-body"><div class="sim-top"><span class="sim-icon"><svg aria-hidden="true" class="lucide lucide-smartphone" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><rect height="20" rx="2" ry="2" width="14" x="5" y="2"></rect><path d="M12 18h.01"></path></svg></span><span class="sim-time">~5 min</span></div><h2 class="sim-name"><span data-l="en">Android phone</span><span data-l="es">Teléfono Android</span></h2><p class="sim-blurb"><span data-l="en">A spare phone, plugged in on your Wi-Fi. 64-bit, Android 8 or newer.</span><span data-l="es">Un teléfono de repuesto, conectado a la corriente y a tu Wi-Fi. 64 bits, Android 8 o superior.</span></p><a class="sim-download" href="https://github.com/Bastian-Alvarado/SimonSays/releases/latest/download/SimonSays-Android.apk" download><span data-l="en">Download SimonSays-Android.apk</span><span data-l="es">Descargar SimonSays-Android.apk</span></a><ol class="sim-steps"><li><span class="sim-num">1</span><p><span data-l="en"><strong>Open it on the phone</strong> and allow the install when Android asks.</span><span data-l="es"><strong>Ábrelo en el teléfono</strong> y permite la instalación cuando Android te lo pida.</span></p></li><li><span class="sim-num">2</span><p><span data-l="en"><strong>Open SimonSays and tap Start.</strong> Then tap <strong>Don't limit battery</strong>, so the phone never stops it.</span><span data-l="es"><strong>Abre SimonSays y toca Iniciar.</strong> Luego toca <strong>No limitar la batería</strong>, para que el teléfono nunca lo detenga.</span></p></li><li><span class="sim-num">3</span><p><span data-l="en"><strong>Open the address it shows</strong> on your computer, and follow the first setup there.</span><span data-l="es"><strong>Abre la dirección que aparece</strong> en tu computadora y sigue allí la configuración inicial.</span></p></li></ol></div></article></div><div class="sim-full" id="in-full"><p class="fc-eyebrow"><span data-l="en">Every other way</span><span data-l="es">Todas las demás formas</span></p><h2 class="sim-full-title"><span data-l="en">The full install guide</span><span data-l="es">La guía de instalación completa</span></h2><p class="sim-full-lede"><span data-l="en">Linux, a phone with Termux, or by hand from the source: pick your system below and follow it step by step.</span><span data-l="es">Linux, un teléfono con Termux o a mano desde el código fuente: elige tu sistema abajo y sigue los pasos uno a uno.</span></p></div>
 <div class="fc-paths">
 <a aria-current="false" class="fc-path-windows in-path" data-os="windows" href="#in-system">
 <div class="fc-path-top">
