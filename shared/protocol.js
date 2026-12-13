@@ -40,6 +40,8 @@ export const C2S = {
   EVENTS: 'events',
   SET_PLAYERS: 'set_players',
   PLAN_GOTO: 'plan_goto',
+  // One step added from the dock: { text, where: 'end' | 'next' }. Its own message, like PLAN_GOTO.
+  PLAN_ADD: 'plan_add',
   PLAN_SAVED: 'plan_saved',
   PEOPLE: 'people',
   SET_LAYOUTS: 'set_layouts',

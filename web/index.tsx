@@ -14,6 +14,8 @@ import './styles.css';
 // Simon Systems reskin: dashboard and docks only, never a stream overlay. See ss-ui.css.
 import './ss-ui.css';
 import './ss-concept.css';
+// The dock's second style, Simon Systems Minimal: only where data-dock-style="minimal". See ss-minimal.css.
+import './ss-minimal.css';
 const uiMode = new URLSearchParams(window.location.search).get('mode');
 if (!uiMode || uiMode === 'dashboard' || uiMode === 'dock' || uiMode === 'dock-actions') document.documentElement.classList.add('ss-ui');
 

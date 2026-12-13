@@ -8,8 +8,10 @@
  * can be set against your own voice, and the avatar talking along to prove
  * it. Faces can be tried from here too.
  */
-import React, { useEffect, useState } from 'react';
-import { Mic, AlertTriangle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, AlertTriangle, Ear } from 'lucide-react';
+import { micFromVoice } from '../../../shared/mic-tune.js';
+import { refusalWords } from '../../words';
 import { LivingAvatar } from '../AvatarLayer';
 import { kitFor } from '../../../shared/house-avatar.js';
 import { pixelHasFace, pixelHats } from '../../../shared/pixel-avatars.js';
@@ -21,6 +23,8 @@ import type { PixelAvatarDef } from '../../types';
 interface Props {
   /** The pixel avatars drawn in the Pixel avatars tab: what they do can be tried here too. */
   pixelAvatars?: PixelAvatarDef[];
+  /** The faces the PNGtuber layers have by names of their own (pngtuberFaceNames): tried here like the built-in ones. */
+  layerFaces?: string[];
   settings?: { inputName: string; threshold: number; loud: number; holdMs: number };
   talk?: { talking: boolean; loud: boolean; soft?: boolean };
   level?: { db: number } | null;
@@ -30,6 +34,8 @@ interface Props {
   obsConnected: boolean;
   save: (patch: Record<string, any>) => void;
   meter: () => void;
+  /** A few seconds of the microphone's levels, to place the marks from your voice. */
+  listen?: (ms: number) => Promise<{ levels: number[] }>;
   face: (name: string, seconds?: number) => void;
   /** Put on what viewers can put on it, for a few minutes, and take it all off. */
   dress: (what: 'outfit' | 'hat', name: string, minutes?: number) => void;
@@ -46,12 +52,149 @@ const box = 'w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text
 const tag = 'text-[9px] font-black uppercase tracking-widest text-zinc-500';
 /** Where a level sits on the meter, which runs from -70 dB to 0. */
 const at = (db: number) => `${Math.min(100, Math.max(0, ((db + 70) / 70) * 100))}%`;
-const isMic = (kind = '') => /input_capture|dshow|pulse_input|alsa_input|coreaudio_input|jack/i.test(kind);
+// Audio capture only: dshow_input is OBS's Video Capture Device, a camera, even when it carries sound.
+const isMic = (kind = '') => /input_capture|pulse_input|alsa_input|coreaudio_input|jack/i.test(kind);
 
-export const PngtuberView = ({ settings, talk, level, asked, sources, obsConnected, save, meter, face, dress, undress, dressed, act, acted, pixelAvatars = [], t }: Props) => {
+type Marks = { threshold: number; loud: number };
+/** The three things to do, and for how long: a quiet room, your talking, and a shout (which can be skipped). */
+const STEPS = [['quiet', 3000], ['talk', 6000], ['shout', 3000]] as const;
+
+/**
+ * Both marks from your own voice: a few seconds each of quiet, talking and a
+ * shout, as OBS hears them (shared/mic-tune.js). The marks it finds move on
+ * the meter and the sliders straight away, so they can be watched against
+ * your voice, and are kept only with "Use these".
+ */
+const VoiceTune = ({ listen, ready, preview, use, t }: {
+  listen: (ms: number) => Promise<{ levels: number[] }>;
+  ready: boolean;
+  preview: (marks: Marks | null) => void;
+  use: (marks: Marks) => void;
+  t: any;
+}) => {
+  const [step, setStep] = useState<'' | 'quiet' | 'talk' | 'shout'>('');
+  const [left, setLeft] = useState(0);
+  const [found, setFound] = useState<(Marks & { problems: string[] }) | null>(null);
+  const [error, setError] = useState('');
+  const skip = useRef<(() => void) | null>(null);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  // The seconds left in this step, counted down on the button.
+  useEffect(() => {
+    if (!step) return undefined;
+    const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(id);
+  }, [step]);
+
+  const run = async () => {
+    setFound(null);
+    setError('');
+    preview(null);
+    const heard: Record<string, number[]> = {};
+    try {
+      for (const [name, ms] of STEPS) {
+        if (!alive.current) return;
+        setStep(name);
+        setLeft(Math.round(ms / 1000));
+        const got = listen(ms).then((r) => r.levels);
+        // The shout can be skipped: what was heard of it until then is not used.
+        heard[name] = name === 'shout'
+          ? await Promise.race([got, new Promise<number[]>((done) => { skip.current = () => done([]); })])
+          : await got;
+        skip.current = null;
+      }
+      if (!alive.current) return;
+      const r = micFromVoice({ quiet: heard.quiet, talk: heard.talk, shout: heard.shout });
+      if (r.threshold == null || r.loud == null) setError(t.pngtuberListenNoVoice || 'Your talking was hardly louder than the quiet. Check that the right microphone is chosen and not muted, or talk closer to it.');
+      else {
+        const marks = { threshold: r.threshold, loud: r.loud };
+        setFound({ ...marks, problems: r.problems });
+        preview(marks);
+      }
+    } catch (err: any) {
+      if (alive.current) setError(refusalWords(t, err) || String(err?.message || err));
+    } finally {
+      skip.current = null;
+      if (alive.current) setStep('');
+    }
+  };
+
+  const words: Record<string, string> = {
+    quiet: t.pngtuberListenQuiet || 'Stay quiet…',
+    talk: t.pngtuberListenTalk || 'Talk the way you do on stream…',
+    shout: t.pngtuberListenShout || 'Now shout, once or twice…',
+  };
+  const problemWords: Record<string, string> = {
+    close: t.pngtuberListenClose || 'Your voice is only a little louder than the room, so noises may open the mouth too. A closer microphone, or a noise suppression filter on it in OBS, helps.',
+    shout_quiet: t.pngtuberListenShoutQuiet || 'The shout was not much louder than your talking, so loud starts a little above your talking.',
+  };
+
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-950/50 p-3 space-y-2" data-mic-tune>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button" onClick={run} disabled={!ready || Boolean(step)} data-mic-tune="start"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border bg-zinc-900 border-zinc-700 text-zinc-200 hover:text-white hover:border-zinc-500 disabled:opacity-50"
+        >
+          <Ear size={11} /> {step ? `${words[step]} ${left}` : (found ? (t.pngtuberListenAgain || 'Listen again') : (t.pngtuberListenStart || 'Set them from my voice'))}
+        </button>
+        {step === 'shout' && (
+          <button type="button" onClick={() => skip.current?.()} data-mic-tune="skip" className="px-2 py-1 rounded-md border border-zinc-800 text-[9px] text-zinc-400 hover:text-white">
+            {t.pngtuberListenSkip || 'Skip the shout'}
+          </button>
+        )}
+      </div>
+      {!step && !found && !error && (
+        <p className="text-[10px] text-zinc-600 leading-relaxed">{t.pngtuberListenHint || 'Three steps of a few seconds: stay quiet, talk, then shout. Both marks are placed from what the microphone heard.'}</p>
+      )}
+      {found && (
+        <div className="space-y-1.5" data-mic-tune="found">
+          <p className="text-[10px] text-zinc-300 leading-relaxed">
+            {String(t.pngtuberListenFound || 'Talking from {threshold} dB, loud from {loud} dB. The marks show them on the meter; talk to check.').replace('{threshold}', String(found.threshold)).replace('{loud}', String(found.loud))}
+          </p>
+          {found.problems.map((p) => problemWords[p] && (
+            <p key={p} className="flex items-start gap-1.5 text-[10px] text-amber-300 leading-relaxed" data-mic-tune-problem={p}>
+              <AlertTriangle size={11} className="shrink-0 mt-0.5" /> {problemWords[p]}
+            </p>
+          ))}
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => { use(found); setFound(null); }} data-mic-tune="use"
+              className="px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-widest border bg-emerald-500/10 border-emerald-500/60 text-emerald-200 hover:bg-emerald-500/20">
+              {t.pngtuberListenUse || 'Use these'}
+            </button>
+            <button type="button" onClick={() => { setFound(null); preview(null); }} data-mic-tune="cancel"
+              className="px-2.5 py-1 rounded-md text-[9px] font-black uppercase tracking-widest border bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white">
+              {t.cancel || 'Cancel'}
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="text-[10px] text-rose-400 leading-relaxed" data-mic-tune="error">{error}</p>}
+    </div>
+  );
+};
+
+export const PngtuberView = ({ settings, talk, level, asked, sources, obsConnected, save, meter, listen, face, dress, undress, dressed, act, acted, pixelAvatars = [], layerFaces = [], t }: Props) => {
   const houseKit = kitFor('', pixelAvatars);
   // What the pixel avatars from the Pixel avatars tab do as well, named as they name it.
-  const theirActions = pixelAvatars.flatMap((p) => p.actions.map((a) => ({ name: a.name, label: pixelActionLabel(p, a.name, t) }))).filter((a, i, all) => !(AVATAR_ACTIONS_LIST as string[]).includes(a.name) && all.findIndex((b) => b.name === a.name) === i);
+  // Each pixel avatar's own moves, under its name; one the built-in avatar has too is with the built-in ones.
+  const [moveFilter, setMoveFilter] = useState('');
+  const moveQuery = moveFilter.trim().toLowerCase();
+  const matches = (label: string, name: string) => !moveQuery || label.toLowerCase().includes(moveQuery) || name.toLowerCase().includes(moveQuery);
+  const builtInShown = (AVATAR_ACTIONS_LIST as string[]).filter((a) => matches((avatarActionNames(t) as Record<string, string>)[a] || a, a));
+  // The house avatar's moves first after the built-in ones: it is the one on stream.
+  const allTheirGroups = [...pixelAvatars].sort((a, b) => Number(b.id === houseKit?.id) - Number(a.id === houseKit?.id))
+    .map((p) => ({ id: p.id, name: p.name, moves: p.actions.filter((a) => !(AVATAR_ACTIONS_LIST as string[]).includes(a.name)).map((a) => ({ name: a.name, label: pixelActionLabel(p, a.name, t) })) }))
+    .filter((g) => g.moves.length);
+  const theirGroups = allTheirGroups.map((g) => ({ ...g, moves: g.moves.filter((a) => matches(a.label, a.name)) })).filter((g) => g.moves.length);
+  const actionCount = AVATAR_ACTIONS_LIST.length + allTheirGroups.reduce((n, g) => n + g.moves.length, 0);
+  // Which groups are open: the built-in one and the house avatar's to start with, and whichever were opened, for as long as the screen is.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(['built', ...(houseKit?.id ? [houseKit.id] : [])]));
+  const toggleGroup = (id: string, open: boolean) => {
+    if (moveQuery) return; // A search opens them all for the moment, and changes nothing after it.
+    setOpenGroups((now) => { const next = new Set(now); if (open) next.add(id); else next.delete(id); return next; });
+  };
   const s = settings || { inputName: '', threshold: -38, loud: -12, holdMs: 220 };
   // Sliders move freely and save when let go.
   const [draft, setDraft] = useState(s);
@@ -83,7 +226,7 @@ export const PngtuberView = ({ settings, talk, level, asked, sources, obsConnect
       <div className="glass-panel rounded-3xl border border-zinc-800 p-6 space-y-5">
         <div className="flex items-center gap-3">
           <Mic size={16} className="text-current-accent" />
-          <span className="text-[11px] font-black uppercase tracking-widest text-zinc-300 flex-1">{t.pngtuberNav || 'PNGtuber'}</span>
+          <span className="text-[11px] font-black uppercase tracking-widest text-zinc-300 flex-1">{t.pngtuberNav || 'Avatar & mic'}</span>
           <span className={`text-[10px] font-bold ${talk?.talking ? 'text-emerald-400' : 'text-zinc-600'}`} data-mic-talking={talk?.talking ? 'true' : 'false'}>
             {talk?.loud ? (t.pngtuberLoud || 'Loud') : talk?.talking ? (talk?.soft ? (t.pngtuberSoftNow || 'Talking softly') : (t.pngtuberTalkingNow || 'Talking')) : (t.pngtuberQuiet || 'Quiet')}
           </span>
@@ -137,6 +280,13 @@ export const PngtuberView = ({ settings, talk, level, asked, sources, obsConnect
                 />
               </label>
             ))}
+            {listen && (
+              <VoiceTune
+                listen={listen} ready={obsConnected && Boolean(s.inputName)} t={t}
+                preview={(marks) => setDraft(marks ? { ...draft, ...marks } : s)}
+                use={(marks) => { setDraft({ ...draft, ...marks }); save(marks); }}
+              />
+            )}
             <p className="text-[10px] text-zinc-600 leading-relaxed">
               {t.pngtuberTuneHint || 'Talk normally and put the green mark just under where your voice sits, and the red one where you shout. If the mouth flickers between words, keep it open for longer.'}
             </p>
@@ -155,20 +305,47 @@ export const PngtuberView = ({ settings, talk, level, asked, sources, obsConnect
               {AVATAR_EXPRESSIONS_LIST.filter((f: string) => !['neutral', 'talking', 'blink'].includes(f)).map((f: string) => (
                 <button key={f} onClick={() => face(f, 3)} className="px-2 py-1 rounded-md border border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">{faces[f]}</button>
               ))}
+              {layerFaces.map((f) => (
+                <button key={`layer-${f}`} onClick={() => face(f, 3)} data-layer-face={f} title={t.pngtuberLayerFace || 'A face of your PNGtuber layer'}
+                  className="px-2 py-1 rounded-md border border-dashed border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">{f}</button>
+              ))}
             </div>
             {/* What the "Avatar: do something" step does, to try: on every avatar on stream, once. */}
             <span className={tag}>{t.pngtuberTryAction || 'Do something on stream'}</span>
-            <div className="flex flex-wrap gap-1" data-action-buttons>
-              {AVATAR_ACTIONS_LIST.map((a: string) => (
-                <button key={a} onClick={() => act(a)} className="px-2 py-1 rounded-md border border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">
-                  {(avatarActionNames(t) as Record<string, string>)[a] || a}
-                </button>
+            {/* One folding group per avatar, the built-in one open: dozens of moves in one heap were hard to find. */}
+            <div className="space-y-1" data-action-buttons>
+              {actionCount > 12 && (
+                <input
+                  value={moveFilter} onChange={(e) => setMoveFilter(e.target.value)} data-action-filter
+                  placeholder={t.pngtuberFindMove || 'Find a move…'} aria-label={t.pngtuberFindMove || 'Find a move…'}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-md px-2 py-1 text-[10px] text-white outline-none focus:border-current-accent"
+                />
+              )}
+              <details open={openGroups.has('built') || Boolean(moveQuery)} onToggle={(e) => toggleGroup('built', (e.target as HTMLDetailsElement).open)} data-action-group="built" hidden={!builtInShown.length}>
+                <summary className="cursor-pointer text-[9px] text-zinc-500 py-0.5 select-none">{t.pngtuberMovesBuiltIn || 'Built-in avatar'} · {builtInShown.length}</summary>
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {builtInShown.map((a: string) => (
+                    <button key={a} onClick={() => act(a)} className="px-2 py-1 rounded-md border border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">
+                      {(avatarActionNames(t) as Record<string, string>)[a] || a}
+                    </button>
+                  ))}
+                </div>
+              </details>
+              {theirGroups.map((g) => (
+                <details key={g.id} open={openGroups.has(g.id) || Boolean(moveQuery)} onToggle={(e) => toggleGroup(g.id, (e.target as HTMLDetailsElement).open)} data-action-group={g.id}>
+                  <summary className="cursor-pointer text-[9px] text-zinc-500 py-0.5 select-none">{g.name} · {g.moves.length}</summary>
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {g.moves.map((a) => (
+                      <button key={`pa-${a.name}`} onClick={() => act(a.name)} data-pixel-action={a.name} className="px-2 py-1 rounded-md border border-dashed border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                </details>
               ))}
-              {theirActions.map((a) => (
-                <button key={`pa-${a.name}`} onClick={() => act(a.name)} data-pixel-action={a.name} className="px-2 py-1 rounded-md border border-dashed border-zinc-800 text-[10px] text-zinc-400 hover:text-white hover:border-zinc-600">
-                  {a.label}
-                </button>
-              ))}
+              {moveQuery && !builtInShown.length && !theirGroups.length && (
+                <p className="text-[10px] text-zinc-600">{t.pngtuberNoMove || 'No move by that name.'}</p>
+              )}
             </div>
             {/* What viewers can do with the "Avatar: dress up" step, to try: on every avatar on stream for a minute. */}
             <span className={tag}>{t.pngtuberTryDress || 'Dress it up on stream for 1 min'}</span>

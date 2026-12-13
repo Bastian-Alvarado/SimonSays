@@ -15,6 +15,8 @@
  * itself rather than the markup built from it.
  */
 
+import { isYoutubeEmoji, youtubeEmojiUrl } from './youtube-emojis.js';
+
 /**
  * @param {string} msg
  * @param {Record<string, string[]>|undefined} emotes  Twitch's emote tag: id → ["start-end", …]
@@ -59,6 +61,8 @@ export function splitEmotes(msg, emotes) {
  * on a screen that packs more pixels into each one.
  */
 export function emoteImageUrl(id, size = 28, density = 1) {
+  // One of YouTube's own emojis, marked the same way (shared/youtube-emojis.js).
+  if (isYoutubeEmoji(id)) return youtubeEmojiUrl(id, size, density);
   const need = (Number(size) || 28) * (Number(density) || 1);
   const scale = need <= 28 ? '1.0' : need <= 56 ? '2.0' : '3.0';
   return `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/${scale}`;

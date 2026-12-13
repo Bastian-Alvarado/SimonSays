@@ -32,6 +32,26 @@ const BY_CHAR = Object.fromEntries(AVATAR_PARTS.map((p) => [p.char, p]));
 /** Faces, in the order they are offered. neutral is the drawing as it was drawn. */
 export const AVATAR_EXPRESSIONS_LIST = ['neutral', 'blink', 'talking', 'happy', 'surprised', 'startled', 'wink', 'sad', 'angry', 'star-eyes', 'heart-eyes', 'dizzy', 'sleepy', 'deep-sleep'];
 
+/**
+ * The faces the PNGtuber layers of these layouts have, by name, once each and
+ * sorted — the ones not already the built-in avatar's. A face is whatever its
+ * maker called it ("gg", "rage"), so the screens that pull faces offer these
+ * next to the built-in ones, or nobody would know them but the layer.
+ */
+export function pngtuberFaceNames(layouts) {
+  const names = new Set();
+  for (const layout of Array.isArray(layouts) ? layouts : []) {
+    for (const layer of Array.isArray(layout?.layers) ? layout.layers : []) {
+      if (layer?.type !== 'pngtuber') continue;
+      for (const e of Array.isArray(layer.config?.expressions) ? layer.config.expressions : []) {
+        const name = String(e?.name ?? '').trim().toLowerCase();
+        if (name && (e.idle || e.talking) && !AVATAR_EXPRESSIONS_LIST.includes(name)) names.add(name);
+      }
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 /** Things worn or shown over any face. Only one hat at a time. */
 export const AVATAR_HATS = ['party-hat', ...Object.keys(AVATAR_HAT_ART)];
 export const AVATAR_EXTRAS_LIST = ['blush', 'sweat', 'mic', ...AVATAR_HATS];

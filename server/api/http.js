@@ -14,7 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
-import { fontFamilyName } from '../../shared/chat-style.js';
+import * as fonts from '../engine/fonts.js';
 import { ASSET_KINDS as KINDS } from '../../shared/asset-kinds.js';
 import { createLogger } from '../core/logger.js';
 import { getRecentLogs, getRecentProblems } from '../core/logger.js';
@@ -31,6 +31,8 @@ import * as youtube from '../platforms/youtube.js';
 import { VERSION } from '../../shared/version.js';
 import { diagnosticsReport } from '../engine/diagnostics.js';
 import * as auth from './auth.js';
+import { faceFor } from '../engine/avatar-cache.js';
+import { youtubeEmotes } from '../../shared/youtube-emojis.js';
 
 const log = createLogger('http');
 
@@ -177,9 +179,9 @@ export function createHttpServer({ webRoot } = {}) {
   use make. Everything else here — the whole configuration, the logs, the
   test endpoints — is the streamer's.
 */
-const MOD_API = new Set(['GET /api/assets', 'POST /api/assets/*']);
+const MOD_API = new Set(['GET /api/assets', 'POST /api/assets/*', 'GET /api/fonts', 'POST /api/fonts/zip']);
 /** And an OBS page's: the list of uploads, for the fonts it draws with. */
-const PAGE_API = new Set(['GET /api/assets']);
+const PAGE_API = new Set(['GET /api/assets', 'GET /api/fonts']);
 
 async function handleAuth(req, res, url) {
   const route = `${req.method} ${url.pathname}`;
@@ -246,6 +248,14 @@ async function handleApi(req, res, url) {
   switch (route) {
     case 'GET /api/assets':
       return json(res, 200, listAssets());
+
+    // The uploaded fonts as families, each with its weights and the letters it lacks (engine/fonts.js).
+    case 'GET /api/fonts':
+      return json(res, 200, fonts.fontFamilies(fonts.fontFiles(listAssets(), config.assetsDir)));
+
+    // A .zip of fonts, as font sites hand them out: its font files are kept, the rest left.
+    case 'POST /api/fonts/zip':
+      return json(res, 200, await saveFontZip(req, auth.identify(req)));
 
     case 'GET /api/health':
       return json(res, 200, {
@@ -341,8 +351,10 @@ async function handleApi(req, res, url) {
         msg: b.msg ?? 'Hello from the test endpoint!',
         color: b.color || '#9146FF',
         // Twitch's emote tag, as id → ["start-end"], to lay out emotes too.
-        emotes: b.emotes && typeof b.emotes === 'object' ? b.emotes : undefined,
-        avatar: b.avatar,
+        // A YouTube line's own emoji codes are marked as the real connection marks them.
+        emotes: b.emotes && typeof b.emotes === 'object' ? b.emotes : (b.platform === 'youtube' ? youtubeEmotes(b.msg) : undefined),
+        // A TikTok picture goes through the kept copies, as the real connection's do.
+        avatar: b.platform === 'tiktok' ? faceFor('tiktok', b.userId || 'test-1', b.avatar) : b.avatar,
         isMod: Boolean(b.isMod),
         highlighted: Boolean(b.highlighted),
         // Lets the reward-with-text path be exercised without a real
@@ -365,7 +377,7 @@ async function handleApi(req, res, url) {
         platform: b.platform || String(b.type).split('_')[0],
         user: b.user || 'TestViewer',
         data: b.data || {},
-        avatar: b.avatar,
+        avatar: String(b.type).startsWith('tiktok_') ? faceFor('tiktok', b.data?.userId, b.avatar) : b.avatar,
       }));
       return json(res, 200, { ok: true });
     }
@@ -419,22 +431,16 @@ function safeAssetName(raw) {
 }
 
 /**
- * A stylesheet declaring every uploaded font.
+ * A stylesheet declaring every uploaded font, each file under the family,
+ * weight and slant written inside it (engine/fonts.js).
  *
  * Generated rather than wired through each surface: one link in the page
  * head makes uploaded fonts work on the overlay, the dock, the alerts and
- * the canvas at once, and a font uploaded later needs no client change to
- * be usable — a reload picks it up.
+ * the canvas at once. When the fonts change, every open page is told and
+ * links it again (fontsVersion), so nothing needs a reload.
  */
 function fontFaceCss() {
-  let out = '/* Uploaded fonts. Generated; do not edit. */\n';
-  for (const asset of listAssets()) {
-    if (asset.kind !== 'font') continue;
-    const family = fontFamilyName(asset.name);
-    if (!family) continue;
-    out += `@font-face { font-family: "${family}"; src: url("${asset.url}"); font-display: swap; }\n`;
-  }
-  return out;
+  return fonts.fontFaceCss(fonts.fontFiles(listAssets(), config.assetsDir));
 }
 
 function listAssets() {
@@ -444,7 +450,11 @@ function listAssets() {
       .filter((f) => ACCEPTED_EXTENSIONS.has(path.extname(f).toLowerCase()) && !f.startsWith('banner-text-'))
       .map((f) => {
         const stat = fs.statSync(path.join(config.assetsDir, f));
-        return { name: f, url: `/media/${encodeURIComponent(f)}`, size: stat.size, kind: assetKind(path.extname(f).toLowerCase()) };
+        const kind = assetKind(path.extname(f).toLowerCase());
+        const entry = { name: f, url: `/media/${encodeURIComponent(f)}`, size: stat.size, kind };
+        // A font says which family it belongs to, read from inside it, so every list groups it the same way.
+        if (kind === 'font') entry.family = fonts.infoOfFile(config.assetsDir, f)?.family || undefined;
+        return entry;
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   } catch (err) {
@@ -498,6 +508,7 @@ function saveAsset(req, rawName) {
       try {
         fs.writeFileSync(path.join(config.assetsDir, name), Buffer.concat(chunks));
         log.info(`stored asset ${name} (${Math.round(size / 1024)}KB)`);
+        if (assetKind(path.extname(name).toLowerCase()) === 'font') fontsChanged();
         resolve({ name, url: `/media/${encodeURIComponent(name)}`, size });
       } catch (err) {
         reject(err);
@@ -517,11 +528,67 @@ function deleteAsset(rawName) {
   }
   try {
     fs.unlinkSync(target);
+    if (assetKind(path.extname(name).toLowerCase()) === 'font') fontsChanged();
     return { ok: true, name };
   } catch (err) {
     if (err.code === 'ENOENT') return { ok: true, name };
     throw err;
   }
+}
+
+/** Every open page links the font stylesheet again, so a font added or taken away shows without a reload. */
+function fontsChanged() {
+  bus.emit(EVENTS.CONFIG, { key: 'fontsVersion', value: fonts.touchFonts() });
+}
+
+/** At most this much zip is read: a font family with every weight is a few MB. */
+const FONT_ZIP_MAX = 40 * 1024 * 1024;
+
+/**
+ * A .zip of fonts: each font file in it kept as an upload of its own, under
+ * its own file name; licences, previews and folders left behind. A file in it
+ * that is not really a font, or is too big, is listed as skipped with why.
+ * A moderator adds, never replaces, as with any upload of theirs.
+ */
+async function saveFontZip(req, me) {
+  const tooBig = () => Object.assign(new Error(`File is larger than ${FONT_ZIP_MAX / 1024 / 1024}MB`), { statusCode: 413, code: 'upload_too_big', vars: { mb: FONT_ZIP_MAX / 1024 / 1024 } });
+  const zip = await new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    // One too big is read to its end first, as in saveAsset: cut short, the browser never hears why.
+    let over = Number(req.headers['content-length']) > FONT_ZIP_MAX;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > FONT_ZIP_MAX) over = true;
+      if (over) {
+        chunks.length = 0;
+        if (size > DRAIN_AT_MOST) { req.destroy(); reject(tooBig()); }
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => (over ? reject(tooBig()) : resolve(Buffer.concat(chunks))));
+    req.on('error', reject);
+  });
+  const found = fonts.fontsFromZip(zip);
+  if (!found.length) throw Object.assign(new Error('there is no font file in that zip'), { statusCode: 400, code: 'fonts_zip_empty' });
+  const added = [];
+  const skipped = [];
+  const max = ASSET_KINDS.font.max;
+  for (const f of found) {
+    const name = safeAssetName(f.name);
+    if (!name) { skipped.push({ name: f.name, why: 'name' }); continue; }
+    if (!fonts.fontKind(f.bytes)) { skipped.push({ name, why: 'not_font' }); continue; }
+    if (f.bytes.length > max) { skipped.push({ name, why: 'too_big' }); continue; }
+    if (me?.role === 'mod' && fs.existsSync(path.join(config.assetsDir, name))) { skipped.push({ name, why: 'exists' }); continue; }
+    fs.writeFileSync(path.join(config.assetsDir, name), f.bytes);
+    added.push({ name, family: fonts.infoOfFile(config.assetsDir, name)?.family || null });
+  }
+  if (added.length) {
+    log.info(`stored ${added.length} font(s) from a zip${skipped.length ? `, skipped ${skipped.length}` : ''}`);
+    fontsChanged();
+  }
+  return { added, skipped };
 }
 
 /**

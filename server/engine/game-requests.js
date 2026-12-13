@@ -133,7 +133,7 @@ export function planIt(id, where = 'end') {
   const before = new Set(plan.getPlan().items.map((i) => i.id));
   const after = plan.service.add(r.text, `Pedido por ${r.user}`, where === 'next' ? 'next' : undefined);
   const item = after?.items?.find((i) => !before.has(i.id));
-  if (!item) throw refusal('plan_full', 'the plan is full');
+  if (!item) throw refusal('plan_full', 'the plan is full', { n: plan.MAX_PLAN_ITEMS });
   change(id, { status: 'planned', planItemId: item.id });
   return { planItemId: item.id };
 }

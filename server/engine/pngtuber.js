@@ -22,6 +22,7 @@ import { bus, EVENTS } from '../core/bus.js';
 import { avatarDressName, avatarActionName } from '../../shared/avatar.js';
 import { pixelActionName, pixelDressName } from '../../shared/pixel-avatars.js';
 import { getPixelAvatars } from './pixel-avatars.js';
+import { refusal } from '../core/refusal.js';
 
 export const DEFAULT_MIC = {
   /** The OBS input to listen to — the microphone's name in OBS. */
@@ -98,6 +99,7 @@ export function onMeters(inputs, now = Date.now()) {
   const input = (inputs || []).find((i) => i?.inputName === cfg.inputName);
   if (!input) return;
   const db = levelDb(input);
+  for (const l of listeners) l.levels.push(Math.round(db * 10) / 10);
   if (db >= cfg.threshold) lastTalkAt = now;
   if (db >= cfg.loud) lastLoudAt = now;
   if (db >= midDb(cfg)) lastMidAt = now;
@@ -114,6 +116,31 @@ export function onMeters(inputs, now = Date.now()) {
 
 /** Halfway between talking and loud, in dB: under it, the voice is soft. */
 export const midDb = (cfg) => (cfg.threshold + cfg.loud) / 2;
+
+/** Recordings in progress: every level OBS sends of the microphone, for setting the marks from a voice. */
+const listeners = new Set();
+export const LISTEN_MAX_MS = 8000;
+
+/**
+ * Every level of the microphone for ms milliseconds (a few seconds): the Avatar & mic screen
+ * asks three times — quiet, talking, a shout — and places the marks from
+ * them (shared/mic-tune.js). OBS's twenty batches a second, not the few the
+ * meter is sent, so a syllable is not missed between them.
+ */
+export function listen(ms = 3000) {
+  if (!getMic().inputName) throw refusal('mic_none', 'choose the microphone first');
+  const span = num(ms, 500, LISTEN_MAX_MS, 3000);
+  const l = { levels: [] };
+  listeners.add(l);
+  meter();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      listeners.delete(l);
+      if (!l.levels.length) reject(refusal('mic_no_level', 'no level came from OBS'));
+      else resolve({ levels: l.levels });
+    }, span);
+  });
+}
 
 /** The setup screen is open: send the level for a few seconds more. */
 export function meter() {

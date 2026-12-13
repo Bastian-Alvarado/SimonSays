@@ -97,6 +97,12 @@ export function describeEvent(e: ViewerEvent, t: any): string {
 export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compact = false, language, t }: Props) => {
   const [platform, setPlatform] = useState<string>('all');
   const [kind, setKind] = useState<string>('all');
+  /*
+    Pictures that would not load: an old TikTok link that has since expired,
+    from before the server kept copies of them. Their event shows its icon
+    rather than a broken picture.
+  */
+  const [broken, setBroken] = useState<Record<string, true>>({});
   // A short word beside an event after a press: done, or why not.
   const [notes, setNotes] = useState<Record<string, { text: string; ok: boolean }>>({});
   const note = (id: string, text: string, ok: boolean) => {
@@ -207,8 +213,8 @@ export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compac
           return (
             <div key={e.id} className={`rounded-xl border ${style.colour} ${compact ? 'p-2' : 'p-3'} flex items-start gap-3`} data-event-row={e.type}>
               <div className="relative shrink-0">
-                {e.avatar ? (
-                  <img src={e.avatar} className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} rounded-full border border-white/10`} alt="" />
+                {e.avatar && !broken[e.avatar] ? (
+                  <img src={e.avatar} onError={() => setBroken((was) => ({ ...was, [e.avatar as string]: true }))} className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} rounded-full border border-white/10`} alt="" data-event-face />
                 ) : (
                   <div className={`${compact ? 'w-7 h-7' : 'w-9 h-9'} rounded-full bg-black/30 flex items-center justify-center`}><Icon size={compact ? 13 : 16} /></div>
                 )}

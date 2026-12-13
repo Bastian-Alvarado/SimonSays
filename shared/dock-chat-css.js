@@ -105,6 +105,23 @@ export const DOCK_CHAT_CSS = `:scope {
 [data-chat-rank="vip"] { --rank-word: "VIP"; --rank-tag: var(--chat-rank-picked, #f8b82a); --rank-ink: var(--chat-rank-ink, #27272a); }
 [data-chat-rank="subscriber"] { --rank-word: "SUB"; --rank-tag: var(--chat-rank-picked, var(--ss-key, #323030)); --rank-ink: var(--chat-rank-ink, var(--ss-line, #f2eee9)); }
 
+/* Somebody arriving: a tag after the name. Their first words are bright, a return after a long time quieter. */
+[data-chat="arrival"] {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  margin-right: 8px;
+  vertical-align: middle;
+  border-radius: 0;
+  font: 700 10px/1 var(--ss-mono, ui-monospace, monospace);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: #8fd3ff;
+  color: #06222f;
+}
+[data-chat="arrival"][data-arrival="back"] { background: transparent; color: var(--ss-muted, rgba(255,255,255,.6)); box-shadow: inset 0 0 0 1px currentColor; }
+
 [data-chat="highlight"] {
   border: 0 !important;
   border-radius: 0 !important;

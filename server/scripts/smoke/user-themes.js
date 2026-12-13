@@ -334,7 +334,8 @@ test('a theme goes to a file with its uploaded fonts, and comes back as a new th
 test('the Library saves any theme as a file and adds one from a file, uploading its fonts first', () => {
   const lib = read('../../web/components/views/LibraryView.tsx');
   assert.ok(lib.includes('data="theme-export"') && lib.includes('data-library="theme-import"'));
-  assert.ok(lib.includes('if (!used.has(fontFamilyName(asset.name))) continue;'), 'fonts the theme does not use go into its file');
+  // By the family inside the font (every weight of it), or by the name its file gives it.
+  assert.ok(lib.includes('if (!used.has((asset as any).family) && !used.has(fontFamilyName(asset.name))) continue;'), 'fonts the theme does not use go into its file');
   assert.ok(lib.includes('if (have.has(f.file)) continue;'), 'a font already here is uploaded again');
   assert.ok(lib.includes('apiFetch(`/api/assets/${encodeURIComponent(f.file)}`'), 'fonts are not uploaded to the server the page talks to');
   const constants = read('../../web/constants.ts');

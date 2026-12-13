@@ -71,6 +71,14 @@ export interface ChatMessage {
   id: string; // Unique ID for React keys
   platform: 'twitch' | 'tiktok' | 'youtube' | 'discord';
   user: string;
+  /** The account's id on its platform, when it has one: what a viewer's card is found by. */
+  userId?: string | null;
+  /** A Twitch account's login (the name shown may be in another script): what a shoutout needs. */
+  login?: string;
+  /** Somebody arriving (server/engine/viewer-history arrivalOf): their first words ever, or their first after a long time away. The dock points it out; the stream never shows it. */
+  arrival?: 'first' | 'back';
+  /** For 'back': how many days they had been away. */
+  awayDays?: number;
   msg: string;
   color: string;
   time: string;

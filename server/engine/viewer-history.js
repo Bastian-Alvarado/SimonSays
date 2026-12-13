@@ -91,6 +91,9 @@ export function historyOf(uid) {
   };
 }
 
+/** When somebody was last seen talking, on any platform: 0 for never. On its own, for sorting thousands of people. */
+export const lastSeen = (uid) => people()[uid]?.last || 0;
+
 // ------------------------------------------------------------ what feeds it
 
 /** The stream's own chats, where a first message sets an action off. A Discord channel is taking part, not saying hello on stream. */
@@ -130,6 +133,45 @@ function onChat(chat, { stream = true } = {}, now = Date.now()) {
   const data = { message: chat.msg || '', userId: chat.userId, isSub: Boolean(chat.isSub), isMod: Boolean(chat.isMod), isVip: Boolean(chat.isVip), streak, streams };
   if (firstThisStream) bus.emit(EVENTS.TRIGGER, normaliseEvent({ type: 'chat_first_of_stream', platform: chat.platform, user: chat.user, avatar: chat.avatar, data }));
   if (firstEver) bus.emit(EVENTS.TRIGGER, normaliseEvent({ type: 'chat_first_ever', platform: chat.platform, user: chat.user, avatar: chat.avatar, data }));
+}
+
+/** Away this long, somebody's next line says they are back. */
+export const BACK_AFTER_DAYS = 30;
+
+/** Twitch's own word on a line being somebody's first in the channel: null when it said nothing. */
+function twitchFirst(raw) {
+  if (!raw || !Object.prototype.hasOwnProperty.call(raw, 'first-msg')) return null;
+  const v = raw['first-msg'];
+  return v === true || v === '1' || v === 1;
+}
+
+/*
+  Whether a chat line is somebody arriving, for the dock to point out so the
+  streamer says hello: { arrival: 'first' } for their first words ever,
+  { arrival: 'back', awayDays } for their first after BACK_AFTER_DAYS away.
+  Read before the line is counted, so it is about everything before it.
+
+  Twitch says itself whether a line is somebody's first in the channel, which
+  covers the years before SimonSays was keeping a history: a Twitch line it
+  does not call a first is somebody from before, whatever is kept here. The
+  other platforms have only the history.
+
+  Only the stream's own chats, and never the channel's own accounts.
+*/
+export function arrivalOf(chat, now = Date.now()) {
+  if (!chat?.userId || chat.isBot || chat.isBroadcaster || !GREETING_CHATS.has(chat.platform)) return null;
+  const uid = leveling.getAccounts()[`${chat.platform}:${chat.userId}`];
+  const rec = uid ? people()[uid] : null;
+  const said = rec ? Object.values(rec.msgs || {}).reduce((a, b) => a + b, 0) : 0;
+  if (!said) return chat.platform === 'twitch' && twitchFirst(chat.raw) === false ? null : { arrival: 'first' };
+  const away = rec.last ? now - rec.last : 0;
+  return away >= BACK_AFTER_DAYS * DAY_MS ? { arrival: 'back', awayDays: Math.floor(away / DAY_MS) } : null;
+}
+
+/** Put arrivalOf on the line itself, before anything sends it on. */
+function stampArrival(chat) {
+  const a = arrivalOf(chat);
+  if (a) Object.assign(chat, a);
 }
 
 function onEvent(e) {
@@ -242,6 +284,8 @@ export const snapshot = () => ({ historySettings: getHistorySettings() });
 
 export function initViewerHistory() {
   store = collection('viewer_history', { people: {}, settings: DEFAULT_HISTORY_SETTINGS, lastPrune: null });
+  // Before anything sends the line on, so the dock gets "first time here" with it.
+  bus.first(EVENTS.CHAT, stampArrival);
   bus.on(EVENTS.CHAT, (c) => onChat(c));
   // Talking elsewhere in the Discord server is being seen, but not taking part in the stream.
   bus.on('discord:message_elsewhere', (c) => onChat(c, { stream: false }));
@@ -259,4 +303,4 @@ export function initViewerHistory() {
 }
 
 /** For tests. */
-export const _test = { onChat, onEvent, flush: () => store.flush() };
+export const _test = { onChat, onEvent, stampArrival, flush: () => store.flush() };

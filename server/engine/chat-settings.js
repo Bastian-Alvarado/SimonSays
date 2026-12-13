@@ -15,7 +15,7 @@
  */
 
 import {
-  CHAT_DEFAULTS, DOCK_LOOK, CHAT_THEME_IDS, CHAT_PAGE_KEYS,
+  CHAT_DEFAULTS, DOCK_LOOK, CHAT_THEME_IDS, CHAT_PAGE_KEYS, DOCK_STYLES,
   USERNAME_CASES, TIMESTAMP_FORMATS, CHAT_ANIMATIONS,
   CHAT_LAYOUTS, TIMESTAMP_POSITIONS, BADGE_POSITIONS, AVATAR_SHAPES,
   safeFontName,
@@ -101,6 +101,9 @@ export function cleanChatSettings(incoming, prev) {
       : (incoming && 'nameColours' in incoming ? '' : (NAME_COLOUR_SOURCES.includes(prev?.nameColours) ? prev.nameColours : '')),
     transparentBackground: incoming?.transparentBackground === true,
     dockBackgroundColor: colour(incoming?.dockBackgroundColor, prev.dockBackgroundColor),
+    // Kept when the caller does not mention it, so a client from before the
+    // choice existed cannot quietly put a Minimal dock back to Regular.
+    dockStyle: oneOf(incoming?.dockStyle, DOCK_STYLES, oneOf(prev?.dockStyle, DOCK_STYLES, 'regular')),
 
     /*
       The chat stylesheet, and its motion: read only by the custom theme.

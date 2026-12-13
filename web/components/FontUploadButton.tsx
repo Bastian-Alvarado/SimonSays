@@ -9,10 +9,13 @@
  * do have. There is nothing to configure afterwards: the server declares the
  * face, the picker lists the name, and the name is what a layer stores.
  *
- * The @font-face declarations are a generated stylesheet the page linked at
- * load, so a first upload needs a reload before it will draw. Said plainly
- * rather than hidden, because a font that is selected and still not drawing
- * is the kind of thing somebody restarts OBS over.
+ * The @font-face declarations are a generated stylesheet; when a font is
+ * added the server tells every open page, OBS's too, and each links it again,
+ * so a new font draws everywhere without a reload.
+ *
+ * Several files can be chosen at once (a family is usually one file per
+ * weight), and a .zip as font sites hand them out: the server keeps the font
+ * files in it and says which it left out.
  */
 import React, { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
@@ -20,27 +23,58 @@ import { forgetCustomFonts } from '../hooks/useCustomFonts';
 import { refusalWords } from '../words';
 import { apiFetch } from '../hooks/useBackend';
 
-const EXTENSIONS = '.woff2,.woff,.ttf,.otf';
+export const FONT_FILE_TYPES = '.woff2,.woff,.ttf,.otf,.zip';
+
+export interface FontUploadResult { added: string[]; skipped: { name: string; why: string }[]; error?: string }
+
+/**
+ * Send font files and zips of them. Each file is its own upload, so one that
+ * is refused (too big, not a font) does not stop the rest; what was kept and
+ * what was not comes back for the screen to say.
+ */
+export async function uploadFontFiles(files: File[], t: any): Promise<FontUploadResult> {
+  const out: FontUploadResult = { added: [], skipped: [] };
+  for (const file of files) {
+    const zip = file.name.toLowerCase().endsWith('.zip');
+    try {
+      const res = await apiFetch(zip ? '/api/fonts/zip' : `/api/assets/${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(body?.error || `Upload failed (${res.status})`), { code: body?.code, vars: body?.vars });
+      if (zip) {
+        out.added.push(...(body.added || []).map((a: any) => a.name));
+        out.skipped.push(...(body.skipped || []));
+      } else out.added.push(body.name || file.name);
+    } catch (err: any) {
+      out.skipped.push({ name: file.name, why: 'error' });
+      out.error = refusalWords(t, err) || t.uploadFailed || 'Upload failed';
+    }
+  }
+  if (out.added.length) forgetCustomFonts();
+  return out;
+}
+
+/** What an upload did, in a line: how many were added, and which were left out. */
+export function fontUploadWords(r: FontUploadResult, t: any): string {
+  const parts: string[] = [];
+  if (r.added.length) parts.push(String(t.fontsAddedLive || 'Added {n} font file(s). Every page and overlay can use them now.').replace('{n}', String(r.added.length)));
+  const left = r.skipped.filter((s) => s.why !== 'error');
+  if (left.length) parts.push(String(t.fontsLeftOut || 'Left out: {names}').replace('{names}', left.map((s) => s.name).join(', ')));
+  if (r.error) parts.push(r.error);
+  return parts.join(' ');
+}
 
 export const FontUploadButton = ({ onUploaded, t }: { onUploaded?: () => void; t: any }) => {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
-  const upload = async (file: File) => {
+  const upload = async (files: File[]) => {
     setState('busy');
     setMessage('');
-    try {
-      const res = await apiFetch(`/api/assets/${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || `Upload failed (${res.status})`);
-      forgetCustomFonts();
-      setState('done');
-      onUploaded?.();
-    } catch (err: any) {
-      setState('error');
-      setMessage(refusalWords(t, err) || t.uploadFailed || 'Upload failed');
-    }
+    const r = await uploadFontFiles(files, t);
+    setMessage(fontUploadWords(r, t));
+    setState(r.added.length ? 'done' : 'error');
+    if (r.added.length) onUploaded?.();
   };
 
   return (
@@ -48,13 +82,14 @@ export const FontUploadButton = ({ onUploaded, t }: { onUploaded?: () => void; t
       <input
         ref={input}
         type="file"
-        accept={EXTENSIONS}
+        accept={FONT_FILE_TYPES}
+        multiple
         className="hidden"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files || [])];
           // Cleared so the same file can be chosen again after a failure.
           e.target.value = '';
-          if (file) upload(file);
+          if (files.length) upload(files);
         }}
       />
       <button
@@ -67,9 +102,7 @@ export const FontUploadButton = ({ onUploaded, t }: { onUploaded?: () => void; t
       </button>
 
       {state === 'done' && (
-        <p className="text-[9px] text-zinc-500 mt-1 leading-relaxed">
-          {t.fontAdded || 'Added. Reload this page and any open overlay to use it.'}
-        </p>
+        <p className="text-[9px] text-zinc-500 mt-1 leading-relaxed" data-font-upload="done">{message}</p>
       )}
       {state === 'error' && <p className="text-[9px] text-rose-400 mt-1 leading-relaxed">{message}</p>}
     </div>

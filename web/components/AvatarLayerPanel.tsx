@@ -64,7 +64,7 @@ export function avatarFaceNames(t: any): Record<string, string> {
   };
 }
 
-/** The outfits by name, as the panel, the PNGtuber screen and the dress-up step show them: the character's own (shared/avatar-art.js). */
+/** The outfits by name, as the panel, the Avatar & mic screen and the dress-up step show them: the character's own (shared/avatar-art.js). */
 export function avatarCostumeNames(t: any): Record<string, string> {
   return Object.fromEntries(Object.entries(AVATAR_OUTFIT_NAMES as Record<string, { en: string; es: string }>).map(([name, words]) => [name, t.lang === 'es' ? words.es : words.en]));
 }
@@ -83,7 +83,7 @@ export function avatarHatNames(t: any): Record<string, string> {
   };
 }
 
-/** What it can do, by name, as the PNGtuber screen shows it. */
+/** What it can do, by name, as the Avatar & mic screen shows it. */
 export function avatarActionNames(t: any): Record<string, string> {
   return {
     drink: t.avatarActionDrink || 'Drink water',

@@ -176,6 +176,8 @@
   }
   /* A dimmed backdrop behind a pop-up is a flat void, not a tint. */
   .fixed[class*="bg-black/"] { background-color: var(--ss-void) !important; }
+  /* Except a viewer's card: the chat stays in sight behind it, darkened, so you keep your place (the user, 2026-12-09). */
+  .fixed[data-viewer-card-backdrop] { background-color: color-mix(in srgb, var(--ss-void) 60%, transparent) !important; }
 
   /* ------------------------------------------------ 05 Text. */
   [class^="text-white"], [class*=" text-white"],

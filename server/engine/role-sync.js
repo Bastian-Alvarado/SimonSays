@@ -34,6 +34,7 @@ import * as discord from '../platforms/discord.js';
 import * as leveling from '../leveling/index.js';
 import * as twitch from '../platforms/twitch.js';
 import * as youtube from '../platforms/youtube.js';
+import * as tiktokLookup from '../platforms/tiktok-lookup.js';
 import { getRoleMappings } from './discord-roles.js';
 import * as history from './viewer-history.js';
 
@@ -514,6 +515,43 @@ export async function findYoutube(query) {
   try { found = await youtube.findChannel(String(query ?? '').trim()); } catch (err) { log.debug(`YouTube lookup failed: ${err.message}`); }
   return { seen, found };
 }
+/** A name as it is searched: no capitals, accents or fancy letters, so "ana" finds "\u{1D4D0}\u{1D4F7}\u{1D4EA}". */
+const searched = (s) => String(s ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+const TIKTOK_SHOWN = 40;
+
+/**
+ * Somebody on TikTok, to link by hand: the people seen on this channel's
+ * TikTok whose name or @handle has the words in it, whoever was around last
+ * first. TikTok cannot be searched, so with `check` the @handle typed is
+ * looked up there instead (platforms/tiktok-lookup.js) — unless it is
+ * somebody seen here, whom there is nothing to ask about.
+ */
+export async function findTiktok(query, { check = false } = {}) {
+  const handle = tiktokLookup.handleIn(query);
+  const isLink = /tiktok\.com\//i.test(String(query ?? ''));
+  const q = isLink ? handle : searched(String(query ?? '').trim().replace(/^@/, ''));
+  const users = leveling.getUsers();
+  const hits = [];
+  for (const [key, uid] of Object.entries(leveling.getAccounts())) {
+    if (!key.startsWith('tiktok:')) continue;
+    const id = key.slice('tiktok:'.length);
+    // The account's own name: somebody linked may go by their Discord one.
+    const name = statusOf(key).name || users[uid]?.username || id;
+    const byId = searched(id);
+    const byName = searched(name);
+    const rank = !q || byId === q ? 0 : byId.startsWith(q) || byName.startsWith(q) ? 1 : byId.includes(q) || byName.includes(q) ? 2 : -1;
+    if (rank >= 0) hits.push({ id, name, avatar: users[uid]?.avatar || '', last: history.lastSeen(uid) || users[uid]?.lastXpTime || users[uid]?.createdAt || 0, rank });
+  }
+  hits.sort((a, b) => a.rank - b.rank || b.last - a.last);
+  const out = { seen: hits.slice(0, TIKTOK_SHOWN).map(({ rank, ...p }) => p), total: hits.length, handle };
+  if (!check) return out;
+  const known = handle && hits.find((p) => p.id.toLowerCase() === handle);
+  if (known) return { ...out, state: 'found', found: { id: known.id, name: known.name, avatar: known.avatar } };
+  if (!handle) return { ...out, state: 'bad' };
+  const { state, id, name } = await tiktokLookup.lookup(handle);
+  return { ...out, state, ...(state === 'found' ? { found: { id, name, avatar: '' } } : {}) };
+}
+
 /**
  * Link a Twitch, TikTok or YouTube account to a Discord member, from the
  * Role Management screen, and bring their roles in line at once.
@@ -537,8 +575,11 @@ const ID_RULES = {
 function accountFrom({ platform, platformId, platformName, avatar } = {}) {
   if (!ALL_PLATFORMS.includes(platform)) throw refusal('link_account_unsupported', 'only Discord, Twitch, TikTok and YouTube accounts can be linked');
   // Chat files a TikTok account under its @handle.
-  const id = String(platformId ?? '').trim().replace(platform === 'tiktok' ? /^@/ : /^$/, '');
-  if (!ID_RULES[platform].test(id)) throw refusal('link_bad_account', `that is not a ${PLATFORM_NAMES[platform]} account`, { platform: PLATFORM_NAMES[platform] });
+  let id = String(platformId ?? '').trim().replace(platform === 'tiktok' ? /^@/ : /^$/, '');
+  // As it was seen when it was; otherwise in small letters, which is how TikTok writes every @handle.
+  const seenHere = platform === 'tiktok' && Boolean(leveling.getAccounts()[`tiktok:${id}`]);
+  if (platform === 'tiktok' && !seenHere) id = id.toLowerCase();
+  if (!seenHere && !ID_RULES[platform].test(id)) throw refusal('link_bad_account', `that is not a ${PLATFORM_NAMES[platform]} account`, { platform: PLATFORM_NAMES[platform] });
   return { platform, id, name: String(platformName || '').trim() || id, avatar: avatar || '' };
 }
 

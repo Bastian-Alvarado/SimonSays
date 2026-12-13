@@ -4,7 +4,7 @@
  *
  * The house avatar: the one drawn wherever the app wants "the avatar" and
  * nobody chose one — an avatar layer that names none, somebody in the voice
- * call with no look of their own, the PNGtuber screen's preview.
+ * call with no look of their own, the Avatar & mic screen's preview.
  *
  * '' is the built-in one (shared/avatar.js and its art files). Anything else
  * is the id of a pixel avatar in the Pixel avatars tab, which then stands in

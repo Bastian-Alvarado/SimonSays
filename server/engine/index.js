@@ -40,6 +40,8 @@ import * as polls from './polls.js';
 import * as giveaway from './giveaway.js';
 import * as pngtuber from './pngtuber.js';
 import * as pixelAvatars from './pixel-avatars.js';
+import { initAvatarCache, withKeptFace } from './avatar-cache.js';
+import { fontsVersion } from './fonts.js';
 import * as userThemes from './user-themes.js';
 import * as twitchMod from './twitch-mod.js';
 import * as twitchExtras from './twitch-extras.js';
@@ -562,6 +564,8 @@ export function initEngine(platformServices) {
   giveaway.initGiveaway({ twitch: services.twitch });
   pngtuber.initPngtuber(platformServices.obs);
   pixelAvatars.initPixelAvatars();
+  // Small copies of TikTok profile pictures, whose links expire (avatar-cache.js).
+  initAvatarCache();
   userThemes.initUserThemes();
   twitchExtras.initTwitchExtras();
 
@@ -1394,8 +1398,9 @@ export function snapshot() {
     // Later steps waiting their turn, soonest first, for the Actions screen's Waiting list.
     laterSteps: later.list(),
     alertConfigs: db.alerts.get(),
-    eventHistory: db.history.get(),
-    viewerEvents: db.viewerEvents.get(),
+    // A TikTok picture saved with its old link is shown from the kept copy (avatar-cache.js).
+    eventHistory: db.history.get().map(withKeptFace),
+    viewerEvents: db.viewerEvents.get().map(withKeptFace),
     eventTotals: db.eventTotals.get(),
     eventsDockSettings: db.eventsDock.get(),
     viewers: db.viewers.get(),
@@ -1405,6 +1410,8 @@ export function snapshot() {
     layouts: db.layouts.get(),
     rewards: db.rewards.get(),
     plan: streamPlan.getPlan(),
+    // Which fonts a page linked: when it changes, the page links the font stylesheet again (engine/fonts.js).
+    fontsVersion: fontsVersion(),
     people: people.getPeople(),
     planSaved: streamPlan.getSaved(),
     run: db.run.get(),
@@ -1425,7 +1432,7 @@ export function snapshot() {
     ...twitchExtras.snapshot(),
     stopwatch: stopwatch.getState(),
     counters: counters.getCounters(),
-    recentChat: db.recentChat.get(),
+    recentChat: db.recentChat.get().map(withKeptFace),
     streamTags: tags.getTags(),
     tagOutputs: tags.getOutputs(),
     relayConfig: db.relay.get(),
@@ -1796,6 +1803,12 @@ export const store = {
     return streamPlan.goto(id);
   },
 
+  /** One step added from the dock's Plan panel. Every surface hears of it from the plan itself. */
+  planAdd(payload) {
+    streamPlan.service.addFromDock(payload);
+    return { ok: true };
+  },
+
   /** Save the plan under a name, load a saved one, or forget one. */
   planSaved(payload) {
     return streamPlan.savedControl(payload);
@@ -1972,6 +1985,8 @@ export const store = {
   /** The PNGtuber microphone: its settings, or keep its level coming for the meter. */
   mic(payload) {
     if (payload?.op === 'meter') return pngtuber.meter();
+    // A few seconds of the microphone's levels, to set the marks from your voice.
+    if (payload?.op === 'listen') return pngtuber.listen(payload.ms);
     if (payload?.op === 'face') return pngtuber.showFace(payload.face, payload.seconds);
     // Trying on what viewers can put on it, and taking it all off.
     if (payload?.op === 'dress') return pngtuber.dressAvatar(payload.what, payload.name, payload.minutes) ?? { ok: false };

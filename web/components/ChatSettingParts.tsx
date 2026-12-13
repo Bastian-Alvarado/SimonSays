@@ -121,7 +121,9 @@ export const Choice = ({ label, value, options, onChange }: {
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           onClick={() => onChange(o.value)}
+          aria-pressed={value === o.value}
           className={`px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border transition-all ${
             value === o.value ? 'bg-current-accent/10 border-current-accent text-current-accent' : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:bg-zinc-800'
           }`}

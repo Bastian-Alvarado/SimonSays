@@ -515,7 +515,8 @@ const pictureUrl = (v) => {
   return /^\/media\/[\w.-]+$/.test(url) || /^https?:\/\/\S+$/.test(url) ? url : '';
 };
 
-const PNGTUBER_FRAMES = ['idle', 'talking', 'blink', 'blinkTalking'];
+// soft and loud: the mouth a little open and wide, while the microphone hears you talking softly or loud.
+const PNGTUBER_FRAMES = ['idle', 'talking', 'soft', 'loud', 'blink', 'blinkTalking'];
 
 /**
  * A PNGtuber of your own pictures: quiet, talking, and the same two with the
@@ -528,10 +529,20 @@ function normalisePngtuberLayer(c) {
     const url = pictureUrl(c?.frames?.[k]);
     if (url) frames[k] = url;
   }
+  // One of each name, as an action asks by name. Older panels could give two faces the same one: the second keeps its pictures under a new name.
+  const taken = new Set();
+  const oneOfEach = (name) => {
+    let free = name;
+    for (let n = 2; taken.has(free); n += 1) free = `${name.slice(0, 36)}-${n}`;
+    taken.add(free);
+    return free;
+  };
   const expressions = (Array.isArray(c?.expressions) ? c.expressions : [])
     .map((e) => ({ name: String(e?.name ?? '').trim().toLowerCase().slice(0, 40), idle: pictureUrl(e?.idle), talking: pictureUrl(e?.talking) }))
-    .filter((e) => e.name && (e.idle || e.talking))
-    .slice(0, 12);
+    // A face with no pictures yet stays: it is the row just added, waiting for them.
+    .filter((e) => e.name)
+    .slice(0, 12)
+    .map((e) => ({ ...e, name: oneOfEach(e.name) }));
   return {
     frames,
     expressions,

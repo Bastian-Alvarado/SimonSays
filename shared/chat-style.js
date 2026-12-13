@@ -140,6 +140,12 @@ export const CHAT_DEFAULTS = {
   // The page behind the dock. A chat layer sits on a layout, which has a background of its own.
   transparentBackground: false,
   dockBackgroundColor: '#09090b',
+  /*
+    How the dock page itself is drawn: the SS-APP look it has always had, or
+    Simon Systems Minimal (web/ss-minimal.css). The dock's page only, like the
+    colour behind it: a chat layer on stream never reads it.
+  */
+  dockStyle: 'regular',
   // Discord sends no stream events, so it has no switch here.
   eventPlatforms: { twitch: true, youtube: true, tiktok: true },
   highlightRanks: { broadcaster: '', moderator: '', vip: '', subscriber: '' },
@@ -210,8 +216,18 @@ export const DOCK_LOOK = {
   showTimestamp: false,
 };
 
-/** Not how the dock looks, so going back to its default look leaves them alone. */
-const NOT_THE_LOOK = ['chatTheme', 'css', 'motionCss', 'showEvents', 'eventPlatforms', 'transparentBackground', 'autoHideSeconds', 'autoHideFadeMs'];
+/**
+ * The styles the dock page can be drawn in. Regular first: it is what a dock
+ * saved before there was a choice has always worn.
+ */
+export const DOCK_STYLES = ['regular', 'minimal'];
+
+/**
+ * Not how the dock looks, so going back to its default look leaves them alone.
+ * The style is a choice of its own: the default look is the default settings
+ * inside whichever style was picked, not a way back to Regular.
+ */
+const NOT_THE_LOOK = ['chatTheme', 'css', 'motionCss', 'showEvents', 'eventPlatforms', 'transparentBackground', 'autoHideSeconds', 'autoHideFadeMs', 'dockStyle'];
 
 /** Every look setting at the dock's default: for a dock saved before this was the default. */
 export const dockDefaultLook = () => {
@@ -221,11 +237,11 @@ export const dockDefaultLook = () => {
 };
 
 /**
- * What only the dock's page has: the colour behind it. A chat layer's
+ * What only the dock's page has: the colour behind it, and its style. A chat layer's
  * settings leave these out, since it is drawn on a layout rather than on a
  * page of its own.
  */
-export const CHAT_PAGE_KEYS = ['transparentBackground', 'dockBackgroundColor'];
+export const CHAT_PAGE_KEYS = ['transparentBackground', 'dockBackgroundColor', 'dockStyle'];
 
 /**
  * Black or white, whichever reads on a colour — for words drawn on a filled

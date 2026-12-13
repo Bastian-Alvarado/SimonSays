@@ -18,6 +18,7 @@ import { Button } from './components/Button';
 import { NotFoundPage } from './components/NotFoundPage';
 import { SignInPage } from './components/SignInPage';
 import { MessageModMenu, ChatModes, AutomodQueue } from './components/ModTools';
+import { ViewerCard } from './components/ViewerCard';
 import { pageLink, setLinkKey } from './page-link';
 
 /** Back from Twitch's sign-in page with a token for signing in (components/SignInPage.tsx), read once as the page loads. */
@@ -44,6 +45,7 @@ import { THEMES, TRANSLATIONS, CHAT_THEMES, CHAT_RANKS } from './constants';
 import { liveLayout } from '../shared/live-layout.js';
 import { moveInTree } from '../shared/list-order.js';
 import { DEFAULT_CHAT_TRIGGER } from '../shared/chat-match.js';
+import { pngtuberFaceNames } from '../shared/avatar.js';
 import { parseMessageWithEmotes, getRgbValues, insertAtCursor } from './utils';
 
 // Import "The Brain"
@@ -72,6 +74,7 @@ import { refusalWords, fill } from './words';
 import { DockTabs, DockTab } from './components/DockTabs';
 import { ScreenControls, HoldAwake, isTouchScreen } from './components/ScreenControls';
 import { useSideways } from './hooks/useSideways';
+import { relinkFonts } from './hooks/useCustomFonts';
 import { DockPlayer } from './components/DockPlayer';
 import { DockStreamInfo } from './components/DockStreamInfo';
 import { DockBelow } from './components/DockBelow';
@@ -79,6 +82,9 @@ import type { GuidesTab } from './components/views/GuidesView';
 /** The guides module, fetched by the dashboard when it opens (see `guides` below). */
 type GuidesModule = typeof import('../shared/guides.js');
 import { ChatMessageRow, ChatStyle, PlatformMark } from './components/ChatMessageRow';
+import { SendBox } from './components/SendBox';
+import { useChatFilter, ChatFilterButton, ChatFilterBar, ChatFilterEmpty } from './components/ChatFilter';
+import { bareName } from '../shared/send-suggest.js';
 import { AlertOverlay } from './components/AlertOverlay';
 import { CanvasStage } from './components/CanvasStage';
 import { SpotifyPlayer, SpotifyIcon as SpotifyIconComponent } from './components/SpotifyPlayer'; // Import Player for standalone mode
@@ -223,6 +229,14 @@ export default function App() {
   const system = useStreamSystem();
   // After an update started here, the page reloads into the new version once the server is back as it.
   useReloadAfterUpdate((system.data as any).serverVersion || '', (system.data as any).updates || null);
+  // A font added or taken away on the server: this page, OBS's included, links the font stylesheet again (hooks/useCustomFonts.ts).
+  const fontsVersion = (system.data as any).fontsVersion;
+  const seenFontsVersion = useRef<any>(null);
+  useEffect(() => {
+    if (fontsVersion == null) return;
+    if (seenFontsVersion.current != null && seenFontsVersion.current !== fontsVersion) relinkFonts(fontsVersion);
+    seenFontsVersion.current = fontsVersion;
+  }, [fontsVersion]);
   
   // --- UI State (Non-Persistent / View-Specific) ---
   const [showIntro, setShowIntro] = useState(true);
@@ -330,7 +344,7 @@ export default function App() {
     settings: t.settings, 
     voice: t.voiceNav || 'Voice call',
     'go-live': t.goLiveNav || 'Go live',
-    pngtuber: t.pngtuberNav || 'PNGtuber',
+    pngtuber: t.pngtuberNav || 'Avatar & mic',
     'pixel-avatars': t.pixelAvatarsNav || 'Pixel avatars',
     'role-management': t.roleManagement,
     'reaction-roles': t.reactionRoles,
@@ -424,6 +438,8 @@ export default function App() {
   const chatSendTo = (system.settings as any).sendTo || 'twitch';
   const chatSendable = system.status.twitch === 'connected' || (chatSendTo !== 'twitch' && Boolean((system.connections as any).youtubeLive));
   const chatInputRef = useRef<HTMLInputElement | null>(null);
+  // What the chat box suggests from while somebody types an @ or a ! (components/SendBox.tsx).
+  const sendSuggest = { lines: system.data.chatMessages, commands: system.data.commands, actions: system.data.streamActions, isMod: Boolean(system.auth.isMod) };
   const handleSendMessage = () => {
     const text = messageInput;
     if (!text.trim()) return;
@@ -779,6 +795,7 @@ export default function App() {
       <DockPlan
         plan={(system.data as any).plan}
         planGoto={system.actions.planGoto}
+        planAdd={system.actions.planAdd}
         runDockAction={system.actions.runDockAction}
         t={t}
       />
@@ -803,6 +820,15 @@ export default function App() {
     and the deck under it sat small in the middle. The tabs stay on top.
   */
   const dockWide = useWideDesk() && watching && !dockSideways;
+  /*
+    Which style the dock pages wear: Regular (the SS-APP look of ss-ui.css) or
+    Simon Systems Minimal (ss-minimal.css), picked on the Chat dock screen and
+    kept with the dock's settings on the server. Only an attribute: the markup
+    is the same either way, so nothing a streamer uses can go missing from one.
+  */
+  const dockStyle = (system.settings as any).dockStyle === 'minimal' ? 'minimal' : 'regular';
+  // Minimal's one title bar across the whole dock. Hidden unless ss-minimal.css shows it.
+  const minimalBar = <div className="ss-min-bar hidden" aria-hidden="true"><i /><span>SS-APP // {t.ssDockWord || 'Dock'} · ドック</span><b /></div>;
   const watchLabel = t.dockWatch || 'Watch the stream here (this device only)';
   const watchButton = (
     <button
@@ -827,32 +853,55 @@ export default function App() {
    */
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const [chatPinned, setChatPinned] = useState(true);
-  const [missedCount, setMissedCount] = useState(0);
+  const [chatAwayAt, setChatAwayAt] = useState(0);
   const chatPinnedRef = useRef(true);
+
+  // One platform, only what mentions you, or only questions (components/ChatFilter.tsx). A moderator's "you" is the moderator.
+  const mine: any = system.connections;
+  const chatFilter = useChatFilter({
+    lines: system.data.chatMessages,
+    status: system.status as any,
+    names: [...new Map((system.auth.isMod
+      ? [system.auth.me?.name, (system.auth.me as any)?.login]
+      : [mine.twitchUser?.display_name, mine.twitchUser?.login, mine.twitchChannel, mine.youtubeChannel?.title, mine.tiktokUrl])
+      .filter(Boolean).map((n: any) => [bareName(n).toLowerCase(), bareName(n)])).values()] as string[],
+    questionWord: (system.data as any).questionSettings?.ask?.trigger || '',
+    isMod: Boolean(system.auth.isMod),
+  });
 
   const onChatScroll = useCallback(() => {
     const el = chatScrollRef.current;
     if (!el) return;
     // A few pixels of slack: a trackpad rarely lands exactly on zero.
     const pinned = el.scrollTop > -24;
+    // The moment they leave the newest line is what "new" is counted from.
+    if (!pinned && chatPinnedRef.current) setChatAwayAt(Date.now());
     chatPinnedRef.current = pinned;
     setChatPinned(pinned);
-    if (pinned) setMissedCount(0);
   }, []);
 
   const jumpToNewest = useCallback(() => {
     chatScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     chatPinnedRef.current = true;
     setChatPinned(true);
-    setMissedCount(0);
   }, []);
 
-  // Count what arrives while the reader is away, so the pill can say how much
-  // they are behind.
+  // How much arrived while the reader is away, so the pill can say how far
+  // behind they are: the lines stamped after they left. Not a running count of
+  // the list's length, which stops at the 200 the dock keeps (so it never
+  // counted on a real stream) and drops when a moderator deletes one.
+  // Of the lines shown: one a filter hides is not waiting below.
+  const missedCount = useMemo(() => (chatPinned || !chatAwayAt ? 0
+    : chatFilter.shown.filter((m) => (m.localAt || 0) > chatAwayAt).length),
+  [chatPinned, chatAwayAt, chatFilter.shown]);
+  // Every line kept is newer than that, so there may have been more than the dock keeps.
+  const missedMore = missedCount > 0 && system.data.chatMessages.every((m) => (m.localAt || 0) > chatAwayAt);
+  // Another filter is another list: it starts at its newest line.
   useEffect(() => {
-    if (chatPinnedRef.current) return;
-    setMissedCount((n) => n + 1);
-  }, [system.data.chatMessages.length]);
+    chatScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+    chatPinnedRef.current = true;
+    setChatPinned(true);
+  }, [chatFilter.filter]);
 
   /**
    * Start a reply to whoever was clicked.
@@ -861,9 +910,24 @@ export default function App() {
    * than the mention, and a second click should not wipe it. The trailing
    * space means you can carry on typing.
    */
-  const mentionUser = (name: string) => {
+  const mentionUser = (who: string) => {
+    // YouTube's names come with their own @.
+    const name = bareName(who);
     setMessageInput((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')} @${name} ` : `@${name} `));
   };
+
+  /*
+    Whose card is open: a tap on a name in the dock or on the Chat dock screen
+    (components/ViewerCard.tsx). Its Reply button is what tapping a name did
+    before, so nothing was lost.
+  */
+  const [cardFor, setCardFor] = useState<ChatMessage | null>(null);
+  const closeCard = useCallback(() => setCardFor(null), []);
+  const viewerCard = cardFor ? (
+    <ViewerCard chat={cardFor} lines={system.data.chatMessages} ask={(payload) => (system.actions as any).profileCard('viewer', payload)}
+      onMention={mentionUser} shoutout={(login: string) => system.actions.twitchExtras({ op: 'shoutout', target: login })}
+      onClose={closeCard} language={system.settings.language} t={t} />
+  ) : null;
 
   // Chat rendering moved to <ChatMessageRow/> so surfaces other than App can
   // draw a message. Kept as a function because ChatDockView takes it as a prop.
@@ -877,11 +941,14 @@ export default function App() {
           settings={system.settings}
           t={t}
           onMention={mentionUser}
+          onName={setCardFor}
           // The dock: nothing expires, since a message disappearing out from under
           // you while you read it would be a bug, and it speaks this device's language.
           // The chat on stream is a layer, drawn by the canvas with its own settings.
           autoHide={false}
           onStream={false}
+          // Who is new, or back after a long time: said here, at the desk, and never on stream.
+          arrivals
         />
       </div>
       <MessageModMenu chat={chat} ask={system.actions.twitchMod} t={t} />
@@ -928,7 +995,7 @@ export default function App() {
       the screen where you set it could only ever fix one of them.
     */
     return (
-      <div className={`h-dvh bg-[#0a0a0a] font-sans ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`}>
+      <div className={`h-dvh bg-[#0a0a0a] font-sans ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`} data-dock-style={dockStyle} data-dock-page="deck">
         <style>{'body, html { background-color: #0a0a0a !important; background-image: none !important; }'}</style>
         {accentStyles}
         <HoldAwake />
@@ -1084,7 +1151,7 @@ export default function App() {
   */
   if (mode === 'overlay') return <style>{'body, html { background: transparent !important; }'}</style>;
 
-  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }}> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} <HoldAwake /> {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
+  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }} data-dock-style={dockStyle} data-dock-page="chat"> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar} <HoldAwake /> {viewerCard} {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
       {mode === 'dock' && <DockTabs tabs={DOCK_TABS} active={panel} onPick={setDockTab} vertical={dockSideways} footer={dockSideways ? <ScreenControls t={t} /> : null} extra={dockSideways ? watchButton : <>{watchButton}{isTouchScreen() && <ScreenControls t={t} row />}</>} extraWidth={isTouchScreen() ? 104 : 40} />}
       {mode === 'dock' && watching && (
         <DockPlayer channel={system.connections.twitchChannel} beside={dockSideways || dockWide} topRoom={dockWide ? 56 : 16} t={t}>
@@ -1095,10 +1162,11 @@ export default function App() {
       )}
       {/* The panels, in a column of their own: beside the tabs when the phone is sideways, under them otherwise. */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col" data-dock-window={panel === 'chat' ? '' : undefined}>
-      {panel === 'chat' && <div className="ss-winbar hidden"><MessageSquare size={14} /><span>CHAT.LOG // {t.ssAllPlatforms || 'All platforms'} チャット</span></div>} {/* No alerts here: the dock is chat. Alerts belong to the alerts page and the alerts layer on a layout. */} <div className="flex-1 min-h-0 flex relative" style={mode === 'dock' && panel !== 'chat' ? { display: 'none' } : undefined}><div className="flex-1 overflow-y-auto flex flex-col-reverse relative scroll-smooth" ref={chatScrollRef} onScroll={onChatScroll} style={{ gap: `${system.settings.messageGap}px` }}> {<ChatStyle settings={system.settings} />} {/* The placeholders are for somebody looking at the dock. On stream they were a caption nobody asked for, in English, and "Connecting…" took the place of the whole chat whenever the page loaded or the server restarted. */}{(mode === 'dock' && system.status.twitch === 'disconnected' && system.status.tiktok === 'disconnected' && system.status.discord === 'disconnected' && system.status.youtube !== 'connected') ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <div className="w-12 h-12 bg-zinc-800/50 rounded-full flex items-center justify-center mb-4 border border-zinc-700/50"> <WifiOff size={24} className="text-zinc-500" /> </div> <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">{t.connecting}</p> </div> ) : (mode === 'dock' && system.data.chatMessages.length === 0) ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <Loader2 className="w-8 h-8 text-current-accent animate-spin mb-4" /> <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">{t.noMessages}</p> </div> ) : ( system.data.chatMessages.map((chat, idx) => renderChatMessageHelper(chat, idx)) )} </div> {mode === 'dock' && !chatPinned && (
+      {panel === 'chat' && <div className="ss-winbar hidden"><MessageSquare size={14} /><span>CHAT.LOG // {t.ssAllPlatforms || 'All platforms'} チャット</span></div>} {/* No alerts here: the dock is chat. Alerts belong to the alerts page and the alerts layer on a layout. */} <div className="flex-1 min-h-0 flex relative" style={mode === 'dock' && panel !== 'chat' ? { display: 'none' } : undefined}><div className="flex-1 overflow-y-auto flex flex-col-reverse relative scroll-smooth" ref={chatScrollRef} onScroll={onChatScroll} style={{ gap: `${system.settings.messageGap}px` }}> {<ChatStyle settings={system.settings} />} {/* The placeholders are for somebody looking at the dock. On stream they were a caption nobody asked for, in English, and "Connecting…" took the place of the whole chat whenever the page loaded or the server restarted. */}{(mode === 'dock' && system.status.twitch === 'disconnected' && system.status.tiktok === 'disconnected' && system.status.discord === 'disconnected' && system.status.youtube !== 'connected') ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <div className="w-12 h-12 bg-zinc-800/50 rounded-full flex items-center justify-center mb-4 border border-zinc-700/50"> <WifiOff size={24} className="text-zinc-500" /> </div> <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">{t.connecting}</p> </div> ) : (mode === 'dock' && system.data.chatMessages.length === 0) ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <Loader2 className="w-8 h-8 text-current-accent animate-spin mb-4" /> <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">{t.noMessages}</p> </div> ) : chatFilter.shown.length === 0 && chatFilter.on ? <ChatFilterEmpty t={t} /> : ( chatFilter.shown.map((chat, idx) => renderChatMessageHelper(chat, idx)) )} </div> {mode === 'dock' && !chatPinned && (
         <button onClick={jumpToNewest} className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-full bg-current-accent text-white text-[10px] font-black uppercase tracking-widest shadow-lg flex items-center gap-1.5 hover:brightness-110 transition-all">
           <ChevronDown size={12} />
-          {missedCount > 0 ? `${missedCount} ${t.newMessages}` : t.jumpToNewest}
+          {/* Every line kept is new: the one they were reading is gone, and more may have come than the dock keeps. */}
+          {missedCount > 0 ? `${missedCount}${missedMore ? '+' : ''} ${t.newMessages}` : t.jumpToNewest}
         </button>
       )}</div>
       {mode === 'dock' && panel === 'actions' && (
@@ -1121,9 +1189,9 @@ export default function App() {
           {dockPanelBody('plan')}
         </div>
       )}
-      {mode === 'dock' && panel === 'chat' && ( <div className="mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatModes ask={system.actions.twitchMod} t={t} />
+      {mode === 'dock' && panel === 'chat' && ( <div className="relative mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <ChatFilterBar state={chatFilter} t={t} /> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatFilterButton state={chatFilter} t={t} /><ChatModes ask={system.actions.twitchMod} t={t} />
           <button onClick={system.data.clearChat} title={t.clearChat} className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors"><Trash2 size={13} /></button>
-        </div> </div> {sendError && <p role="alert" data-dock="send-error" className="px-1 mb-1.5 text-[10px] font-bold leading-snug text-red-400">{sendError}</p>} <div className="flex gap-2 items-stretch"> <div className="flex-1 bg-zinc-900/50 rounded-xl border border-zinc-800 flex items-center px-4 pr-1 relative"> <input ref={chatInputRef} type="text" value={messageInput} onChange={(e) => setMessageInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleSendMessage(); }} placeholder={chatSendable ? t.typeGlobal : t.connecting} disabled={!chatSendable} className="bg-transparent border-none outline-none w-full text-xs font-bold text-zinc-400 disabled:opacity-50 pr-8 py-3" /> <button onClick={handlePickerOpen} className="p-2 text-zinc-500 hover:text-white transition-colors" title={t.addEmoji || 'Add emoji'}> <Smile size={14} /> </button> </div> <Button onClick={handleSendMessage} icon={<Send size={16} />} className="font-extrabold px-4" disabled={!chatSendable || !messageInput.trim()}> <span className="hidden xs:inline">{t.send}</span> </Button> </div> </div> )} </div> </div> </div> ); }
+        </div> </div> {sendError && <p role="alert" data-dock="send-error" className="px-1 mb-1.5 text-[10px] font-bold leading-snug text-red-400">{sendError}</p>} <div className="flex gap-2 items-stretch"> <div className="flex-1 bg-zinc-900/50 rounded-xl border border-zinc-800 flex items-center px-4 pr-1 relative"> <SendBox boxRef={chatInputRef} value={messageInput} setValue={setMessageInput} onSend={handleSendMessage} from={sendSuggest} t={t} placeholder={chatSendable ? t.typeGlobal : t.connecting} disabled={!chatSendable} className="bg-transparent border-none outline-none w-full text-xs font-bold text-zinc-400 disabled:opacity-50 pr-8 py-3" /> <button onClick={handlePickerOpen} className="p-2 text-zinc-500 hover:text-white transition-colors" title={t.addEmoji || 'Add emoji'}> <Smile size={14} /> </button> </div> <Button onClick={handleSendMessage} icon={<Send size={16} />} className="font-extrabold px-4" disabled={!chatSendable || !messageInput.trim()}> <span className="hidden xs:inline">{t.send}</span> </Button> </div> </div> )} </div> </div> </div> ); }
 
   /**
    * The sidebar's markup — a plain function that is called, rather than a
@@ -1182,7 +1250,7 @@ export default function App() {
       { view: 'tags', label: t.navStreamLabels || 'Stream labels', icon: <Tag size={I} />, keywords: `tags latest follower subscriber donation ${t.tags || ''}` },
       { view: 'spotify-overlay', label: t.spotifyOverlay || 'Spotify Overlay', icon: <SpotifyIconComponent size={I} />, keywords: 'music song' },
       { view: lastOfPair.timers || 'countdown', also: ['countdown', 'timer'], label: t.navTimers || 'Timers', icon: <Clock size={I} />, keywords: `${t.countdown || 'countdown'} ${t.timer || 'timer'} clock` },
-      { view: 'pngtuber', label: t.pngtuberNav || 'PNGtuber', icon: <Mic size={I} />, keywords: 'avatar voice' },
+      { view: 'pngtuber', label: t.pngtuberNav || 'Avatar & mic', icon: <Mic size={I} />, keywords: 'pngtuber avatar voice microphone faces moves micrófono' },
       { view: 'pixel-avatars', label: t.pixelAvatarsNav || 'Pixel avatars', icon: <Sparkles size={I} /> },
       { view: 'library', label: t.navLooks || 'Looks', icon: <Palette size={I} />, keywords: `library styles css ${t.libraryNav || ''}` },
     ] },
@@ -1566,6 +1634,7 @@ export default function App() {
                obsConnected={system.status.obs === 'connected'}
                save={(system.actions as any).setMic}
                meter={(system.actions as any).micMeter}
+               listen={(system.actions as any).micListen}
                face={(system.actions as any).avatarFace}
                dress={(system.actions as any).avatarDress}
                undress={(system.actions as any).avatarUndress}
@@ -1573,6 +1642,7 @@ export default function App() {
                act={(system.actions as any).avatarAction}
                acted={(system.data as any).avatarAction}
                pixelAvatars={(system.data as any).pixelAvatars || []}
+               layerFaces={pngtuberFaceNames((system.data as any).layouts)}
                t={t}
              />
            )}
@@ -2037,6 +2107,7 @@ export default function App() {
               />
             )}
 
+           {view === 'assets' && viewerCard}
            {view === 'assets' && (
               <ChatDockView
                 chat={system.settings}
@@ -2049,7 +2120,7 @@ export default function App() {
                 sendToPicker={<SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} />}
                 twitchBotStatus={system.status.twitchBot}
                 twitchUser={chatTwitchUser}
-                messageInput={messageInput} setMessageInput={setMessageInput}
+                messageInput={messageInput} setMessageInput={setMessageInput} sendSuggest={sendSuggest} chatFilter={chatFilter}
                 handleSendMessage={handleSendMessage}
                 renderChatMessageHelper={renderChatMessageHelper}
                 setView={setView}

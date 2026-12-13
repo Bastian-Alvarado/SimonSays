@@ -57,7 +57,7 @@ export const TalkWithSelect = ({ value, onChange, choices, nobody, listening, cl
         data-talk-with
       >
         {nobody && <option value="">{t.avatarTalkNobody || 'Nobody — it stays quiet'}</option>}
-        <option value="mic">{t.pngtuberMic || 'I talk into my microphone (set it up on the PNGtuber screen)'}</option>
+        <option value="mic">{t.pngtuberMic || 'I talk into my microphone (set it up on the Avatar & mic screen)'}</option>
         {choices.kept && <option value={choices.kept.id}>{choices.kept.name}</option>}
         {groups.map(([key, title, list]) => list.length > 0 && (
           <optgroup key={key} label={title} data-talk-group={key}>

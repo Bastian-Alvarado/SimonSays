@@ -15,7 +15,7 @@
  */
 import React from 'react';
 import { Copy, ExternalLink, PaintBucket, RotateCcw } from 'lucide-react';
-import { Colour, Switch, labelClass, useChatSections } from './ChatSettingParts';
+import { Choice, Colour, Switch, labelClass, useChatSections } from './ChatSettingParts';
 import { copyText } from '../utils';
 import { dockDefaultLook } from '../../shared/chat-style.js';
 
@@ -67,6 +67,25 @@ export const ChatDockSettings = ({ values, patch, dockUrl, t }: Props) => {
           </button>
         </div>
         <p className="text-[9px] text-zinc-600 leading-relaxed">{t.dockUseInObsHint || 'Add this link in OBS as a custom browser dock, or pop it out into a window of its own.'}</p>
+      </div>
+
+      {/*
+        The style every dock page wears: Regular, the SS-APP look, or Simon
+        Systems Minimal (ss-minimal.css). Outside the folds, beside the link,
+        since it changes the whole page rather than the messages on it; and
+        "Use the default look" leaves it alone.
+      */}
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-3 space-y-2 mb-4" data-dock-style-pick>
+        <Choice
+          label={t.dockStyle || 'Dock style'}
+          value={v.dockStyle === 'minimal' ? 'minimal' : 'regular'}
+          options={[
+            { value: 'regular', label: t.dockStyleRegular || 'Regular' },
+            { value: 'minimal', label: t.dockStyleMinimal || 'Minimal' },
+          ]}
+          onChange={set('dockStyle')}
+        />
+        <p className="text-[9px] text-zinc-600 leading-relaxed">{t.dockStyleHint || 'Minimal is the quieter Simon Systems look: one window, flat parts, everything still there. Every dock opened from this link changes with it.'}</p>
       </div>
 
       {s.size}

@@ -440,6 +440,18 @@ export const service = {
     log.info(`plan: added "${clean}"${where === 'next' ? ' as the next activity' : ''}`);
     return publish(setPlan({ ...plan, items: [...items.slice(0, at), item, ...items.slice(at)] }));
   },
+  /**
+   * One step added from the dock's Plan panel, at the end or as the next one.
+   * Its own message rather than the whole plan sent back, so it cannot undo
+   * an edit somebody is making on the Stream plan screen at the same time;
+   * and it says why when it cannot, where an action's add only logs it.
+   */
+  addFromDock(payload = {}) {
+    const text = String(payload?.text ?? '').trim();
+    if (!text) throw refusal('plan_step_empty', 'write what the step is first');
+    if (getPlan().items.length >= MAX_PLAN_ITEMS) throw refusal('plan_full', `the plan already holds ${MAX_PLAN_ITEMS} steps`, { n: MAX_PLAN_ITEMS });
+    return this.add(text, '', payload?.where === 'next' ? 'next' : 'end');
+  },
   /** Move by `delta` activities: +1 finishes the current one, -1 takes it back. */
   step(delta) {
     const plan = getPlan();

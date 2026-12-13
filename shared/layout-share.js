@@ -98,7 +98,9 @@ export function uploadsUsed(layouts, assets) {
   const used = mediaNames(layouts).filter((n) => have.has(n) && have.get(n).kind !== 'font');
   const families = fontFamiliesUsed(layouts);
   for (const a of assets || []) {
-    if (a.kind === 'font' && families.has(String(fontFamilyName(a.name) || '').toLowerCase()) && !used.includes(a.name)) used.push(a.name);
+    // By the family written inside the font (every file of it, each weight), or by the name its file gives it, as before.
+    const named = [a.family, fontFamilyName(a.name)].filter(Boolean).map((n) => String(n).toLowerCase());
+    if (a.kind === 'font' && named.some((n) => families.has(n)) && !used.includes(a.name)) used.push(a.name);
   }
   return used;
 }

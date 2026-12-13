@@ -27,6 +27,15 @@ const TikTokIcon = ({ size = 24, className = "" }: { size?: number, className?: 
 const YouTubeIcon = ({ size = 24, className = "" }: { size?: number, className?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} xmlns="http://www.w3.org/2000/svg"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" /></svg>
 );
+/** Somebody's TikTok picture, or the mark when there is none: TikTok's links to them stop working after a while. */
+const TikTokFace = ({ url, size }: { url?: string; size: number }) => {
+  const [gone, setGone] = useState(false);
+  useEffect(() => setGone(false), [url]);
+  return url && !gone
+    ? <img src={url} alt="" loading="lazy" onError={() => setGone(true)} className="rounded-full shrink-0 object-cover" style={{ width: size, height: size }} />
+    : <div className="rounded-full shrink-0 bg-zinc-700 flex items-center justify-center text-zinc-300" style={{ width: size, height: size }}><TikTokIcon size={Math.round(size * 0.43)} /></div>;
+};
+
 type LinkPlatform = 'twitch' | 'tiktok' | 'youtube';
 /** What an account can be on: the stream platforms, and Discord when adding to somebody already linked. */
 type PickPlatform = LinkPlatform | 'discord';
@@ -119,7 +128,7 @@ interface RoleManagementViewProps {
 
 export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({ activeTheme, t, system }) => {
     const { linkedUsers, linkedPeople, loyaltyRoles, moderation: modSettings, moderationLog, pendingLinks, discordRoles, roleMappings, syncLog, discordSearchResults, roleSyncSubsCheck } = system.data;
-    const { fetchDiscordRoles, setRoleMappings, forceSyncUser, clearSyncLog, getTwitchUser, searchDiscordMember, linkDiscord, unlinkDiscord, listServerMembers, findYoutube, listTwitchFollowers, addAccount, setLoyaltyRoles, moderation } = system.actions;
+    const { fetchDiscordRoles, setRoleMappings, forceSyncUser, clearSyncLog, getTwitchUser, searchDiscordMember, linkDiscord, unlinkDiscord, listServerMembers, findYoutube, findTiktok, listTwitchFollowers, addAccount, setLoyaltyRoles, moderation } = system.actions;
     const [linkError, setLinkError] = useState('');
     const { discordGuildId, discordStatus, botMember } = system.connections;
 
@@ -147,6 +156,10 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
     // YouTube: people seen in its chat, and a channel found by @handle or id.
     const [youtubeResults, setYoutubeResults] = useState<{ seen: any[]; found: any | null } | null>(null);
     const [isSearchingYoutube, setIsSearchingYoutube] = useState(false);
+    // TikTok: who was seen there, by what is typed; and what TikTok said of an @handle it was asked about.
+    const [tiktokPeople, setTiktokPeople] = useState<{ seen: any[]; total: number } | null>(null);
+    const [tiktokSaid, setTiktokSaid] = useState<{ state: string; handle: string } | null>(null);
+    const [isCheckingTiktok, setIsCheckingTiktok] = useState(false);
     // Everybody in the Discord server, as the Voice call screen lists them, filtered here as you type.
     const [discordMembers, setDiscordMembers] = useState<{ id: string; name: string; username: string; avatar: string }[]>([]);
     const [membersState, setMembersState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
@@ -216,6 +229,8 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
         setIsSearchingDiscord(false);
         setLinkPlatform('twitch');
         setYoutubeResults(null);
+        setTiktokPeople(null);
+        setTiktokSaid(null);
     };
 
     // The server's members and the channel's followers, once per opening of the link window (the server keeps each a minute).
@@ -265,16 +280,40 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                 setManualLinkTwitchError(t.userNotFound || 'User not found');
             }
         } else {
-            // For TikTok, we can't verify via API, so we just mock a success object
-            // This relies on Passive Sync later
-            setManualLinkTwitchData({
-                id: `tiktok_${manualLinkTwitchUser}`,
-                login: manualLinkTwitchUser,
-                display_name: manualLinkTwitchUser,
-                profile_image_url: '' // Will use placeholder
-            });
+            // Somebody seen on this TikTok, or the exact @handle asked of TikTok.
+            setTiktokSaid(null);
+            setIsCheckingTiktok(true);
+            try {
+                const res: any = await findTiktok(manualLinkTwitchUser, true);
+                if (res?.state === 'found') pickTiktok(res.found);
+                else setTiktokSaid({ state: res?.state || 'unchecked', handle: res?.handle || '' });
+            } catch (err: any) {
+                setManualLinkTwitchError(refusalWords(t, err) || String(err?.message || err));
+            } finally {
+                setIsCheckingTiktok(false);
+            }
         }
     };
+
+    // Filed under the @handle, which is what pickedStreamId sends.
+    const pickTiktok = (p: { id: string; name: string; avatar?: string }) => {
+        setManualLinkTwitchData({ id: p.id, login: p.id, display_name: p.name, profile_image_url: p.avatar || '' });
+        setManualLinkTwitchError('');
+        setTiktokSaid(null);
+    };
+
+    // The list follows what is typed. Asked of the server: there can be thousands of people.
+    const listingTiktok = isManualLinkModalOpen && linkPlatform === 'tiktok' && !manualLinkTwitchData;
+    useEffect(() => {
+        if (!listingTiktok) return undefined;
+        let live = true;
+        const timer = setTimeout(() => {
+            findTiktok(manualLinkTwitchUser)
+                .then((res: any) => { if (live) setTiktokPeople(res || { seen: [], total: 0 }); })
+                .catch(() => { if (live) setTiktokPeople({ seen: [], total: 0 }); });
+        }, manualLinkTwitchUser ? 250 : 0);
+        return () => { live = false; clearTimeout(timer); };
+    }, [listingTiktok, manualLinkTwitchUser]);
 
     const pickYoutube = (p: { id: string; name: string; avatar?: string }) => {
         setManualLinkTwitchData({ id: p.id, login: p.name, display_name: p.name, profile_image_url: p.avatar || '' });
@@ -512,19 +551,19 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                   
                   <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-8 relative">
                       {/* Connector Icon */}
-                      <div className="hidden md:flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 bg-zinc-900 border border-zinc-700 rounded-full p-2 text-zinc-400">
-                          <ArrowRight size={20} />
+                      <div className="hidden md:flex absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-10 bg-zinc-900 border border-zinc-700 rounded-full p-1 text-zinc-400">
+                          <ArrowRight size={14} />
                       </div>
 
                       {/* Left: Platform User */}
                       <div className="space-y-4" data-link-platform-side>
                           {/* Platform Toggle */}
-                          <div className="flex bg-zinc-900 rounded-xl p-1 border border-zinc-800 mb-2">
+                          <div className="flex flex-wrap bg-zinc-900 rounded-xl p-1 border border-zinc-800 mb-2">
                               {((linkTarget ? ['discord', 'twitch', 'tiktok', 'youtube'] : ['twitch', 'tiktok', 'youtube']) as PickPlatform[]).map((p) => (
                                   <button
                                     key={p}
-                                    onClick={() => { setLinkPlatform(p); setManualLinkTwitchData(null); setManualLinkTwitchUser(''); setManualLinkTwitchError(''); setYoutubeResults(null); }}
-                                    className={`flex-1 flex items-center justify-center ${linkTarget ? 'gap-1 px-1 text-[9px]' : 'gap-2 text-[10px]'} py-2 rounded-lg font-bold uppercase transition-all ${linkPlatform === p ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
+                                    onClick={() => { setLinkPlatform(p); setManualLinkTwitchData(null); setManualLinkTwitchUser(''); setManualLinkTwitchError(''); setYoutubeResults(null); setTiktokSaid(null); }}
+                                    className={`flex-1 flex items-center justify-center ${linkTarget ? 'basis-[45%]' : ''} gap-2 text-[10px] py-2 rounded-lg font-bold uppercase transition-all ${linkPlatform === p ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`}
                                     style={linkPlatform === p ? { background: PLATFORM_COLOUR[p] } : undefined}
                                     data-link-platform={p}
                                   >
@@ -539,8 +578,8 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                               <input
                                   type="text"
                                   value={manualLinkTwitchUser}
-                                  onChange={e => { setManualLinkTwitchUser(e.target.value); if (linkPlatform === 'twitch' && followersState === 'ready') setManualLinkTwitchData(null); }}
-                                  placeholder={linkPlatform === 'twitch' ? (followersState === 'ready' && allFollowers.length ? (t.linkTwitchFilter || 'Filter followers, or any username') : (t.twitchUserHint || "Enter Twitch username")) : linkPlatform === 'youtube' ? (t.linkYoutubeHint || 'Name in YouTube chat, @handle or channel id') : "Enter TikTok username"}
+                                  onChange={e => { setManualLinkTwitchUser(e.target.value); setTiktokSaid(null); if (linkPlatform === 'tiktok') setManualLinkTwitchData(null); if (linkPlatform === 'twitch' && followersState === 'ready') setManualLinkTwitchData(null); }}
+                                  placeholder={linkPlatform === 'twitch' ? (followersState === 'ready' && allFollowers.length ? (t.linkTwitchFilter || 'Filter followers, or any username') : (t.twitchUserHint || "Enter Twitch username")) : linkPlatform === 'youtube' ? (t.linkYoutubeHint || 'Name in YouTube chat, @handle or channel id') : (t.linkTiktokHint || 'Name in TikTok chat, @handle or profile link')}
                                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-bold outline-none text-white transition-colors"
                                   style={{ borderColor: undefined }}
                                   onKeyDown={(e) => e.key === 'Enter' && checkTwitchUser()}
@@ -549,9 +588,9 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                               <button
                                 onClick={checkTwitchUser}
                                 className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-3 transition-colors"
-                                title={linkPlatform === 'tiktok' ? 'Set User' : t.findUser}
+                                title={linkPlatform === 'tiktok' ? (t.linkTiktokCheck || 'Check this @handle on TikTok') : t.findUser}
                               >
-                                  {isSearchingYoutube ? <Loader2 size={16} className="animate-spin" /> : linkPlatform === 'tiktok' ? <CheckCircle size={16} /> : <Search size={16} />}
+                                  {isSearchingYoutube || isCheckingTiktok ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
                               </button>
                           </div>
 
@@ -596,6 +635,49 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                               </div>
                           )}
 
+                          {/* TikTok's word on an @handle: never the end of it, since it hides some accounts and may not answer. */}
+                          {linkPlatform === 'tiktok' && tiktokSaid && !manualLinkTwitchData && (
+                              <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 flex flex-col items-start gap-2" data-link-tiktok-said={tiktokSaid.state}>
+                                  <p className="text-[10px] leading-snug font-medium text-amber-500">{(tiktokSaid.state === 'bad'
+                                      ? (t.linkTiktokBad || 'That is not a TikTok @handle. Type it the way their profile shows it.')
+                                      : tiktokSaid.state === 'missing'
+                                          ? (t.linkTiktokMissing || 'TikTok shows no account called @{name}. Check the spelling.')
+                                          : (t.linkTiktokUnchecked || 'TikTok did not answer, so @{name} could not be checked.')).replace('{name}', tiktokSaid.handle)}</p>
+                                  {tiktokSaid.handle && (
+                                      <button onClick={() => pickTiktok({ id: tiktokSaid.handle, name: tiktokSaid.handle })} className="text-[10px] font-bold text-zinc-300 hover:text-white underline" data-link-tiktok-anyway>
+                                          {(t.linkTiktokAnyway || 'Use @{name} anyway').replace('{name}', tiktokSaid.handle)}
+                                      </button>
+                                  )}
+                              </div>
+                          )}
+
+                          {/* TikTok: the people seen there, whoever was around last first. */}
+                          {listingTiktok && (
+                              <div data-link-tiktok-people>
+                                  <div className="flex items-center gap-2 mb-1.5 text-[9px] font-bold uppercase tracking-widest text-zinc-500">
+                                      <TikTokIcon size={10} className="text-[#ff0050]" /> {t.linkTiktokSeen || 'Seen on your TikTok'}
+                                      {!!tiktokPeople?.total && <span className="ml-auto normal-case tracking-normal font-normal text-zinc-600">{tiktokPeople.total.toLocaleString()}</span>}
+                                  </div>
+                                  <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 max-h-[200px] overflow-y-auto divide-y divide-zinc-800">
+                                      {!tiktokPeople ? (
+                                          <div className="p-4 flex justify-center text-zinc-500"><Loader2 size={12} className="animate-spin" /></div>
+                                      ) : tiktokPeople.seen.map((p: any) => (
+                                          <button key={p.id} onClick={() => pickTiktok(p)} className="w-full text-left p-2.5 hover:bg-white/5 flex items-center gap-3 transition-colors" data-link-tiktok-person={p.id}>
+                                              <TikTokFace url={p.avatar} size={28} />
+                                              <div className="flex-1 min-w-0">
+                                                  <div className="text-xs font-bold text-zinc-300 truncate">{p.name}</div>
+                                                  <div className="text-[9px] text-zinc-500 truncate">@{p.id}{p.last ? ` · ${(t.linkTiktokLast || 'last seen {date}').replace('{date}', new Date(p.last).toLocaleDateString())}` : ''}</div>
+                                              </div>
+                                              {linkedUsers?.[`tiktok:${p.id}`] && <LinkIcon size={12} className="text-[#ff0050]" />}
+                                              <Plus size={14} className="text-zinc-500" />
+                                          </button>
+                                      ))}
+                                      {tiktokPeople && tiktokPeople.total === 0 && <div className="p-4 text-center text-[10px] text-zinc-500">{t.linkTiktokNobody || 'Nobody by that name on your TikTok yet. Type their exact @handle and press Enter to check it.'}</div>}
+                                      {tiktokPeople && tiktokPeople.total > tiktokPeople.seen.length && <div className="p-2 text-center text-[9px] text-zinc-600">{t.linkDiscordMore || 'Type to narrow the list down.'}</div>}
+                                  </div>
+                              </div>
+                          )}
+
                           {/* YouTube: who it could be — people seen in its chat, and the channel an @handle or id names. */}
                           {linkPlatform === 'youtube' && youtubeResults && !manualLinkTwitchData && (youtubeResults.seen.length > 0 || youtubeResults.found) && (
                               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/30 max-h-[150px] overflow-y-auto divide-y divide-zinc-800" data-link-youtube-results>
@@ -619,7 +701,9 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                           >
                               {manualLinkTwitchData ? (
                                   <div className="flex items-center gap-3">
-                                      {linkPlatform !== 'tiktok' && manualLinkTwitchData.profile_image_url ? (
+                                      {linkPlatform === 'tiktok' && manualLinkTwitchData.profile_image_url ? (
+                                          <TikTokFace url={manualLinkTwitchData.profile_image_url} size={48} />
+                                      ) : manualLinkTwitchData.profile_image_url ? (
                                           <img src={manualLinkTwitchData.profile_image_url} alt="" className="w-12 h-12 rounded-full border-2" style={{ borderColor: PLATFORM_COLOUR[linkPlatform] }} />
                                       ) : (
                                           <div className="w-12 h-12 rounded-full border-2 flex items-center justify-center" style={{ borderColor: PLATFORM_COLOUR[linkPlatform], background: `${PLATFORM_COLOUR[linkPlatform]}33` }}>
@@ -629,7 +713,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                                       <div className="min-w-0">
                                           <div className="text-sm font-bold text-white truncate">{manualLinkTwitchData.display_name}</div>
                                           {linkPlatform !== 'tiktok' && <div className="text-[10px] text-zinc-400 font-mono truncate">ID: {manualLinkTwitchData.id}</div>}
-                                          {linkPlatform === 'tiktok' && <div className="text-[10px] text-zinc-400 italic">Passive Sync Enabled</div>}
+                                          {linkPlatform === 'tiktok' && <div className="text-[10px] text-zinc-400 truncate">@{manualLinkTwitchData.login}</div>}
                                       </div>
                                       <div className="ml-auto text-white p-1 rounded-full" style={{ background: PLATFORM_COLOUR[linkPlatform] }}><CheckCircle size={14} /></div>
                                       <button onClick={() => setManualLinkTwitchData(null)} className="text-zinc-500 hover:text-white" data-link-platform-clear><X size={14} /></button>
@@ -637,7 +721,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                               ) : (
                                   <div className="flex flex-col items-center justify-center py-4 text-zinc-600">
                                       <User size={24} className="mb-2 opacity-50" />
-                                      <span className="text-[10px] font-bold uppercase">No User Selected</span>
+                                      <span className="text-[10px] font-bold uppercase">{t.linkNobodyPicked || 'Nobody picked yet'}</span>
                                   </div>
                               )}
                           </div>
@@ -659,9 +743,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
 
                           {linkPlatform === 'tiktok' && manualLinkTwitchData && (
                               <div className="bg-zinc-800/50 border border-zinc-700 rounded-xl p-3">
-                                  <p className="text-[10px] text-zinc-400">
-                                      <strong>Note:</strong> TikTok roles update automatically when the user chats, sends a gift, or follows while the stream is live.
-                                  </p>
+                                  <p className="text-[10px] text-zinc-400">{t.linkTiktokNote || 'TikTok roles update when they chat, follow or send a gift while you are live.'}</p>
                               </div>
                           )}
                           {linkPlatform === 'youtube' && manualLinkTwitchData && (

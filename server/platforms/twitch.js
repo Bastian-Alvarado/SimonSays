@@ -668,6 +668,7 @@ function wireChatEvents(client) {
       id: id || null,
       user: username,
       userId,
+      login: tags.username || (self ? c.login : undefined),
       msg: message,
       rewardId,
       // Their own colour, or the one Twitch's chat gives somebody who never chose.

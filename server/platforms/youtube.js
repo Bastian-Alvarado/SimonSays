@@ -41,6 +41,7 @@ import { defaultNameColour } from '../../shared/platforms.js';
 import { twitchLive, onTwitchLive } from '../core/twitch-live.js';
 import { refusal } from '../core/refusal.js';
 import { readChatStream, asListed } from './youtube-stream.js';
+import { youtubeEmotes } from '../../shared/youtube-emojis.js';
 
 const log = createLogger('youtube');
 
@@ -836,7 +837,8 @@ export function handleMessage(item) {
 
   switch (snippet.type) {
     case 'textMessageEvent':
-      bus.emit(EVENTS.CHAT, normaliseChat({ ...common, msg: snippet.displayMessage || '' }));
+      // YouTube's own emojis come as codes in the text; marked, they are drawn as pictures (shared/youtube-emojis.js).
+      bus.emit(EVENTS.CHAT, normaliseChat({ ...common, msg: snippet.displayMessage || '', emotes: youtubeEmotes(snippet.displayMessage) }));
       return;
 
     case 'superChatEvent':
@@ -844,7 +846,7 @@ export function handleMessage(item) {
       const details = snippet.superChatDetails || snippet.superStickerDetails || {};
       const comment = details.userComment || '';
       // The words go in chat as well as raising the event, the way a cheer does.
-      if (comment) bus.emit(EVENTS.CHAT, normaliseChat({ ...common, msg: comment, highlighted: true }));
+      if (comment) bus.emit(EVENTS.CHAT, normaliseChat({ ...common, msg: comment, emotes: youtubeEmotes(comment), highlighted: true }));
       bus.emit(EVENTS.EVENT, normaliseEvent({
         type: 'youtube_cheer',
         platform: 'youtube',

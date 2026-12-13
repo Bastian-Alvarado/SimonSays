@@ -28,7 +28,8 @@ const load = (): Promise<string[]> => {
     .then((list: any[]) => {
       const names = (Array.isArray(list) ? list : [])
         .filter((a) => a?.kind === 'font')
-        .map((a) => fontFamilyName(a.name))
+        // The family written inside the font (the server reads it), so the weights of one family are one name.
+        .map((a) => a.family || fontFamilyName(a.name))
         .filter(Boolean);
       // A family uploaded as both woff2 and ttf is one font, not two.
       cache = [...new Set(names)].sort((a, b) => a.localeCompare(b));
@@ -39,15 +40,43 @@ const load = (): Promise<string[]> => {
   return inFlight;
 };
 
-/** Forget the list, so an upload shows up without a reload. */
-export const forgetCustomFonts = () => { cache = null; };
+/** Every picker showing the list, told when it changes. */
+const listeners = new Set<(fonts: string[]) => void>();
+
+/** Forget the list and fetch it again, so an upload shows up in every open picker without a reload. */
+export const forgetCustomFonts = () => {
+  cache = null;
+  load().then((f) => { for (const l of listeners) l(f); });
+};
+
+/**
+ * The server says the fonts changed (fontsVersion): link its stylesheet again
+ * so a new font draws on this page, OBS's included, without a reload. The new
+ * link goes in before the old one leaves, so text never flashes unstyled.
+ */
+export const relinkFonts = (version: number | string) => {
+  if (typeof document === 'undefined') return;
+  const old = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => (l.getAttribute('href') || '').includes('/media/fonts.css'));
+  const base = (old[0]?.getAttribute('href') || '/media/fonts.css').split('?')[0];
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = `${base}?v=${encodeURIComponent(String(version))}`;
+  link.dataset.fonts = 'uploaded';
+  const done = () => { for (const l of old) l.remove(); };
+  link.onload = done;
+  link.onerror = done;
+  document.head.appendChild(link);
+  forgetCustomFonts();
+};
 
 export const useCustomFonts = (): string[] => {
   const [fonts, setFonts] = useState<string[]>(cache || []);
   useEffect(() => {
     let alive = true;
-    load().then((f) => { if (alive) setFonts(f); });
-    return () => { alive = false; };
+    const hear = (f: string[]) => { if (alive) setFonts(f); };
+    listeners.add(hear);
+    load().then(hear);
+    return () => { alive = false; listeners.delete(hear); };
   }, []);
   return fonts;
 };

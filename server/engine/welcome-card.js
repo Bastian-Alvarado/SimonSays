@@ -27,6 +27,7 @@ import { createLogger } from '../core/logger.js';
 import { config } from '../config.js';
 import { cascadeCard, cleanCard, fillCardText, DEFAULT_CARD } from '../../shared/card-css.js';
 import { fontFamilyName } from '../../shared/chat-style.js';
+import { FONT_EXTENSIONS, infoOfFile, faceKey, betterFace } from './fonts.js';
 import { drawableDataUrl } from './picture-still.js';
 import { pickLine } from '../../shared/pick-line.js';
 
@@ -82,18 +83,39 @@ function uploadedFonts() {
   const fonts = [];
   const usable = new Set();
   const woff2 = new Set();
+  const faces = new Map(); // family → [{ data, weight, italic }]
   for (const file of names) {
     const ext = path.extname(file).toLowerCase();
-    const family = fontFamilyName(file);
-    if (!family) continue;
+    const legacy = fontFamilyName(file);
+    if (!legacy || !FONT_EXTENSIONS.has(ext)) continue;
+    // The family written inside the file, as the pages declare it (engine/fonts.js).
+    const info = infoOfFile(config.assetsDir, file);
+    const family = info?.family || legacy;
     if (ext === '.woff2') { woff2.add(family); continue; }
     if (!UPLOADED_EXTS.includes(ext)) continue;
     if (!fontFiles.has(file)) {
       try { fontFiles.set(file, fs.readFileSync(path.join(config.assetsDir, file))); } catch { continue; }
     }
     usable.add(family);
-    // One file is every weight: the face is drawn as it was made, bold or not.
-    for (const weight of [400, 700, 900]) fonts.push({ name: family, data: fontFiles.get(file), weight, style: 'normal' });
+    if (!faces.has(family)) faces.set(family, []);
+    // Two files for one weight: the one that draws more letters, as the pages pick (engine/fonts.js).
+    const face = { name: file, family, data: fontFiles.get(file), weight: info?.weight || 400, italic: Boolean(info?.italic), missing: info?.missing || '' };
+    const list = faces.get(family);
+    const same = list.findIndex((f) => faceKey(f) === faceKey(face));
+    if (same < 0) list.push(face);
+    else if (betterFace(face, list[same]) < 0) list[same] = face;
+    // A card saved with the old, file-given name draws as it did: that one file at every weight.
+    if (legacy !== family) for (const weight of [400, 700, 900]) fonts.push({ name: legacy, data: fontFiles.get(file), weight, style: 'normal' });
+  }
+  for (const [family, list] of faces) {
+    for (const f of list) fonts.push({ name: family, data: f.data, weight: f.weight, style: f.italic ? 'italic' : 'normal' });
+    // The weights the card asks for, from the nearest upright file the family has: one file is still every weight.
+    const upright = list.filter((f) => !f.italic);
+    for (const weight of [400, 700, 900]) {
+      if (!upright.length || upright.some((f) => f.weight === weight)) continue;
+      const near = upright.reduce((a, b) => (Math.abs(b.weight - weight) < Math.abs(a.weight - weight) ? b : a));
+      fonts.push({ name: family, data: near.data, weight, style: 'normal' });
+    }
   }
   return { fonts, woff2Only: [...woff2].filter((f) => !usable.has(f)) };
 }

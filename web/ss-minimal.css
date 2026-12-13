@@ -1,0 +1,616 @@
+/*
+ * Simon Systems Minimal · the dock's second style.
+ *
+ * The dock pages (the chat dock, the standalone deck, and the copy of the dock
+ * on the Chat dock screen) can wear the SS-APP look of ss-ui.css, called
+ * Regular, or this one. The choice is the dock setting `dockStyle`, which App
+ * writes as `data-dock-style` on the page's outer box. Nothing here applies
+ * without `data-dock-style="minimal"`, so Regular is exactly what it was.
+ *
+ * The markup is the same in both styles on purpose: Minimal moves and recolours
+ * what is there and takes nothing away, so a button cannot exist in one style
+ * and be missing from the other.
+ *
+ * The rules are SS-ID Part 16 and the identity manual's chapter 07B:
+ *   - Zinc ground with well dots, 2 px every 16 px.
+ *   - One window: a 2 px cream frame, a 5 px hard void shadow, and a cream
+ *     title bar "SS-APP // DOCK · ドック" with a jade square, jade being the
+ *     SS-APP line colour.
+ *   - Parts are told apart by fill (well), not by lines. Only what is active
+ *     or finished gets a cream frame.
+ *   - Labels are JetBrains Mono in stone; numbers sit in mint LCDs; a result
+ *     is a white-on-jade chip; marigold is for highlights and warnings only.
+ *   - A picked item turns cream with zinc words.
+ *   - A window cut in over the dock (a menu, the emoji picker) has a jade bar.
+ *   - Motion moves in steps, and stops under reduced motion.
+ *
+ * Minimal is always the zinc edition: on the light theme the dock still wears
+ * zinc, since the style is a palette as much as a layout.
+ *
+ * SPECIFICITY. ss-ui.css stacks attributes to beat Tailwind, up to (0,5,0) with
+ * !important, and the CHAT.LOG look is a scoped stylesheet of its own. Every
+ * rule here starts from `:root.ss-ui [data-dock-style="minimal"]` with the
+ * attribute written twice, (0,4,0) before the rule's own part, so it wins
+ * without a race. The user's own choices that arrive inline (a font, a text
+ * colour) are left to win: those rules carry no !important.
+ */
+
+/* ---------------------------------------------------------------- Palette */
+/* The SS-APP roles that ss-ui.css draws with are pointed at Minimal's palette,
+   so every rule there that is not overridden below already speaks Minimal. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] {
+  --m-zinc: #292929;
+  --m-well: #1D1C1C;
+  --m-cream: #F2EEE9;
+  --m-stone: #B5AEA6;
+  --m-void: #050505;
+  --m-jade: #2E8B57;
+  --m-mint: #BFE3CC;
+  --m-ink: #1E2B23;
+  --m-mari: #F8B82A;
+  --m-sans: "Montserrat", "Segoe UI", sans-serif;
+  --m-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --ss-ground: var(--m-zinc);
+  --ss-part: var(--m-well);
+  --ss-key: var(--m-well);
+  --ss-field-in-part: var(--m-zinc);
+  --ss-key-in-part: var(--m-zinc);
+  --ss-line: var(--m-cream);
+  --ss-on-line: var(--m-zinc);
+  --ss-muted: var(--m-stone);
+  --ss-shadow: var(--m-void);
+  --ss-hair: transparent;
+  --ss-part-edge: transparent;
+  --ss-field-edge: transparent;
+  --ss-house: var(--m-cream);
+  --ss-ok: var(--m-jade);
+  /* The paper edition turns words ink; here they stay cream. Danger keys,
+     the one place ink is meant, set it again below. */
+  --ss-ink: var(--m-cream);
+  color-scheme: dark;
+  color: var(--m-cream);
+  font-family: var(--m-sans);
+}
+
+/* ---------------------------------------------------------------- The ground */
+/* The default black gives way to zinc with well dots. A colour somebody picked
+   stays theirs, plain, and a transparent dock stays transparent. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"]:is(.ss-dock[style*="rgb(9, 9, 11)"], [data-dock-page="deck"]) {
+  background-color: var(--m-zinc) !important;
+  background-image: conic-gradient(at 2px 2px, transparent 75%, var(--m-well) 0) !important;
+  background-size: 16px 16px !important;
+  background-position: 8px 8px !important;
+}
+
+/* ---------------------------------------------------------------- The one window */
+/* The chat dock: the whole page is one window, with the room for its shadow. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"][data-dock-page="chat"] > [data-dock-layout] {
+  height: calc(100dvh - 17px) !important;
+  margin: 6px 11px 11px 6px;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 2px solid var(--m-cream);
+  box-shadow: 5px 5px 0 var(--m-void);
+  background: var(--m-zinc);
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"][data-dock-page="chat"]:not(.ss-dock) > [data-dock-layout] { background: transparent; }
+
+/* The copy on the Chat dock screen is the same window. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"][data-dock-page="preview"] {
+  background: var(--m-zinc) !important;
+  border: 2px solid var(--m-cream) !important;
+  box-shadow: 5px 5px 0 var(--m-void) !important;
+}
+
+/* Its title bar. Regular's CHAT.LOG bar gives way to it. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-min-bar {
+  display: flex !important;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 6px;
+  background: var(--m-cream);
+  color: var(--m-zinc);
+  font: 700 11px/1 var(--m-mono);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-min-bar i { flex: none; width: 8px; height: 8px; background: var(--m-jade); }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-min-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A plain box at the right end, not a ✕: this window does not close. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-min-bar b { flex: none; width: 10px; height: 10px; border: 2px solid var(--m-zinc); }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is(.ss-winbar, .ss-winbar.ss-winbar--flush) { display: none !important; }
+/* Held sideways a phone has no height to spare for a bar. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-layout="sideways"] > .ss-min-bar { display: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-layout="sideways"] { padding: 4px !important; gap: 4px !important; }
+/* The wide desk is a grid: the bar takes a row of its own across the top. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-layout="wide"] { grid-template-rows: auto auto minmax(0, 1fr) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-layout="wide"] > .ss-min-bar { grid-column: 1 / -1; }
+
+/* Inside, the chat column is no longer a window of its own. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-window] {
+  border: 0 !important;
+  box-shadow: none !important;
+  margin: 0 !important;
+  background: transparent !important;
+}
+
+/* ---------------------------------------------------------------- Tabs */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tabs"] {
+  margin: 0 !important;
+  padding: 4px !important;
+  gap: 2px !important;
+  background: var(--m-well) !important;
+  border: 0 !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-layout="sideways"] > [data-dock="tabs"] { padding: 4px 3px !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tab"] {
+  min-height: 32px;
+  padding: 0 9px !important;
+  gap: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--m-stone) !important;
+  font: 700 11px/1 var(--m-mono) !important;
+  letter-spacing: .05em !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tab"]:hover { color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tab"][aria-pressed="true"] {
+  background: var(--m-cream) !important;
+  color: var(--m-zinc) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tab"] :is(span, svg, svg *) { color: inherit !important; }
+/* What waits there, in an LCD. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tab"] [data-dock-tab-count] {
+  min-width: 0;
+  height: auto;
+  padding: 2px 4px !important;
+  background: var(--m-mint) !important;
+  color: var(--m-ink) !important;
+  border: 1px solid var(--m-void);
+  box-shadow: none !important;
+  font: 700 10px/1 var(--m-mono) !important;
+}
+/* The keys at the end of the bar: Watch, full screen, keep awake. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="tabs"] > button:not([data-dock="tab"]),
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-screen-controls] button {
+  min-width: 32px;
+  min-height: 32px;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--m-stone) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock="tabs"] > button:not([data-dock="tab"]), [data-screen-controls] button):is([aria-pressed="true"], .bg-current-accent) {
+  background: var(--m-cream) !important;
+  color: var(--m-zinc) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock="tabs"] > button, [data-screen-controls] button) :is(svg, svg *) { color: inherit !important; }
+
+/* ---------------------------------------------------------------- Chat */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-window] > div > [class*="flex-col-reverse"],
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"][data-dock-page="preview"] > [class*="flex-col-reverse"] {
+  padding: 8px 6px 8px 10px !important;
+}
+
+/* A message: a well, square, its head line in mono and its words in Montserrat.
+   What the user chose for the row, the words and the name comes first. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"] {
+  background: var(--chat-row-bg, var(--m-well)) !important;
+  border-radius: var(--chat-row-radius, 0) !important;
+  box-shadow: none !important;
+  padding: var(--chat-row-padding, 6px 9px) !important;
+  margin-bottom: 3px;
+  color: var(--chat-text, var(--m-cream));
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"]:hover { background: var(--chat-row-bg, var(--m-well)) !important; outline: 2px solid var(--m-zinc); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"] [data-chat="text"] {
+  color: var(--chat-text, var(--m-cream)) !important;
+  font-family: var(--m-sans);
+  font-weight: 500;
+  line-height: 1.4;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"] [data-chat="user"] {
+  color: var(--m-stone) !important;
+  font-family: var(--m-mono);
+  font-weight: var(--chat-user-weight, 700);
+  letter-spacing: .03em;
+  text-transform: none;
+  background: none !important;
+  padding: 0 !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"] [data-chat="user"]:hover { color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="row"] [data-chat="time"] {
+  color: var(--m-stone) !important;
+  font: 400 10px/1 var(--m-mono) !important;
+  letter-spacing: 0 !important;
+  background: none !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="marks"] { gap: 4px !important; }
+
+/* The platform: a square in its colour with its glyph in white (07B.3). */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-platform="twitch"] { --m-plat: #9146FF; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-platform="youtube"] { --m-plat: #FF0000; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-platform="tiktok"] { --m-plat: #FE2C55; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-platform="discord"] { --m-plat: #5865F2; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="platform"] {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  min-width: 16px !important;
+  height: 16px !important;
+  padding: 0 !important;
+  background: var(--m-plat, var(--m-void)) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="platform"]::before { content: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="platform"] > * { display: inline-flex !important; color: #FFFFFF !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="platform"] svg { width: 10px; height: 10px; }
+/* Somebody arriving: cream on void for their first words, an outline for a return. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="arrival"] {
+  height: 16px !important;
+  padding: 0 4px !important;
+  border-radius: 0 !important;
+  font: 700 9px/1 var(--m-mono) !important;
+  letter-spacing: .06em !important;
+  background: var(--m-cream) !important;
+  color: var(--m-void) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="arrival"][data-arrival="back"] { background: none !important; color: var(--m-stone) !important; box-shadow: inset 0 0 0 1px var(--m-stone); }
+/* A rank: its glyph in cream on a void square, one square each. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="rank"] {
+  display: inline-flex !important;
+  gap: 2px;
+  min-width: 0 !important;
+  height: 16px !important;
+  padding: 0 !important;
+  background: none !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="rank"]::before { content: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="rank"] > * {
+  display: block !important;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 3px;
+  background: var(--m-void);
+  color: var(--m-cream) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="avatar"] { width: 16px; height: 16px; border: 0 !important; }
+
+/* Why a line lights up. A rank frames it in the rank's colour; a paid
+   highlight is the one marigold thing in the log. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat="highlight"] {
+  border: 0 !important;
+  background: none !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-highlight="rank"] > [data-chat="row"] { outline: 2px solid var(--chat-rank, var(--m-cream)); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-highlight="paid"] > [data-chat="row"] { outline: 2px solid var(--m-mari); outline-offset: -2px; }
+
+/* An event in chat: framed, because it is something that happened. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-kind="event"] {
+  border: 0 !important;
+  outline: 2px solid var(--m-cream);
+  outline-offset: -2px;
+  margin-block: 0 3px !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-kind="event"] [data-chat="user"] { color: var(--m-cream) !important; }
+
+/* The moderator key on a message. ss-ui.css lays it over the row's top corner,
+   where it covers the time in this style's head line; here it has a column of
+   its own beside the row, and a row with no key keeps the column empty, so
+   every message is the same width. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu] { position: relative !important; inset: auto !important; flex: none; width: 26px; display: flex; justify-content: center; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :is([data-chat="row"], [data-chat="highlight"]) { margin-right: 30px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :has(> [data-mod-menu]) { gap: 4px !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu-open] { color: var(--m-stone) !important; background: transparent !important; opacity: 1 !important; }
+
+/* ---------------------------------------------------------------- Writing */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-footer],
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"][data-dock-page="preview"] > div[class*="border-t"] {
+  margin: 0 !important;
+  padding: 10px !important;
+  gap: 8px;
+  border-top: 2px solid var(--m-void) !important;
+  background: transparent !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-footer] > div { margin-bottom: 0 !important; padding-inline: 0 !important; }
+/* "Sending as", "To": stone mono labels. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) span.uppercase:not(.text-current-accent) {
+  color: var(--m-stone) !important;
+  font: 700 10px/1.2 var(--m-mono) !important;
+  letter-spacing: .06em !important;
+  opacity: 1 !important;
+  background: none !important;
+}
+/* The one account it can send as, named in a well. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) span.uppercase.text-current-accent {
+  padding: 8px !important;
+  background: var(--m-well) !important;
+  color: var(--m-cream) !important;
+  font: 700 11px/1 var(--m-mono) !important;
+  letter-spacing: .04em !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+/* Main/Bot and Twitch/YouTube/Both: a switch, picked in cream. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex[class*="bg-zinc-900"]:has(> button) {
+  gap: 2px !important;
+  padding: 2px !important;
+  background: var(--m-void) !important;
+  border: 0 !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex[class*="bg-zinc-900"] > button {
+  height: 26px;
+  padding: 0 8px !important;
+  background: var(--m-well) !important;
+  color: var(--m-stone) !important;
+  box-shadow: none !important;
+  font: 700 10px/1 var(--m-mono) !important;
+  letter-spacing: .05em !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex[class*="bg-zinc-900"] > button:is(.bg-current-accent, [class*="bg-blue-"]) {
+  background: var(--m-cream) !important;
+  color: var(--m-zinc) !important;
+}
+/* Chat modes and Clear: icon keys on the well. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-chat-modes-open], [data-dock-footer] .ml-auto > button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  background: var(--m-well) !important;
+  color: var(--m-cream) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-chat-modes-open], [data-dock-footer] .ml-auto > button):hover { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+/* The box: a well with a cream frame, the one framed field. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex-1[class*="bg-zinc-900"]:has(> input) {
+  min-height: 34px;
+  padding: 0 2px 0 10px !important;
+  background: var(--m-well) !important;
+  border: 2px solid var(--m-cream) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex-1 > input {
+  padding-block: 6px !important;
+  color: var(--m-cream) !important;
+  font: 500 13px/1.2 var(--m-sans) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex-1 > button { color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-footer], [data-dock-page="preview"] > div[class*="border-t"]) div.flex-1:has(> input:disabled) { border-color: var(--m-stone) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="send-error"],
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-page="preview"] p[role="alert"] { color: var(--m-mari) !important; }
+
+/* AutoMod holding something: a framed part, its warning in marigold. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-automod] {
+  background: var(--m-well) !important;
+  border: 0 !important;
+  outline: 2px solid var(--m-cream);
+  outline-offset: -2px;
+  padding: 10px !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-automod] [class*="text-amber-"] { color: var(--m-mari) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-automod] :is([data-automod-allow], [data-automod-deny]) {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--m-zinc) !important;
+  color: var(--m-cream) !important;
+}
+
+/* ---------------------------------------------------------------- Keys */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key {
+  min-height: 32px;
+  background: var(--m-well) !important;
+  color: var(--m-cream) !important;
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
+  font-family: var(--m-mono) !important;
+  letter-spacing: .05em !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key:hover:not(:disabled) { border-color: var(--m-cream) !important; box-shadow: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key:active:not(:disabled) { transform: translate(1px, 1px) !important; box-shadow: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is(.ss-key--primary, .ss-key--large.ss-key--primary):not(:disabled) {
+  background: var(--m-cream) !important;
+  color: var(--m-zinc) !important;
+  box-shadow: none !important;
+  padding-left: 12px;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is(.ss-key--primary, .ss-key--large.ss-key--primary):not(:disabled) :is(span, svg, svg *) { color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key--primary:hover:not(:disabled) { border-color: var(--m-void) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key--danger:not(:disabled) { background: var(--m-mari) !important; color: #27272A !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key--ghost:not(:disabled) { background: transparent !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key:disabled {
+  background: transparent !important;
+  color: var(--m-stone) !important;
+  border: 2px dashed var(--m-stone) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-key:disabled :is(span, svg, svg *) { color: var(--m-stone) !important; }
+
+/* Picked, primary, on: cream with zinc words, never a stripe. A switch's
+   track (it holds its knob) is drawn further down. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(:has(> .absolute), .ss-cap) {
+  background-color: var(--m-cream) !important;
+  color: var(--m-zinc) !important;
+  box-shadow: none !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(:has(> .absolute), .ss-cap) :is(span, svg, svg *) { color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .text-current-accent:not(svg, svg *) { color: var(--m-cream) !important; background-color: transparent !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] svg.text-current-accent { color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="bg-current-accent/"] { background-color: var(--m-well) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .border-current-accent { border-color: transparent !important; outline: 2px solid var(--m-cream); outline-offset: -2px; }
+/* Buttons that are picked by a lighter fill, like the event filters. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] button[class*="bg-zinc-700"]:not(:has(> .absolute)) { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+/* A switch: a square track, on in cream with a jade knob. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span:is(.bg-current-accent, [class*="bg-zinc-7"]):has(> span.absolute) {
+  border: 2px solid var(--m-stone);
+  background: var(--m-well) !important;
+  box-sizing: content-box;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span.bg-current-accent:has(> span.absolute) { border-color: var(--m-cream); background: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span:is(.bg-current-accent, [class*="bg-zinc-7"]) > span.absolute { background: var(--m-stone) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span.bg-current-accent > span.absolute { background: var(--m-jade) !important; }
+
+/* Successes and warnings anywhere in the dock: a jade chip, a marigold word. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([class*=" text-emerald-"], [class^="text-emerald-"], [class*=" text-green-"], [class^="text-green-"]):not(svg, svg *, button, .ss-cap, .ss-cap *) {
+  background: var(--m-jade) !important;
+  color: #FFFFFF !important;
+  padding: 3px 6px;
+  box-shadow: 2px 2px 0 var(--m-void);
+  font-family: var(--m-mono);
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([class*=" text-amber-"], [class^="text-amber-"], [class*=" text-red-"], [class^="text-red-"], [class*=" text-rose-"], [class^="text-rose-"]):not([data-event-row], [data-event-row] *) { color: var(--m-mari) !important; }
+
+/* ---------------------------------------------------------------- The deck */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap {
+  background-color: var(--m-well) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap > :not(img, .absolute) { color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap > :not(img, .absolute) :is(span, svg, svg *) { color: inherit !important; font-family: var(--m-mono) !important; }
+/* What it talks to, or the colour picked for it: a small square in the corner,
+   drawn in the button's own colour instead of tinting the whole key. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:not([class*="text-"]):not([style*="color"])::before { content: none; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:hover:not(:disabled) { outline: 2px solid var(--m-cream); outline-offset: -2px; box-shadow: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:active:not(:disabled) { transform: translate(1px, 1px) !important; box-shadow: none !important; }
+/* Running and done are framed in cream; done's mark is a mint tick. A failure
+   is framed in marigold, with its reason in the tooltip as always. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:has(.animate-spin) { outline: 2px solid var(--m-cream); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-green-"] { outline: 2px solid var(--m-cream); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-green-"] > :first-child :is(svg, svg *) { color: var(--m-mint) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-red-"] { outline: 2px solid var(--m-mari); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-red-"] > :first-child :is(svg, svg *) { color: var(--m-mari) !important; }
+/* Pages: numbered squares, the open one in cream. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-pager] button { background: var(--m-well) !important; border-color: transparent !important; color: var(--m-stone) !important; font-family: var(--m-mono) !important; box-shadow: none !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-pager] button:is(.bg-current-accent, [aria-current], [aria-pressed="true"]) { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-page-name] { color: var(--m-stone) !important; font-family: var(--m-mono) !important; }
+
+/* ---------------------------------------------------------------- Panels */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="panel"] { padding: 10px !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="panel"] [class*="rounded"][class*="border"]:not(button, .ss-cap) { border-color: transparent !important; }
+/* Section labels in a panel: stone mono. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="panel"] :is(div, span, p).uppercase:not(button *, .text-current-accent) {
+  color: var(--m-stone) !important;
+  font-family: var(--m-mono) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock="panel"] :is(button, a):not(.ss-cap, [data-dock-pager] button) {
+  font-family: var(--m-mono);
+}
+
+/* The plan: where we are now is framed. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-plan-dock="item"] { background: var(--m-well) !important; min-height: 40px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-plan-state="now"] { outline: 2px solid var(--m-cream); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-plan-state="now"] > span:last-child { background: var(--m-mint) !important; color: var(--m-ink) !important; padding: 3px 5px; font-weight: 700; border: 1px solid var(--m-void); }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-plan-dock="item"] > span:not(:last-child) { font-family: var(--m-sans); }
+
+/* Events: each one a well, its icon on a zinc square, the totals in LCDs. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-row] {
+  background: var(--m-well) !important;
+  border-color: transparent !important;
+  color: var(--m-cream) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-row] > div:first-child > div { background: var(--m-zinc) !important; color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-row] > div:first-child > span.absolute { border: 2px solid var(--m-well) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-row] [class*="font-black"] { font-family: var(--m-mono); font-weight: 700; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-row] button { background: var(--m-zinc) !important; border-color: transparent !important; color: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-totals] { background: var(--m-well) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-totals] .grid > div { background: transparent !important; padding: 0 !important; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-totals] .tabular-nums {
+  padding: 4px 6px;
+  background: var(--m-mint) !important;
+  color: var(--m-ink) !important;
+  border: 1.5px solid var(--m-void);
+  box-shadow: 2px 2px 0 var(--m-void);
+  font: 700 12px/1 var(--m-mono) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-filters] > div { gap: 3px !important; padding: 0 !important; background: none !important; border: 0 !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-filters] button { height: 26px; background: var(--m-well) !important; color: var(--m-stone) !important; font-family: var(--m-mono) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-event-filters] button[class*="bg-zinc-7"] { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+
+/* ---------------------------------------------------------------- The stream */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-player] { border: 0 !important; outline: 2px solid var(--m-cream); outline-offset: -2px; background: var(--m-void) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-player="note"] { background: var(--m-well) !important; outline: 0; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-side] { padding: 8px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-info] { background: var(--m-well) !important; border: 0 !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-info="live"] > span:first-child {
+  padding: 4px 6px;
+  background: var(--m-jade) !important;
+  color: #FFFFFF !important;
+  box-shadow: 2px 2px 0 var(--m-void);
+  font-family: var(--m-mono);
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-info="live"] > span:first-child > span { border-radius: 0 !important; background: #FFFFFF !important; animation: ss-min-blink 1s steps(1) infinite !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-below] [role="group"] { padding: 3px; gap: 2px !important; background: var(--m-well); }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-below] [role="group"] button { color: var(--m-stone) !important; font-family: var(--m-mono) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-below] [role="group"] button.bg-current-accent { color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-player-handle] { background: var(--m-well); }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-dock-player-handle] > span { border-radius: 0 !important; background: var(--m-stone) !important; width: 2px; }
+
+/* ---------------------------------------------------------------- Windows cut in */
+/* The moderation menu, chat modes and the emoji picker sit over the dock: each
+   is a small window of its own, its first line a jade bar. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-mod-menu], [data-chat-modes]) > div.absolute,
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .fixed[class*="w-80"][class*="z-"] {
+  padding: 0 0 6px !important;
+  background: var(--m-zinc) !important;
+  border: 2px solid var(--m-cream) !important;
+  box-shadow: 5px 5px 0 var(--m-void) !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-mod-menu], [data-chat-modes]) > div.absolute > p:first-child,
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .fixed[class*="w-80"][class*="z-"] > div:first-child {
+  margin: 0 0 6px !important;
+  padding: 5px 8px !important;
+  background: var(--m-jade) !important;
+  border: 0 !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-mod-menu], [data-chat-modes]) > div.absolute > p:first-child,
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .fixed[class*="w-80"][class*="z-"] > div:first-child :is(span, button, svg, svg *) {
+  color: #FFFFFF !important;
+  font: 700 11px/1.2 var(--m-mono) !important;
+  letter-spacing: .04em !important;
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .fixed[class*="w-80"][class*="z-"] > :not(:first-child) { margin-inline: 8px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-mod-menu], [data-chat-modes]) > div.absolute button {
+  margin: 0 6px 2px;
+  width: calc(100% - 12px);
+  background: var(--m-well) !important;
+  color: var(--m-cream) !important;
+  font-family: var(--m-sans);
+}
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-mod-menu], [data-chat-modes]) > div.absolute button:hover { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-ban] { color: var(--m-mari) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .fixed[class*="w-80"][class*="z-"] button[class*="bg-zinc-7"] { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+
+/* ---------------------------------------------------------------- Empty and waiting */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-window], [data-dock-page="preview"]) .rounded-full:is(.w-12, .w-16) { background: var(--m-well) !important; border: 0 !important; border-radius: 0 !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :is([data-dock-window], [data-dock-page="preview"]) :is(p, h3).uppercase { color: var(--m-cream) !important; font-family: var(--m-mono) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .animate-spin { animation-timing-function: steps(8) !important; color: var(--m-cream) !important; }
+
+/* ---------------------------------------------------------------- Motion */
+/* Hover and press are cuts, not fades. A new message steps up into place. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"],
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] * { transition-duration: 0ms !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="animate-slide"] { animation-timing-function: steps(6, end) !important; }
+@keyframes ss-min-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] * { animation: none !important; }
+}

@@ -33,6 +33,8 @@ records) and `assets/` (the pictures, sounds and fonts you upload) — and in
     Chats, giveaways won. Counts, not the messages themselves;
   - the most recent chat messages and events, for the chat dock and the
     events list;
+  - a small copy of each TikTok viewer's profile picture, deleted once they
+    have not been seen for a week, and never in a backup;
   - questions, game requests, giveaway entries and the players list;
   - from Discord, members' ids, names and roles, where role menus, role
     sync, welcome messages or the call overlay need them.
@@ -53,6 +55,8 @@ Only what a feature you turn on needs, sent straight to that service:
 - **TikTok LIVE**, through Euler Stream (eulerstream.com), the signing
   service the TikTok connection relies on. It sees which TikTok LIVE is being
   connected to.
+- **TikTok** itself, when you check an @handle to link somebody's account:
+  the @handle you typed.
 - **VDO.Ninja**, if you use remote players: the players' video goes through
   it, and the server asks it whether each seat is live.
 - **Google Gemini**, only if you choose Gemini as the text-to-speech voice:

@@ -245,9 +245,24 @@ async function onInteraction(i) {
   await discord.request('POST', `/interactions/${i.id}/${i.token}/callback`, { body: form, isMultipart: true });
 }
 
-/** The Levels & XP screen: the settings, or a preview for the person at the top of the board. */
+/**
+ * The dock's card for whoever's name was tapped: their profile, and every
+ * account linked to them, so the dock can show what they said on each. Known
+ * by the account the message came from; somebody the history has not met yet
+ * (or a line with no account id) is { known: false }.
+ */
+export function viewerCard({ platform, userId } = {}) {
+  if (!platform || userId === null || userId === undefined || userId === '') return { known: false };
+  const uid = leveling.getAccounts()[`${platform}:${userId}`];
+  const p = uid ? profileOf(uid) : null;
+  if (!p) return { known: false };
+  return { known: true, ...p, keys: leveling.accountsOf(uid) };
+}
+
+/** The Levels & XP screen: the settings, or a preview for the person at the top of the board. The dock: a viewer's card. */
 export async function control(payload = {}) {
   if (payload.op === 'settings') return setProfile(payload.settings);
+  if (payload.op === 'viewer') return viewerCard(payload);
   const uid = payload.uid || leveling.leaderboard(1)[0]?.id;
   const p = uid ? profileOf(uid) : null;
   if (!p) return { image: '', name: '' };

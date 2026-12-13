@@ -304,7 +304,9 @@ test('an uploaded font is declared where every surface can see it', () => {
   */
   const http = fs.readFileSync(new URL('../api/http.js', SCRIPT_URL), 'utf8');
   assert.ok(http.includes("'/media/fonts.css'"), 'nothing serves the uploaded fonts');
-  assert.ok(http.includes('@font-face'), 'the stylesheet declares no faces');
+  // Each file under the family written inside it, with its weight (engine/fonts.js).
+  assert.ok(http.includes('fonts.fontFaceCss(fonts.fontFiles(listAssets(), config.assetsDir))')
+    && fs.readFileSync(new URL('../engine/fonts.js', SCRIPT_URL), 'utf8').includes('@font-face'), 'the stylesheet declares no faces');
   for (const ext of ['.woff2', '.woff', '.ttf', '.otf']) {
     assert.ok(http.includes(`'${ext}'`), `uploads still refuse ${ext}`);
     assert.ok(http.includes(`'${ext}': 'font/`), `${ext} is served without a font content type`);
@@ -554,9 +556,12 @@ test('a filename that would write CSS instead of naming a font is refused', () =
 test('the same rule names a font on both sides', () => {
   // Two rules would mean a font you can pick and a font that never loads.
   const http = fs.readFileSync(new URL('../api/http.js', SCRIPT_URL), 'utf8');
-  assert.ok(http.includes("from '../../shared/chat-style.js'"), 'the server names fonts its own way again');
+  // The server reads the family from inside the font and sends it with the uploads list; the editor uses that,
+  // and both fall back on the same file-given name (shared/chat-style.js) for a font that cannot be read.
+  assert.ok(http.includes('entry.family = fonts.infoOfFile(config.assetsDir, f)?.family'), 'the server names fonts its own way again');
+  assert.ok(fs.readFileSync(new URL('../engine/fonts.js', SCRIPT_URL), 'utf8').includes("import { fontFamilyName, safeFontName } from '../../shared/chat-style.js';"));
   const hook = fs.readFileSync(new URL('../../web/hooks/useCustomFonts.ts', SCRIPT_URL), 'utf8');
-  assert.ok(hook.includes('fontFamilyName'), 'the editor names fonts its own way again');
+  assert.ok(hook.includes('a.family || fontFamilyName(a.name)'), 'the editor names fonts its own way again');
 });
 
 const { ASSET_KINDS } = await import('../../../shared/asset-kinds.js');

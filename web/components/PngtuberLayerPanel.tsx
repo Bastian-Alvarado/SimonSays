@@ -40,8 +40,8 @@ const Check = ({ on, set, text }: { on: boolean; set: (v: boolean) => void; text
 );
 
 /** One picture: shown, uploaded, chosen from earlier uploads, or cleared. */
-const Pick = ({ title, value, set, choose, upload }: {
-  title: string; value?: string; set: (url: string) => void; choose: () => void; upload: (file?: File | null) => void;
+const Pick = ({ title, value, set, choose, upload, t }: {
+  title: string; value?: string; set: (url: string) => void; choose: () => void; upload: (file?: File | null) => void; t: any;
 }) => (
   <div className="space-y-1">
     <span className={`${label} block truncate`}>{title}</span>
@@ -49,15 +49,22 @@ const Pick = ({ title, value, set, choose, upload }: {
       {value ? <StillImg src={value} width={96} alt="" className="w-full h-full object-contain" /> : <span className="text-[8px] text-zinc-600">—</span>}
     </div>
     <div className="flex gap-0.5">
-      <label className="flex-1 grid place-items-center py-0.5 rounded border border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 cursor-pointer">
+      <label className="flex-1 grid place-items-center py-0.5 rounded border border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 cursor-pointer" title={`${title}: ${t.voicePicUpload || 'Upload'}`}>
         <Upload size={10} />
-        <input type="file" accept="image/*" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+        <input type="file" accept="image/*" className="hidden" aria-label={`${title}: ${t.voicePicUpload || 'Upload'}`} onChange={(e) => { upload(e.target.files?.[0]); e.currentTarget.value = ''; }} />
       </label>
-      <button onClick={choose} className="flex-1 grid place-items-center py-0.5 rounded border border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800"><Images size={10} /></button>
-      {value && <button onClick={() => set('')} className="px-1 rounded border border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-rose-400"><Trash2 size={10} /></button>}
+      <button onClick={choose} title={`${title}: ${t.voicePicChoose || 'Choose an upload'}`} aria-label={`${title}: ${t.voicePicChoose || 'Choose an upload'}`} className="flex-1 grid place-items-center py-0.5 rounded border border-zinc-800 bg-zinc-900 text-zinc-400 hover:bg-zinc-800"><Images size={10} /></button>
+      {value && <button onClick={() => set('')} title={`${title}: ${t.voicePicClear || 'Clear'}`} aria-label={`${title}: ${t.voicePicClear || 'Clear'}`} className="px-1 rounded border border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-rose-400"><Trash2 size={10} /></button>}
     </div>
   </div>
 );
+
+/** A name no face of the layer has yet: face1, face2… after the highest, so deleting one never makes two the same. */
+export function freeFaceName(expressions: { name: string }[]): string {
+  let n = expressions.length + 1;
+  while (expressions.some((e) => e.name === `face${n}`)) n += 1;
+  return `face${n}`;
+}
 
 export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAssets, uploadAsset, t }: Props) => {
   const frames = config.frames || {};
@@ -100,7 +107,9 @@ export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAsse
 
   const FRAMES: [string, string][] = [
     ['idle', t.pngtuberIdle || 'Quiet'],
+    ['soft', t.pngtuberSoftFrame || 'Talking softly'],
     ['talking', t.pngtuberTalking || 'Talking'],
+    ['loud', t.pngtuberLoudFrame || 'Loud'],
     ['blink', t.pngtuberBlink || 'Blinking'],
     ['blinkTalking', t.pngtuberBlinkTalking || 'Blinking, talking'],
   ];
@@ -108,17 +117,17 @@ export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAsse
 
   return (
     <div className="space-y-2.5 pt-2 border-t border-zinc-800/60" onClick={(e) => e.stopPropagation()} data-pngtuber-panel>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5" data-pngtuber-frames>
         {FRAMES.map(([k, title]) => (
           <Pick
             key={k} title={title} value={frames[k]} set={(url) => setFrame(k, url)}
             choose={() => setChoosing(choosing?.frame === k ? null : { frame: k })}
-            upload={(file) => upload({ frame: k }, file)}
+            upload={(file) => upload({ frame: k }, file)} t={t}
           />
         ))}
       </div>
       <p className="text-[9px] text-zinc-600 leading-relaxed">
-        {t.pngtuberFramesHint || 'Transparent pictures of the same size work best. Only Quiet is needed; without a talking one it hops, and without the blinking ones it does not blink.'}
+        {t.pngtuberFramesHint || 'Transparent pictures of the same size work best. Only Quiet is needed; without a talking one it hops, and without the blinking ones it does not blink. Talking softly and Loud are for the microphone: the mouth a little open, and wide open. Each is used only if you add it.'}
       </p>
 
       <label className="block">
@@ -147,7 +156,7 @@ export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAsse
         <div className="flex items-center gap-2">
           <span className={`${label} flex-1`}>{t.pngtuberFaces || 'Faces'}</span>
           {expressions.length < 12 && (
-            <button onClick={() => patch({ expressions: [...expressions, { name: `face${expressions.length + 1}` }] })} className="flex items-center gap-1 text-[9px] text-zinc-400 hover:text-white">
+            <button onClick={() => patch({ expressions: [...expressions, { name: freeFaceName(expressions) }] })} className="flex items-center gap-1 text-[9px] text-zinc-400 hover:text-white">
               <Plus size={10} /> {t.pngtuberAddFace || 'Add a face'}
             </button>
           )}
@@ -159,7 +168,12 @@ export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAsse
               <input
                 value={names[i] ?? e.name} maxLength={40}
                 onChange={(ev) => setNames(names.map((n, j) => (j === i ? ev.target.value : n)))}
-                onBlur={() => { const n = (names[i] || '').trim().toLowerCase(); if (n && n !== e.name) setSet(i, { name: n }); }}
+                onBlur={() => {
+                  const n = (names[i] || '').trim().toLowerCase();
+                  // Two faces of one name: an action asking for it could only ever show the first, so the name goes back.
+                  if (n && n !== e.name && !expressions.some((o, j) => j !== i && o.name === n)) setSet(i, { name: n });
+                  else setNames(names.map((x, j) => (j === i ? e.name : x)));
+                }}
                 className={field}
               />
             </label>
@@ -168,10 +182,10 @@ export const PngtuberLayerPanel = ({ config, patch, choices, listening, listAsse
                 key={which} title={which === 'idle' ? (t.pngtuberIdle || 'Quiet') : (t.pngtuberTalking || 'Talking')}
                 value={e[which]} set={(url) => setSet(i, { [which]: url })}
                 choose={() => setChoosing({ set: i, which })}
-                upload={(file) => upload({ set: i, which }, file)}
+                upload={(file) => upload({ set: i, which }, file)} t={t}
               />
             ))}
-            <button onClick={() => patch({ expressions: expressions.filter((_, j) => j !== i) })} className="mb-1 p-1 text-zinc-500 hover:text-rose-400"><Trash2 size={11} /></button>
+            <button onClick={() => patch({ expressions: expressions.filter((_, j) => j !== i) })} title={t.remove || 'Remove'} aria-label={`${t.remove || 'Remove'}: ${e.name}`} className="mb-1 p-1 text-zinc-500 hover:text-rose-400"><Trash2 size={11} /></button>
           </div>
         ))}
         <p className="text-[9px] text-zinc-600 leading-relaxed">

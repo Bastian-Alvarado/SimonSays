@@ -85,6 +85,20 @@ class Bus {
 
   off(event, fn) {
     this.#listeners.get(event)?.delete(fn);
+    this.#early.get(event)?.delete(fn);
+  }
+
+  /*
+    A listener that runs before every ordinary one, whenever it was added: for
+    what adds to a payload that the others then read or send on (a chat line's
+    "first time here", which the dock must get with the line). It may add to
+    the payload; it must not take anything away.
+  */
+  #early = new Map();
+  first(event, fn) {
+    if (!this.#early.has(event)) this.#early.set(event, new Set());
+    this.#early.get(event).add(fn);
+    return () => this.off(event, fn);
   }
 
   /** Subscribe to every event. Used by the WS hub and diagnostics. */
@@ -94,6 +108,13 @@ class Bus {
   }
 
   emit(event, payload) {
+    for (const fn of this.#early.get(event) || []) {
+      try {
+        fn(payload);
+      } catch (err) {
+        log.error(`early listener for "${event}" threw:`, err);
+      }
+    }
     const direct = this.#listeners.get(event);
     if (direct) {
       for (const fn of direct) {
@@ -146,6 +167,8 @@ export function normaliseChat({
   raw = null,
   // A Discord line's mentions by name (discord.js mentionNames), kept with it for screens.
   names = undefined,
+  // A Twitch account's login, for what needs it rather than the name shown (a shoutout): a display name may be in another script.
+  login = undefined,
 }) {
   return {
     id: id || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
@@ -176,6 +199,7 @@ export function normaliseChat({
     rewardId,
     raw,
     ...(names ? { names } : {}),
+    ...(login ? { login } : {}),
   };
 }
 

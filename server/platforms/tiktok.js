@@ -49,6 +49,7 @@ import { bus, EVENTS, normaliseChat, normaliseEvent } from '../core/bus.js';
 import { defaultNameColour } from '../../shared/platforms.js';
 import { createLogger } from '../core/logger.js';
 import { config } from '../config.js';
+import { faceFor } from '../engine/avatar-cache.js';
 import { twitchLive, onTwitchLive } from '../core/twitch-live.js';
 
 const log = createLogger('tiktok');
@@ -335,9 +336,14 @@ export async function disconnect({ keepChannel = false } = {}) {
 /** v2 nests the author under `user`; v1 had these fields at the top level. */
 const nameOf = (d) => d?.user?.nickname || d?.user?.uniqueId || d?.user?.displayId || 'Unknown';
 const idOf = (d) => d?.user?.uniqueId || d?.user?.displayId || d?.user?.id || null;
-const avatarOf = (d) => d?.user?.avatarThumb?.urlList?.[0]
+/*
+  TikTok's picture links stop working after a while, so what is handed on is
+  the small copy kept of it (engine/avatar-cache.js) once there is one; the
+  first time somebody is seen, their link, while the copy is made.
+*/
+const avatarOf = (d) => faceFor('tiktok', idOf(d), d?.user?.avatarThumb?.urlList?.[0]
   || d?.user?.profilePicture?.urlList?.[0]
-  || undefined;
+  || undefined);
 
 /* What was let through already, by TikTok's id for it: a message TikTok sends again is let through once. */
 const seenIds = new Set();
@@ -405,7 +411,7 @@ function wireEvents(conn) {
   on(WebcastEvent.SHARE, (d) => {
     if (!firstTime(d)) return;
     bus.emit(EVENTS.EVENT, normaliseEvent({
-      type: 'tiktok_share', platform: 'tiktok', user: nameOf(d), avatar: avatarOf(d), data: {},
+      type: 'tiktok_share', platform: 'tiktok', user: nameOf(d), avatar: avatarOf(d), data: { userId: idOf(d) || undefined },
     }));
   });
 
@@ -415,7 +421,7 @@ function wireEvents(conn) {
   on(WebcastEvent.SUB_NOTIFY, (d) => {
     if (!firstTime(d)) return;
     bus.emit(EVENTS.EVENT, normaliseEvent({
-      type: 'tiktok_sub', platform: 'tiktok', user: nameOf(d), avatar: avatarOf(d), data: {},
+      type: 'tiktok_sub', platform: 'tiktok', user: nameOf(d), avatar: avatarOf(d), data: { userId: idOf(d) || undefined },
     }));
   });
 

@@ -356,3 +356,205 @@ test('a chat layer colours its names by the look, the platform or their own, and
   assert.equal(chatSettings.cleanChatSettings({ ...d, nameColours: 'rainbow' }, d).nameColours, '');
   assert.equal(chatSettings.cleanChatSettings({ fontSize: 20 }, { ...d, nameColours: 'own' }).nameColours, 'own');
 });
+
+// ------------------------------------------------------- the dock's two styles
+
+const chatStyle = await import('../../../shared/chat-style.js');
+
+test('the dock keeps its style, Regular or Minimal, on the server: a wrong one refused, an unmentioned one kept, never on a chat layer', () => {
+  const d = chatSettings.DEFAULT_CHAT;
+  assert.equal(d.dockStyle, 'regular', 'a dock starts as it always was');
+  assert.equal(chatSettings.cleanChatSettings({ ...d, dockStyle: 'minimal' }, d).dockStyle, 'minimal');
+  assert.equal(chatSettings.cleanChatSettings({ ...d, dockStyle: 'neon' }, d).dockStyle, 'regular', 'a style nobody can draw was kept');
+  // A client from before the choice sends the set without it: Minimal stays.
+  const { dockStyle: _left, ...older } = d;
+  assert.equal(chatSettings.cleanChatSettings(older, { ...d, dockStyle: 'minimal' }).dockStyle, 'minimal', 'an older client put the dock back to Regular');
+  assert.equal(engine.store.cleanChatDock({ ...d, dockStyle: 'minimal' }, d).dockStyle, 'minimal', 'the dock store drops the style');
+  // It belongs to the dock's page: a chat layer on stream never holds it, and the default look leaves it alone.
+  assert.ok(!('dockStyle' in chatSettings.normaliseChatLayer({ ...d, dockStyle: 'minimal' })), 'a chat layer kept the dock style');
+  assert.ok(!('dockStyle' in chatStyle.dockDefaultLook()), 'Use the default look puts the style back to Regular');
+});
+
+test('the style is an attribute on the dock pages and the screen\'s copy, with one switch on the Chat dock screen', () => {
+  assert.ok(HOOK.includes("dockStyle, setDockStyle: chatSetter('dockStyle', setDockStyle, () => dockStyle),"), 'the dock style does not reach the server');
+  assert.ok(HOOK.includes('dockStyle: setDockStyle as any,'), 'the server’s dock style is not taken in');
+  for (const page of ['data-dock-page="chat"', 'data-dock-page="deck"']) {
+    const i = APP.indexOf(page);
+    assert.ok(i > 0 && APP.slice(i - 40, i).includes('data-dock-style={dockStyle}'), `${page} does not wear the style`);
+  }
+  assert.ok(APP.includes("{dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar}"), 'Minimal’s bar is not in the dock');
+  assert.ok(DOCK_SCREEN.includes("data-dock-style={chat.dockStyle === 'minimal' ? 'minimal' : 'regular'} data-dock-page=\"preview\""), 'the screen’s copy does not follow the style');
+  // Regular's CHAT.LOG bar is shown by being the panel's first child, so Minimal's comes after it.
+  assert.ok(DOCK_SCREEN.indexOf('ss-winbar ss-winbar--flush') < DOCK_SCREEN.indexOf('ss-min-bar'), 'Minimal’s bar took the first place, which hides the Regular one');
+  assert.ok(DOCK_SETTINGS.includes("onChange={set('dockStyle')}") && DOCK_SETTINGS.includes('data-dock-style-pick'), 'no switch for the style');
+  assert.ok(PARTS.includes('aria-pressed={value === o.value}'), 'the picked style is not said to a screen reader');
+  assert.equal(CONSTANTS.split("    ssDockWord: '").length - 1, 2, 'the title bar word is not in both languages');
+});
+
+test('Minimal only draws where it was picked, and Regular’s sheet is untouched by it', () => {
+  const css = read('../../web/ss-minimal.css');
+  const index = read('../../web/index.tsx');
+  assert.ok(index.indexOf("import './ss-minimal.css';") > index.indexOf("import './ss-concept.css';"), 'Minimal loads before the sheets it has to beat');
+  // Every rule outside the keyframes starts from the picked style, written twice for its weight.
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  const selectors = [...body.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => s && !s.startsWith('@'));
+  assert.ok(selectors.length > 80, 'the sheet is not read');
+  for (const sel of selectors) {
+    for (const one of sel.split(/,(?![^()]*\))/)) {
+      assert.ok(one.trim().startsWith(':root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"]'), `a Minimal rule reaches past the dock: ${one.trim().slice(0, 80)}`);
+    }
+  }
+  assert.ok(!read('../../web/ss-ui.css').includes('data-dock-style'), 'Regular’s sheet knows about Minimal');
+  // Its palette, and motion that stops when less is asked for.
+  for (const hex of ['#292929', '#1D1C1C', '#F2EEE9', '#B5AEA6', '#050505', '#2E8B57', '#BFE3CC', '#F8B82A']) assert.ok(css.includes(hex), `Minimal lost ${hex}`);
+  assert.ok(css.includes('@media (prefers-reduced-motion: reduce)'));
+});
+
+test('the dock’s way back to the newest line says how many arrived since you scrolled away, past the 200 it keeps', () => {
+  assert.ok(APP.includes('if (!pinned && chatPinnedRef.current) setChatAwayAt(Date.now());'), 'leaving the newest line is not remembered');
+  assert.ok(APP.includes('chatFilter.shown.filter((m) => (m.localAt || 0) > chatAwayAt).length'), 'the new lines are not the ones stamped after you left');
+  assert.ok(!APP.includes('}, [system.data.chatMessages.length]);'), 'the count follows the list’s length again, which stops at 200');
+  assert.ok(APP.includes("{missedCount > 0 ? `${missedCount}${missedMore ? '+' : ''} ${t.newMessages}` : t.jumpToNewest}"), 'a dock full of new lines does not say there may be more');
+  assert.ok(read('../../web/hooks/useStreamSystem.ts').includes('[{ ...withAvatar, localAt: Date.now() }, ...prev].slice(0, CHAT_BUFFER)'), 'a new message has no time it arrived');
+});
+
+test('tapping a name in the dock opens who they are, with Reply doing what a tap did before', () => {
+  const row = read('../../web/components/ChatMessageRow.tsx');
+  assert.ok(row.includes('const tapName = () => (onName ? onName(chat) : onMention(chat.user));'), 'a name does not open the card where there is one');
+  assert.equal(row.split('onClick={tapName}').length - 1, 4, 'a chat look still mentions on a tap instead of opening the card');
+  assert.ok(APP.includes('onName={setCardFor}') && APP.includes('{minimalBar} <HoldAwake /> {viewerCard}') && APP.includes("{view === 'assets' && viewerCard}"), 'the card is not on the dock and the Chat dock screen');
+  assert.ok(APP.includes("ask={(payload) => (system.actions as any).profileCard('viewer', payload)}"));
+  const card = read('../../web/components/ViewerCard.tsx');
+  assert.ok(card.includes("onClick={() => { onMention(chat.user); onClose(); }} data-viewer-card-mention"), 'the card has no Reply');
+  assert.ok(card.includes("const login = chat.platform === 'twitch' ? (chat.login || (/^") && card.includes('+$/.test(chat.user) ? chat.user.toLowerCase()'), 'the shoutout does not use the login');
+  assert.ok(card.includes('return createPortal('), 'the card can be cut off by the dock');
+  assert.ok(card.includes("if (e.key === 'Escape') onClose();"));
+  for (const k of ['viewerCardOpen', 'viewerCardSince', 'viewerCardStreams', 'viewerCardLines', 'viewerCardMention', 'viewerCardShoutout']) {
+    assert.equal(read('../../web/constants.ts').split(`    ${k}: '`).length - 1, 2, `${k} is not in both languages`);
+  }
+});
+
+test('the dock points out somebody arriving, beside their name, and the stream never does', () => {
+  const row = read('../../web/components/ChatMessageRow.tsx');
+  const app = read('../../web/App.tsx');
+  const canvas = read('../../web/components/CanvasStage.tsx');
+  const words = read('../../web/constants.ts');
+  const minimal = read('../../web/ss-minimal.css');
+  assert.ok(row.includes('arrivals = false'), 'arrival tags are on unless a surface asks');
+  assert.ok(row.includes('const arrived = arrivals ? arrivalWords(chat, t) : null;'));
+  assert.equal(row.split('{arrival}').length - 1, 2, 'the tag is not beside the name in both custom layouts');
+  assert.ok(row.includes('data-chat="arrival" data-arrival={chat.arrival}'));
+  assert.ok(row.includes("days < 60") && row.includes('Math.floor(days / 30)'), 'under two months it says days, past that months');
+  assert.ok(app.includes('          arrivals\n') || app.includes('          arrivals\r\n'), 'the dock does not ask for arrival tags');
+  assert.ok(!canvas.includes('arrivals'), 'the chat on stream shows arrival tags');
+  assert.ok(DOCK_CHAT_CSS.includes('[data-chat="arrival"] {') && DOCK_CHAT_CSS.includes('[data-chat="arrival"][data-arrival="back"]'));
+  assert.ok(minimal.includes('[data-chat="arrival"] {') && minimal.includes('[data-chat="arrival"][data-arrival="back"]'));
+  const es = words.indexOf("es: {") > 0 ? words.indexOf("es: {") : words.lastIndexOf('chatArrivalFirst:');
+  for (const key of ['chatArrivalFirst', 'chatArrivalFirstTip', 'chatArrivalBack', 'chatArrivalBackTip', 'chatArrivalDays', 'chatArrivalMonths']) {
+    assert.equal(words.split(`${key}:`).length - 1, 2, `${key} is not in both languages once`);
+  }
+  assert.ok(words.includes("chatArrivalFirst: 'Primera vez'") || words.includes('chatArrivalFirst: "Primera vez"'));
+  assert.ok(es > 0);
+});
+
+test("a viewer's card darkens the chat behind it rather than hiding it", () => {
+  const ui = read('../../web/ss-ui.css');
+  const rule = '.fixed[data-viewer-card-backdrop] { background-color: color-mix(in srgb, var(--ss-void) 60%, transparent) !important; }';
+  assert.ok(ui.includes(rule), 'the card backdrop is a flat void again');
+  assert.ok(ui.indexOf(rule) > ui.indexOf('.fixed[class*="bg-black/"] { background-color: var(--ss-void) !important; }'), 'the flat-void rule comes after the card and wins');
+  assert.ok(read('../../web/components/ViewerCard.tsx').includes('data-viewer-card-backdrop'));
+});
+
+const sendSuggest = await import('../../../shared/send-suggest.js');
+
+test('the chat box suggests who talked lately after an @, and the commands that answer after a !', () => {
+  const { suggest, take, wordAt, bareName } = sendSuggest;
+  const lines = [
+    { platform: 'twitch', user: 'Perejil', userId: '1' },
+    { platform: 'youtube', user: '@José', userId: 'a' },
+    { platform: 'twitch', user: 'Perejil', userId: '1' },
+    { platform: 'twitch', user: 'Simon', userId: '9', isBroadcaster: true },
+    { platform: 'twitch', user: 'Elbot', userId: '8', isBot: true },
+    { platform: 'tiktok', user: 'superpere', userId: '3' },
+  ];
+  const command = (id, triggers, over = {}) => ({ id, name: id, triggers, enabled: true, permissions: { anyone: true }, ...over });
+  const commands = [
+    command('salta', ['!skip', '!siguiente']), command('off', ['!skoff'], { enabled: false }), command('lonely', ['!sklonely']),
+    command('mine', ['!skmine'], { permissions: { broadcaster: true } }), command('bare', ['skbare']),
+  ];
+  const actions = ['salta', 'off', 'mine', 'bare'].map((id) => ({ enabled: true, trigger: { type: 'command_trigger', config: { commandId: id } } }));
+  const ask = (text, over = {}) => suggest({ text, caret: text.length, lines, commands, actions, ...over });
+  const words = (found) => (found?.items || []).map((i) => i.insert);
+
+  assert.deepEqual(words(ask('hola @')), ['@Perejil', '@José', '@superpere'], 'each once, newest first, without our own accounts');
+  assert.deepEqual(words(ask('@pere')), ['@Perejil', '@superpere'], 'a name that starts so comes before one that has it inside');
+  assert.deepEqual(words(ask('@jose')), ['@José'], 'accents and the @ of a YouTube handle get in the way');
+  assert.deepEqual(words(ask('@sim')), []);
+  assert.deepEqual(words(ask('@sim', { isMod: true })), ['@Simon'], 'a moderator can mention the streamer');
+  assert.equal(ask('correo a@per'), null, 'an address is not a mention');
+  assert.equal(ask('@perejil '), null);
+  assert.equal(bareName('@handle'), 'handle');
+
+  assert.deepEqual(words(ask('!sk')), ['!skip', '!skmine'], 'one that is off, has no action or has no ! is offered');
+  assert.deepEqual(words(ask('!sk', { isMod: true })), ['!skip'], 'a moderator is offered a command kept from them');
+  assert.deepEqual(words(ask('!sig')), ['!siguiente'], 'its other words are not found');
+  assert.equal(ask('!skip'), null, 'a command typed whole is still offered');
+  assert.equal(ask('mira !sk'), null, 'a command runs only as the first word');
+
+  const mid = suggest({ text: 'oye @per que tal', caret: 8, lines, commands, actions });
+  assert.deepEqual(take('oye @per que tal', mid, mid.items[0]), { text: 'oye @Perejil que tal', caret: 13 });
+  assert.equal(wordAt('', 0), null);
+});
+
+test('the dock and the Chat dock screen share that box, and Enter sends unless the arrows picked one', () => {
+  const box = read('../../web/components/SendBox.tsx');
+  const app = read('../../web/App.tsx');
+  const view = read('../../web/components/views/ChatDockView.tsx');
+  const words = read('../../web/constants.ts');
+  assert.ok(app.includes('<SendBox boxRef={chatInputRef}') && view.includes('<SendBox boxRef={inputRef}'));
+  assert.ok(app.includes('const name = bareName(who);'), 'a tap on a YouTube name writes two @');
+  assert.ok(box.includes("(e.key === 'Enter' && active >= 0)"), 'Enter takes a suggestion nobody picked');
+  assert.ok(box.includes('[focused, hidden, disabled, value, caret, from.commands, from.actions, from.isMod]'), 'a new message reorders the list under a tap');
+  assert.ok(box.includes('onMouseDown={(e) => e.preventDefault()}'), 'a tap on a suggestion closes the keyboard');
+  for (const key of ['suggestNames', 'suggestCommands', 'suggestTab']) assert.equal(words.split(`${key}:`).length - 1, 2, `${key} is not in both languages once`);
+});
+
+const chatFilter = await import('../../../shared/chat-filter.js');
+
+test('the dock can show one platform, only what mentions you, or only questions', () => {
+  const { filterLines, mentions, asksSomething, nameList, NO_FILTER, filterOn } = chatFilter;
+  const line = (id, platform, msg, over = {}) => ({ id, platform, user: 'x', msg, ...over });
+  const lines = [
+    line(1, 'twitch', 'Bueno simon me ir\u00e9 a comer'), line(2, 'twitch', '@I_Am_Streamer hola'), line(3, 'youtube', 'qu\u00e9 juego es?'),
+    line(4, 'twitch', 'mira https://youtu.be/watch?v=1'), line(5, 'tiktok', '???'), line(6, 'twitch', '!cancion?'), line(7, 'youtube', '!pregunta cuando vuelves'),
+    line(8, 'twitch', 'les gusta, simon?', { isBroadcaster: true }), line(9, 'twitch', 'simon?', { isBot: true }), line(10, 'twitch', '', { isEvent: true }),
+  ];
+  const ids = (f, o) => filterLines(lines, f, { names: ['I_Am_Streamer', 'Sim\u00f3n'], questionWord: '!pregunta', ...o }).map((l) => l.id);
+  assert.equal(filterLines(lines, NO_FILTER), lines, 'without a filter the list is made again for nothing');
+  assert.equal(filterOn(NO_FILTER), false);
+  assert.deepEqual(ids({ platform: 'youtube', kind: '' }), [3, 7]);
+  assert.deepEqual(ids({ platform: 'twitch', kind: '' }), [1, 2, 4, 6, 8, 9, 10], 'a platform on its own leaves nothing of it out');
+  assert.deepEqual(ids({ platform: '', kind: 'mentions' }), [1, 2]);
+  assert.deepEqual(ids({ platform: '', kind: 'questions' }), [3, 7], 'a link, bare marks or another command is taken for a question');
+  assert.deepEqual(ids({ platform: 'twitch', kind: 'questions' }), []);
+  assert.deepEqual(ids({ platform: '', kind: 'questions' }, { isMod: true }), [3, 7, 8], 'a moderator does not see what the streamer asks');
+  assert.equal(mentions('hola simonetta', ['simon']), false);
+  assert.equal(mentions('hola', ['', 's']), false);
+  assert.equal(asksSomething('\u00bfvienes ma\u00f1ana'), true);
+  assert.deepEqual(nameList(' @Simon, ,Sim\u00f3n ,x'), ['Simon', 'Sim\u00f3n']);
+});
+
+test('a filtered chat always says so, with the way back, and no filter outlives the page', () => {
+  const part = read('../../web/components/ChatFilter.tsx');
+  const view = read('../../web/components/views/ChatDockView.tsx');
+  const words = read('../../web/constants.ts');
+  for (const page of [APP, view]) for (const piece of ['<ChatFilterBar state={chatFilter}', '<ChatFilterButton state={chatFilter}', '<ChatFilterEmpty t={t} />', 'chatFilter.shown.map(']) assert.ok(page.includes(piece), `${piece} is missing`);
+  assert.ok(part.includes('onClick={() => setFilter(NO_FILTER)}'));
+  // Its menu is placed by the footer, so a narrow OBS dock does not cut it off.
+  assert.ok(part.includes('w-64 max-w-full') && part.includes('<div ref={box} data-chat-filter='));
+  assert.ok(APP.includes('className="relative mt-2 pt-3') && view.includes('className={`relative min-h-24'));
+  assert.equal(part.split('localStorage.setItem(').length - 1, 1, 'the filter itself is kept over a reload');
+  for (const key of ['chatFilter', 'chatFilterFrom', 'chatFilterAll', 'chatFilterShow', 'chatFilterEverything', 'chatFilterMentions', 'chatFilterQuestions', 'chatFilterNames', 'chatFilterNamesToo', 'chatFilterOnly', 'chatFilterClear', 'chatFilterNone']) {
+    assert.equal(words.split(` ${key}:`).length - 1, 2, `${key} is not in both languages once`);
+  }
+});

@@ -150,6 +150,8 @@ export interface ChatMessageRowProps {
   t: any;
   /** Clicking a name. No-op wherever there is nothing to type into. */
   onMention?: (name: string) => void;
+  /** Tapping a name where it opens who they are (the dock's viewer card) instead: given, it takes the place of onMention. */
+  onName?: (chat: ChatMessage) => void;
   /*
     Whether messages expire on this surface.
 
@@ -168,9 +170,28 @@ export interface ChatMessageRowProps {
     a language at all, so it drew them in English.
   */
   onStream?: boolean;
+  /** Point out somebody arriving (chat.arrival): the streamer's own dock only, never what viewers see. */
+  arrivals?: boolean;
 }
 
-export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, autoHide = false, onStream = false }: ChatMessageRowProps) => {
+/** "First time" or "Back after 45 days", and what it means, for a line somebody arrived with. */
+export function arrivalWords(chat: ChatMessage, t: any): { tag: string; tip: string } | null {
+  if (chat.arrival === 'first') return { tag: t.chatArrivalFirst || 'First time', tip: t.chatArrivalFirstTip || 'Their first message here: say hi' };
+  if (chat.arrival !== 'back') return null;
+  const days = Math.max(1, Number(chat.awayDays) || 0);
+  const away = days < 60
+    ? (t.chatArrivalDays || '{n} days').replace('{n}', String(days))
+    : (t.chatArrivalMonths || '{n} months').replace('{n}', String(Math.floor(days / 30)));
+  return {
+    tag: (t.chatArrivalBack || 'Back after {time}').replace('{time}', away),
+    tip: (t.chatArrivalBackTip || 'Their first message in {time}').replace('{time}', away),
+  };
+}
+
+export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, onName, autoHide = false, onStream = false, arrivals = false }: ChatMessageRowProps) => {
+  // A name opens their card where there is one, and starts a reply where there is not.
+  const tapName = () => (onName ? onName(chat) : onMention(chat.user));
+  const nameTitle = onName ? (t.viewerCardOpen || 'Who is this?') : t.replyTo;
   /*
     How long a message has left, worked out once and not on every draw. The
     page redraws all the time, and handing a running fade a shorter wait each
@@ -413,14 +434,20 @@ export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, a
 
       const name = (
         <span
-          onClick={() => onMention(chat.user)}
-          title={t.replyTo}
+          onClick={tapName}
+          title={nameTitle}
           className={`cursor-pointer hover:underline font-bold truncate ${nameSource !== 'layout' ? '' : 'text-zinc-100'}`} data-chat="user"
           style={userStyle}
         >
           {chat.user}{inline ? (settings.nameSeparator || '') : ''}
         </span>
       );
+
+      // Somebody arriving, beside their name: the dock only (the arrivals prop), so the streamer knows who to greet.
+      const arrived = arrivals ? arrivalWords(chat, t) : null;
+      const arrival = arrived ? (
+        <span className="inline-flex items-center shrink-0 select-none px-1.5 rounded text-[10px] font-bold uppercase tracking-wide bg-amber-300 text-zinc-900" data-chat="arrival" data-arrival={chat.arrival} title={arrived.tip}>{arrived.tag}</span>
+      ) : null;
 
       const time = showTime ? (
         // Pushed to the end when it belongs on the right, in either layout.
@@ -436,11 +463,12 @@ export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, a
 
       if (inline) {
         return (
-          <div key={chat.id} className={`group flex items-baseline gap-1.5 p-2 rounded-xl hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="custom" data-chat-rank={rank || undefined} style={rowWithRank}>
+          <div key={chat.id} className={`group flex items-baseline gap-1.5 p-2 rounded-xl hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="custom" data-chat-rank={rank || undefined} data-chat-arrival={arrived ? chat.arrival : undefined} style={rowWithRank}>
             {avatar}
             {timeLeft && time}
             {marksFirst && marks}
             {name}
+            {arrival}
             {!marksFirst && marks}
             <span className="flex-1 min-w-0 break-words text-zinc-300" data-chat="text" style={commonStyle}>{message}</span>
             {!timeLeft && time}
@@ -449,13 +477,14 @@ export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, a
       }
 
       return (
-        <div key={chat.id} className={`group flex items-start gap-3 p-3 rounded-2xl hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="custom" data-chat-rank={rank || undefined} style={rowWithRank}>
+        <div key={chat.id} className={`group flex items-start gap-3 p-3 rounded-2xl hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="custom" data-chat-rank={rank || undefined} data-chat-arrival={arrived ? chat.arrival : undefined} style={rowWithRank}>
           {avatar}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               {timeLeft && time}
               {marksFirst && marks}
               {name}
+              {arrival}
               {!marksFirst && marks}
               {!timeLeft && time}
             </div>
@@ -465,10 +494,10 @@ export const ChatMessageRow = ({ chat, idx, settings, t, onMention = () => {}, a
       );
     }
 
-    if (settings.chatTheme === 'compact') { return ( <div key={chat.id} className={`group flex items-baseline gap-2 py-0.5 px-2 hover:bg-white/5 rounded-sm transition-colors ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="compact" data-chat-rank={rank || undefined} style={rowWithRank}> {showTime && (<span className="text-[10px] font-mono text-zinc-600 shrink-0 select-none" data-chat="time">{timeText(chat)}</span>)} <div className="flex items-center gap-1 shrink-0 select-none" data-chat="marks"> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-4 h-4 rounded-full" data-chat="avatar" alt="" /> )} {settings.showPlatformIcons && <PlatformMark platform={chat.platform} size={10} />} {renderRankBadges(chat, 10)} </div> <div className="flex-1 break-words leading-snug"> <span onClick={() => onMention(chat.user)} title={t.replyTo} className={`cursor-pointer hover:underline font-bold mr-1 ${nameSource !== 'layout' ? '' : 'text-zinc-300'}`} data-chat="user" style={userStyle}> {chat.user}: </span> <span className="text-zinc-300" data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </span> </div> </div> ); }
-    if (settings.chatTheme === 'retro') { return ( <div key={chat.id} className={`mb-4 relative group ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="retro" data-chat-rank={rank || undefined} style={{ animationDuration: rowStyle.animationDuration, ...vars, ...(rankColour ? { ['--chat-rank' as any]: rankColour } : {}) }}> <div className="bg-[#e5e7eb] p-1.5 rounded-md border-b-4 border-r-4 border-[#9ca3af]" style={rowStyle}> <div className="flex items-center justify-between px-1 mb-1"> <div className="flex items-center gap-2"> <span className="flex items-center shrink-0 select-none" data-chat="marks"><span className="w-3 h-3 rounded-full border border-black block" style={{ backgroundColor: (PLATFORMS as any)[chat.platform]?.colour || '#ff0050' }}></span></span> <span onClick={() => onMention(chat.user)} title={t.replyTo} className={`cursor-pointer hover:underline font-black font-mono uppercase tracking-tight ${nameSource !== 'layout' ? '' : 'text-zinc-800'}`} data-chat="user" style={userStyle}> {chat.user} </span> </div> {showTime && (<span className="font-mono text-[9px] text-zinc-600 font-bold bg-zinc-200 px-1 rounded" data-chat="time">{timeText(chat)}</span>)} </div> <div className="bg-[#18181b] p-2.5 rounded-sm border-2 border-[#27272a] shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)]"> <div className="flex gap-2"> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-8 h-8 rounded-none border border-zinc-600 shrink-0" data-chat="avatar" alt="Pix" style={{imageRendering: 'pixelated'}} /> )} <div className={`font-mono text-zinc-200 leading-snug break-words`} data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </div> </div> </div> <div className="absolute -bottom-1 left-4 w-8 h-1 bg-[#8b5cf6] rounded-b-md opacity-80"></div> </div> </div> ); }
+    if (settings.chatTheme === 'compact') { return ( <div key={chat.id} className={`group flex items-baseline gap-2 py-0.5 px-2 hover:bg-white/5 rounded-sm transition-colors ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="compact" data-chat-rank={rank || undefined} style={rowWithRank}> {showTime && (<span className="text-[10px] font-mono text-zinc-600 shrink-0 select-none" data-chat="time">{timeText(chat)}</span>)} <div className="flex items-center gap-1 shrink-0 select-none" data-chat="marks"> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-4 h-4 rounded-full" data-chat="avatar" alt="" /> )} {settings.showPlatformIcons && <PlatformMark platform={chat.platform} size={10} />} {renderRankBadges(chat, 10)} </div> <div className="flex-1 break-words leading-snug"> <span onClick={tapName} title={nameTitle} className={`cursor-pointer hover:underline font-bold mr-1 ${nameSource !== 'layout' ? '' : 'text-zinc-300'}`} data-chat="user" style={userStyle}> {chat.user}: </span> <span className="text-zinc-300" data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </span> </div> </div> ); }
+    if (settings.chatTheme === 'retro') { return ( <div key={chat.id} className={`mb-4 relative group ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="retro" data-chat-rank={rank || undefined} style={{ animationDuration: rowStyle.animationDuration, ...vars, ...(rankColour ? { ['--chat-rank' as any]: rankColour } : {}) }}> <div className="bg-[#e5e7eb] p-1.5 rounded-md border-b-4 border-r-4 border-[#9ca3af]" style={rowStyle}> <div className="flex items-center justify-between px-1 mb-1"> <div className="flex items-center gap-2"> <span className="flex items-center shrink-0 select-none" data-chat="marks"><span className="w-3 h-3 rounded-full border border-black block" style={{ backgroundColor: (PLATFORMS as any)[chat.platform]?.colour || '#ff0050' }}></span></span> <span onClick={tapName} title={nameTitle} className={`cursor-pointer hover:underline font-black font-mono uppercase tracking-tight ${nameSource !== 'layout' ? '' : 'text-zinc-800'}`} data-chat="user" style={userStyle}> {chat.user} </span> </div> {showTime && (<span className="font-mono text-[9px] text-zinc-600 font-bold bg-zinc-200 px-1 rounded" data-chat="time">{timeText(chat)}</span>)} </div> <div className="bg-[#18181b] p-2.5 rounded-sm border-2 border-[#27272a] shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)]"> <div className="flex gap-2"> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-8 h-8 rounded-none border border-zinc-600 shrink-0" data-chat="avatar" alt="Pix" style={{imageRendering: 'pixelated'}} /> )} <div className={`font-mono text-zinc-200 leading-snug break-words`} data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </div> </div> </div> <div className="absolute -bottom-1 left-4 w-8 h-1 bg-[#8b5cf6] rounded-b-md opacity-80"></div> </div> </div> ); }
     // Default 'modern'
-    return ( <div key={chat.id} className={`group flex items-start gap-3 p-3 rounded-2xl transition-all duration-200 hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="modern" data-chat-rank={rank || undefined} style={rowWithRank}> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-8 h-8 rounded-lg shadow-sm border border-white/5 shrink-0" data-chat="avatar" alt="Avatar" /> )} <div className="flex-1 min-w-0"> <div className="flex items-center gap-2 mb-1"> <span className="flex items-center gap-1 shrink-0 select-none" data-chat="marks">{settings.showPlatformIcons && <PlatformMark platform={chat.platform} size={12} />} {renderRankBadges(chat, 12)}</span> <span onClick={() => onMention(chat.user)} title={t.replyTo} className={`cursor-pointer hover:underline font-black uppercase tracking-tight truncate ${nameSource !== 'layout' ? '' : 'text-zinc-100'}`} data-chat="user" style={userStyle}> {chat.user} </span> {showTime && (<span className="text-[9px] font-mono font-bold text-zinc-600 whitespace-nowrap select-none" data-chat="time">{timeText(chat)}</span>)} </div> <div className={`leading-relaxed text-zinc-300 break-words`} data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </div> </div> </div> );
+    return ( <div key={chat.id} className={`group flex items-start gap-3 p-3 rounded-2xl transition-all duration-200 hover:bg-white/5 ${animClass}`} data-chat="row" data-chat-platform={chat.platform} data-chat-kind="modern" data-chat-rank={rank || undefined} style={rowWithRank}> {settings.showAvatars && chat.avatar && ( <img src={chat.avatar} className="w-8 h-8 rounded-lg shadow-sm border border-white/5 shrink-0" data-chat="avatar" alt="Avatar" /> )} <div className="flex-1 min-w-0"> <div className="flex items-center gap-2 mb-1"> <span className="flex items-center gap-1 shrink-0 select-none" data-chat="marks">{settings.showPlatformIcons && <PlatformMark platform={chat.platform} size={12} />} {renderRankBadges(chat, 12)}</span> <span onClick={tapName} title={nameTitle} className={`cursor-pointer hover:underline font-black uppercase tracking-tight truncate ${nameSource !== 'layout' ? '' : 'text-zinc-100'}`} data-chat="user" style={userStyle}> {chat.user} </span> {showTime && (<span className="text-[9px] font-mono font-bold text-zinc-600 whitespace-nowrap select-none" data-chat="time">{timeText(chat)}</span>)} </div> <div className={`leading-relaxed text-zinc-300 break-words`} data-chat="text" style={commonStyle}> {parseMessageWithEmotes(chat.msg, chat.emotes, settings.emoteSize, (chat as any).names)} </div> </div> </div> );
   };
 
   /**

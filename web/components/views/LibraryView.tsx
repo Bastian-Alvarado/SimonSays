@@ -27,6 +27,7 @@ import { liveLayout } from '../../../shared/live-layout.js';
 import { lookWords, themeWords } from '../../../shared/looks-es.js';
 import { userThemeCss, newPieceId, THEME_PIECE_TYPES, themeFromLayout, themeFonts, themeFile, readThemeFile } from '../../../shared/user-themes.js';
 import { fontFamilyName } from '../../../shared/chat-style.js';
+import { FontsPanel } from '../FontsPanel';
 import { httpBase, apiFetch } from '../../hooks/useBackend';
 import { forgetCustomFonts } from '../../hooks/useCustomFonts';
 import { ThemePieceEditor } from '../ThemePieceEditor';
@@ -572,7 +573,8 @@ export const LibraryView = ({ layouts, setLayouts, system, readOnly = false, t }
       const used = new Set(themeFonts(theme).map((f: any) => f.family));
       const fonts: { file: string; data: string }[] = [];
       for (const asset of await uploadedFonts()) {
-        if (!used.has(fontFamilyName(asset.name))) continue;
+        // Every file of a family the theme names (each weight), or one named by its file, as before.
+        if (!used.has((asset as any).family) && !used.has(fontFamilyName(asset.name))) continue;
         const res = await fetch(`${httpBase()}${asset.url}`);
         if (res.ok) fonts.push({ file: asset.name, data: toBase64(await res.arrayBuffer()) });
       }
@@ -1359,6 +1361,9 @@ export const LibraryView = ({ layouts, setLayouts, system, readOnly = false, t }
           </div>
         </div>
       )}
+
+      {/* The uploaded fonts, as families (components/FontsPanel.tsx): what each draws, and adding more. */}
+      {!searching && !open && <FontsPanel readOnly={readOnly} t={t} />}
 
       {/* The way back, and what searching turned up. */}
       {(open || searching) && (

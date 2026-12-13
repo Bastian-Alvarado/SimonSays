@@ -259,6 +259,11 @@ export const useStreamSystem = () => {
   const [transparentBackground, setTransparentBackground] = useState(false);
   const [dockBackgroundColor, setDockBackgroundColor] = useState(
     () => localStorage.getItem('chat_dock_bg') || '#09090b');
+  /*
+    Regular or Minimal (web/ss-minimal.css). Never kept in a browser: it only
+    follows the server, so the dock in OBS and the one on a phone wear the same.
+  */
+  const [dockStyle, setDockStyle] = useState<'regular' | 'minimal'>('regular');
   const [senderRole, setSenderRole] = useState<'main' | 'bot'>(
     () => (localStorage.getItem('chat_sender_role') as 'main' | 'bot') || 'main');
   // Where the dock's box sends: Twitch, YouTube or both. Per device, like who it sends as.
@@ -287,7 +292,7 @@ export const useStreamSystem = () => {
   const chatLocal: Record<string, any> = {
     chatTheme, fontSize, usernameFontSize, emoteSize, messageGap, animations,
     showAvatars, showEvents, showPlatformIcons, showRankBadges, colorUsername,
-    transparentBackground, dockBackgroundColor, eventPlatforms, highlightRanks,
+    transparentBackground, dockBackgroundColor, dockStyle, eventPlatforms, highlightRanks,
   };
   const chatSetters: Record<string, (v: any) => void> = {
     chatTheme: setChatTheme as any,
@@ -303,6 +308,7 @@ export const useStreamSystem = () => {
     colorUsername: setColorUsername,
     transparentBackground: setTransparentBackground,
     dockBackgroundColor: setDockBackgroundColor,
+    dockStyle: setDockStyle as any,
     eventPlatforms: setEventPlatforms as any,
     highlightRanks: setHighlightRanks as any,
   };
@@ -982,7 +988,7 @@ export const useStreamSystem = () => {
     history: (op: string, payload: Record<string, any> = {}) => request(C2S.HISTORY, { ...payload, op }),
     /** The Points screen: 'settings', 'post_shop', 'give' ({ uid, amount }), 'board' (server/engine/points.js). */
     points: (op: string, payload: Record<string, any> = {}) => request(C2S.POINTS, { ...payload, op }),
-    /** The profile card: 'settings' or 'preview' (server/engine/profile-card.js). */
+    /** The profile card: 'settings', 'preview', or 'viewer' ({ platform, userId }: the dock's card for a name tapped) (server/engine/profile-card.js). */
     profileCard: (op: string, payload: Record<string, any> = {}) => request(C2S.PROFILE_CARD, { ...payload, op }),
     /** Highlights: 'settings' or 'test' (server/engine/highlights.js). */
     highlights: (op: string, payload: Record<string, any> = {}) => request(C2S.HIGHLIGHTS, { ...payload, op }),
@@ -1012,6 +1018,8 @@ export const useStreamSystem = () => {
     events: (payload: Record<string, any>) => request(C2S.EVENTS, payload),
     // One press moves the mark and marks everything above it done.
     planGoto: (id: string) => send(C2S.PLAN_GOTO, { id }),
+    /** One step added from the dock's Plan panel, at the end or as the next one. Awaited, so the dock can say why not. */
+    planAdd: (text: string, where: 'end' | 'next') => request(C2S.PLAN_ADD, { text, where }),
     /** Save the plan under a name, load a saved one, or forget one. Awaited, so the screen can say why it did not. */
     planSaved: (payload: { op: 'save' | 'load' | 'delete'; name?: string; id?: string }) => request(C2S.PLAN_SAVED, payload),
     /** Regulars, crews and the Discord call, for the Who's on screen. Awaited, so the screen can say why not. */
@@ -1407,6 +1415,8 @@ export const useStreamSystem = () => {
     /** The PNGtuber microphone: change a setting, keep the meter coming, or pull a face now. */
     setMic: (settings: any) => send(C2S.MIC, { settings }),
     micMeter: () => send(C2S.MIC, { op: 'meter' }),
+    /** A few seconds of the microphone's levels, for setting the marks from your voice. */
+    micListen: (ms: number) => request(C2S.MIC, { op: 'listen', ms }),
     avatarFace: (face: string, seconds = 5) => send(C2S.MIC, { op: 'face', face, seconds }),
     avatarDress: (what: 'outfit' | 'hat', name: string, minutes = 5) => send(C2S.MIC, { op: 'dress', what, name, minutes }),
     // Every avatar on screen does something once: drinks a glass of water.
@@ -1445,6 +1455,8 @@ export const useStreamSystem = () => {
     clearSyncLog: () => send(C2S.ROLE_SYNC, { op: 'clear_log' }),
     /** Somebody on YouTube to link: seen in its chat by name, or a channel by @handle / id. */
     findYoutube: (query: string) => request(C2S.ROLE_SYNC, { op: 'find_youtube', query }),
+    /** People seen on your TikTok by name or @handle; with check, the @handle asked of TikTok (role-sync findTiktok). */
+    findTiktok: (query: string, check = false) => request(C2S.ROLE_SYNC, { op: 'find_tiktok', query, check }),
     /** Everybody following on Twitch, newest first, with how many there are and whether all were listed. */
     listTwitchFollowers: (): Promise<{ followers: { id: string; login: string; name: string; followedAt: number; avatar: string }[]; total: number; complete: boolean }> =>
       request(C2S.ROLE_SYNC, { op: 'twitch_followers' }),
@@ -1696,6 +1708,8 @@ export const useStreamSystem = () => {
   return {
     data: {
       plan: (snapshot as any).plan,
+      // Changes when a font is added or taken away on the server (engine/fonts.js).
+      fontsVersion: (snapshot as any).fontsVersion ?? null,
       // The pages open now, by kind, and how many are inside OBS (server/api/ws.js countSurfaces).
       surfaces: (snapshot as any).surfaces || null,
       // The server's version (shared/version.js), beside this page's own.
@@ -1852,6 +1866,7 @@ export const useStreamSystem = () => {
       colorUsername, setColorUsername: chatSetter('colorUsername', setColorUsername, () => colorUsername),
       transparentBackground, setTransparentBackground: chatSetter('transparentBackground', setTransparentBackground, () => transparentBackground),
       dockBackgroundColor, setDockBackgroundColor: chatSetter('dockBackgroundColor', setDockBackgroundColor, () => dockBackgroundColor),
+      dockStyle, setDockStyle: chatSetter('dockStyle', setDockStyle, () => dockStyle),
       senderRole, setSenderRole,
       sendTo, setSendTo,
       relayConfig: snapshot.relayConfig as RelayConfig,

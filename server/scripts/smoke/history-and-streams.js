@@ -263,3 +263,46 @@ test('OBS found already streaming starts a stream, and found stopped ends it', (
   assert.equal(endedByStatus, true, 'OBS connecting again, not streaming, did not end the stream');
   assert.equal(sessions.streamNow(), null);
 });
+
+// ---------------------------------------------------------------- somebody arriving (the dock's "first time here")
+
+const heard = [];
+const hear = (c) => heard.push({ user: c.user, arrival: c.arrival, awayDays: c.awayDays });
+bus.on(EVENTS.CHAT, hear);
+say({ platform: 'youtube', user: 'NuevaYT', userId: 'UCh-arrive-1' });
+say({ platform: 'youtube', user: 'NuevaYT', userId: 'UCh-arrive-1', msg: 'otra vez' });
+// Twitch says itself who is new to the channel: a line it does not call a first is somebody from before SimonSays kept a history.
+say({ platform: 'twitch', user: 'Veterano', userId: 'h-arrive-old', raw: { 'first-msg': false } });
+say({ platform: 'twitch', user: 'NuevoTW', userId: 'h-arrive-new', raw: { 'first-msg': '1' } });
+say({ platform: 'tiktok', user: 'SinTag', userId: 'h-arrive-tt' });
+say({ platform: 'twitch', user: 'Streamer', userId: 'h-arrive-me', isBroadcaster: true });
+say({ platform: 'twitch', user: 'Elbot', userId: 'h-arrive-bot', isBot: true });
+say({ platform: 'discord', user: 'EnDiscord', userId: '990000000000000077' });
+bus.off(EVENTS.CHAT, hear);
+const DAY = 24 * 3_600_000;
+const backLine = { platform: 'youtube', user: 'NuevaYT', userId: 'UCh-arrive-1' };
+const backSoon = history.arrivalOf(backLine, Date.now() + 10 * DAY);
+const backLate = history.arrivalOf(backLine, Date.now() + 45 * DAY + 60_000);
+// A listener added first still runs after one added with bus.first.
+const order = [];
+bus.on('smoke:order', () => order.push('on'));
+bus.first('smoke:order', (p) => { order.push('first'); p.stamped = true; });
+let sawStamp = false;
+bus.on('smoke:order', (p) => { sawStamp = p.stamped === true; });
+bus.emit('smoke:order', {});
+
+test('a line somebody arrives with says so, before anything sends it on: first words ever, or back after a long time', () => {
+  const by = (u) => heard.filter((h) => h.user === u).map((h) => h.arrival || null);
+  assert.deepEqual(by('NuevaYT'), ['first', null], JSON.stringify(heard));
+  assert.deepEqual(by('Veterano'), [null], 'Twitch said they had talked before, and the line was called a first');
+  assert.deepEqual(by('NuevoTW'), ['first']);
+  assert.deepEqual(by('SinTag'), ['first']);
+  assert.deepEqual(by('Streamer'), [null], 'the streamer arriving in their own chat');
+  assert.deepEqual(by('Elbot'), [null], 'the bot arriving');
+  assert.deepEqual(by('EnDiscord'), [null], 'a Discord channel line is not somebody arriving on stream');
+  assert.equal(backSoon, null, 'ten days away is not a return');
+  assert.deepEqual(backLate, { arrival: 'back', awayDays: 45 });
+  assert.equal(history.BACK_AFTER_DAYS, 30);
+  assert.deepEqual(order, ['first', 'on']);
+  assert.equal(sawStamp, true, 'a bus.first listener ran after the ordinary ones');
+});

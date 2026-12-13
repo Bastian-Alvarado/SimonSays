@@ -2,6 +2,31 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.6.0] — 2026-12-13
+
+- The dock has a second style, Minimal: one window, flat parts and the quieter Simon Systems colours, with everything still in it. Pick Regular or Minimal on the Chat dock screen; every dock, the deck page and the screen's preview change with it.
+- TikTok profile pictures no longer go broken after a stream. SimonSays keeps a tiny copy of each viewer's picture (64 px, a couple of KB), checks it for changes at most once a day, after midnight, and deletes it once that viewer has not been seen for a week. A picture that is already gone shows the event's icon in the Events dock instead of a broken image.
+- YouTube’s own chat emojis, like the pink waving hand, now show as pictures in the dock and on stream instead of their :code: words. SimonSays knows 57 of them; one it does not know yet still shows as its code.
+- The dock’s Plan tab can add a step: type it and press Add for the end of the plan, or turn on Up next to put it straight after the current step. A moderator can add one too. A full plan says so, with how many steps it holds.
+- The dock’s button back to the newest message says how many arrived while you were scrolled up again. It stopped counting once the dock held its 200 messages, so on a real stream it only ever said Jump to newest. Past the 200 it keeps it says 200+.
+- Tapping a name in the dock (or on the Chat dock screen) opens who they are: when they were first seen, the streams they came to and their streak, their messages, level, points, what they gave and the giveaways they won, every account linked to them, and their last lines in the dock. Reply starts a message to them, as a tap did before, and a Twitch line has a Shoutout button. A moderator’s dock has it too.
+- The dock tags somebody arriving, beside their name: “First time” on their first message ever, and “Back after 45 days” on their first after a month or more away, so you know who to greet. On Twitch it goes by Twitch’s own word on who is new to the channel, which covers the time before SimonSays kept a history; on YouTube, TikTok and Kick by the viewer history. Only in the dock, never on stream, and never for your own accounts.
+- The chat box suggests as you type: an @ lists the people who talked lately, and a ! at the start lists your commands that are on and do something. Tap one, or press Tab for the first or the arrows for another; Enter still sends what you typed. Escape puts the list away. A moderator’s dock has it too, with the commands moderators may use.
+- Replying to a YouTube viewer whose name already starts with @ no longer writes two.
+- The dock’s chat has a filter: one platform, only what mentions you, or only questions, and both at once (questions from YouTube, say). Mentions go by your names on each platform, with an @ or without, and you can add others people call you. While it is on, a line above the box says what is shown, with a button back to everything; it is off again when the dock is reopened.
+- Linking a TikTok account on the Role Management screen lists the people seen on your TikTok, with their pictures, found by name or @handle (fancy letters and accents do not matter). Somebody not seen yet can be added by their exact @handle or a link to their profile: it is checked on TikTok first, so a typo no longer links nobody, and capitals no longer keep it from matching their chat.
+- Uploaded fonts are known by the family, weight and slant written inside the file: the Regular, Bold and Italic files of one family are one font, each drawn at its own weight. Layers saved with the old file-given names still draw.
+- Fonts can be added several at a time, or as the .zip a font site hands out: the font files in it are kept, licences and previews are skipped, and a font file that cannot be used is named.
+- Looks has a Fonts list: each family drawn in its own letters, its weights, a delete for the whole family, and a warning when it cannot draw accents, ñ or ¿ ¡. When two files share a weight, the one that draws more letters is used, on cards too.
+- A font that is added or deleted draws on every open page, OBS's included, straight away, without a reload.
+- A PNGtuber layer's faces work again: Add a face kept no row, as a face without its pictures yet was thrown away. Two faces can no longer share a name, and a new one never takes the name of one still there.
+- Faces you named yourself on a PNGtuber layer ("gg", "rage") get a button on the Avatar & mic screen and are suggested in the "Avatar: show a face" step.
+- The Avatar & mic screen no longer marks a webcam as a microphone, and the layer's picture buttons say what they do.
+- The Avatar & mic screen can set both marks from your voice: press Set them from my voice, stay quiet, talk, then shout (or skip it), a few seconds each. The marks it finds show on the meter to check against your voice and are kept with Use these. It says when your voice was barely heard or is close to the room's noise.
+- The Avatar & mic screen's moves fold into a group per avatar, with the built-in avatar's (and your house avatar's) open, and a search box once there are many.
+- A PNGtuber layer can have a Talking softly picture and a Loud one, for the mouth a little open and wide open, used with your microphone when the layer has them.
+- The PNGtuber screen is now called Avatar & mic, as it sets the microphone for the pixel avatar too and tries every avatar's faces and moves. Searching the menu for "PNGtuber" still finds it.
+
 ## [3.5.0] — 2026-12-05
 
 - The Android app has the SimonSays look: the dashboard's windows, keys, colours and fonts, with a status panel that turns amber while starting and red when it stops.

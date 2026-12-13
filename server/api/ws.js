@@ -876,6 +876,7 @@ async function handleMessage(ws, raw) {
         if (op === 'clear_log') { roleSync.clearLog(); return reply({ ok: true }); }
         // Somebody on YouTube, to link by hand: seen in chat, or an @handle / channel id.
         if (op === 'find_youtube') return reply(await roleSync.findYoutube(payload?.query));
+        if (op === 'find_tiktok') return reply(await roleSync.findTiktok(payload?.query, { check: payload?.check === true }));
         // Everybody following on Twitch, to pick from instead of spelling a name.
         if (op === 'twitch_followers') return reply(await twitch.listFollowers());
         throw new Error(`unknown role sync operation "${op}"`);
@@ -887,7 +888,7 @@ async function handleMessage(ws, raw) {
         return reply(await engine.store.twitchExtras(payload));
 
       case C2S.MIC:
-        return reply(engine.store.mic(payload));
+        return reply(await engine.store.mic(payload));
 
       case C2S.SCHEDULE_EVENTS:
         return reply(await scheduleEvents.control(payload));
@@ -1069,6 +1070,10 @@ async function handleMessage(ws, raw) {
       case C2S.PLAN_GOTO:
         broadcast(S2C.CONFIG_PATCH, { plan: engine.store.planGoto(payload?.id) });
         break;
+
+      // One step added from the dock: appended, never the whole plan sent back. Awaited, so the dock can say why not.
+      case C2S.PLAN_ADD:
+        return reply(engine.store.planAdd(payload));
 
       // Save the plan under a name, load one, forget one. What changes reaches every surface on its own.
       case C2S.PLAN_SAVED:

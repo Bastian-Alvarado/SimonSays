@@ -27,7 +27,7 @@ const DROIDCAM_OPS_WITH_VALUE = [
 import { SortMode, sortForDisplay } from '../../utils';
 import { YOUTUBE_CATEGORIES } from '../../../shared/youtube-categories.js';
 import { DiscordPicksProvider, useDiscordPicks, textChannels, pingableRoles } from '../DiscordPicks';
-import { AVATAR_EXPRESSIONS_LIST, AVATAR_DRESS_WORDS, AVATAR_ACTIONS_LIST } from '../../../shared/avatar.js';
+import { AVATAR_EXPRESSIONS_LIST, AVATAR_DRESS_WORDS, AVATAR_ACTIONS_LIST, pngtuberFaceNames } from '../../../shared/avatar.js';
 import { REMOTE_SEATS } from '../../../shared/run.js';
 import { useDragOrder, DragGrip, DragOrder } from '../../hooks/useDragOrder';
 import { CallPersonSelect } from '../CallPersonSelect';
@@ -128,7 +128,7 @@ const overlayStep = (type: string) => OVERLAY_STEPS.find((s) => s.type === type)
 const isOverlayStep = (type: string) => type === 'omnibar_set' || type === 'text_layer_set' || type === 'goal_change' || type === 'deaths_change' || type === 'timer_control' || type === 'countdown_control' || type === 'layout_switch' || type === 'remote_on_screen' || type === 'question_add' || type.startsWith('players_') || type.startsWith('poll_') || type.startsWith('run_') || type.startsWith('plan_');
 
 /** A layout as the text layer step needs it: its name, and its text layers — and the scene type it fills. */
-type LayoutRef = { id: string; name?: string; sceneType?: string; layers?: { uid: string; type: string; config?: { text?: string } }[] };
+type LayoutRef = { id: string; name?: string; sceneType?: string; layers?: { uid: string; type: string; config?: { text?: string; expressions?: { name: string; idle?: string; talking?: string }[] } }[] };
 
 /** A scene type, as the layout step and trigger name one (server/engine/scene-types.js). */
 type SceneTypeRef = { id: string; name: string };
@@ -1562,6 +1562,8 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                             <input type="text" list="avatar-faces" value={step.config.face ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'face', e.target.value)} placeholder="happy" className={runInput} />
                             <datalist id="avatar-faces">
                                 {AVATAR_EXPRESSIONS_LIST.map((f: string) => <option key={f} value={f} />)}
+                                {/* The faces PNGtuber layers have by names of their own. */}
+                                {pngtuberFaceNames(layouts).map((f) => <option key={`layer-${f}`} value={f} />)}
                             </datalist>
                         </div>
                         <div className="space-y-1">
