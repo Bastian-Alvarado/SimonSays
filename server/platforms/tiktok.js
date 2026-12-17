@@ -47,6 +47,7 @@ import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-co
 import { collection } from '../core/store.js';
 import { bus, EVENTS, normaliseChat, normaliseEvent } from '../core/bus.js';
 import { defaultNameColour } from '../../shared/platforms.js';
+import { withTiktokEmojis, unknownTiktokCodes } from '../../shared/tiktok-emojis.js';
 import { createLogger } from '../core/logger.js';
 import { config } from '../config.js';
 import { faceFor } from '../engine/avatar-cache.js';
@@ -358,18 +359,31 @@ function firstTime(d) {
   return true;
 }
 
+/* Emoji codes nobody has listed yet, each said once in the log, so they can be added to shared/tiktok-emojis.js. */
+const codesSaid = new Set();
+function noteUnknownCodes(msg) {
+  for (const code of unknownTiktokCodes(msg)) {
+    if (codesSaid.has(code) || codesSaid.size >= 100) continue;
+    codesSaid.add(code);
+    log.info(`a TikTok comment has [${code}], which may be an emoji this version does not know`);
+  }
+}
+
 function wireEvents(conn) {
   // Only the connection kept speaks: one replaced or let go says nothing more.
   const on = (event, fn) => conn.on(event, (d) => { if (conn === connection) fn(d); });
   on(WebcastEvent.CHAT, (d) => {
     if (!firstTime(d)) return;
+    // v2 renamed `comment` to `content`.
+    const said = d.content ?? d.comment ?? '';
+    noteUnknownCodes(said);
     bus.emit(EVENTS.CHAT, normaliseChat({
       platform: 'tiktok',
       id: d.common?.msgId || undefined,
       user: nameOf(d),
       userId: idOf(d),
-      // v2 renamed `comment` to `content`.
-      msg: d.content ?? d.comment ?? '',
+      // TikTok's own emojis come as words in brackets (shared/tiktok-emojis.js).
+      msg: withTiktokEmojis(said),
       avatar: avatarOf(d),
       isMod: Boolean(d.userIdentity?.isModeratorOfAnchor),
       isSub: Boolean(d.userIdentity?.isSubscriberOfAnchor),

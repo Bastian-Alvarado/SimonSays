@@ -27,13 +27,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
-import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { createLogger } from '../core/logger.js';
 import { collection } from '../core/store.js';
 import { refusal } from '../core/refusal.js';
 import { config } from '../config.js';
 import { cardFonts, emojiAsset, CARD_FACES } from './welcome-card.js';
+import { drawTree } from './card-text.js';
 import { cleanCaption, cleanInset, bannerDrawn } from '../../shared/discord-pages.js';
 import { pictureKind, webpFirstFrame } from './picture-still.js';
 
@@ -129,8 +129,9 @@ const AT = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
  * What goes over the banner, laid out at this size: a satori tree. `inset` is
  * the picture inside, ready to draw ({ src, width, height } as it is, and
  * where and how big). With `background`, the banner itself is drawn under it all.
+ * `fonts` are the faces there are to draw with (cardFonts).
  */
-export function bannerTree({ caption, inset }, width, height, background = null) {
+export function bannerTree({ caption, inset }, width, height, fonts, background = null) {
   const children = [];
   if (background) children.push({ type: 'img', props: { src: background, width, height, style: { position: 'absolute', left: 0, top: 0, width, height } } });
   if (inset) {
@@ -150,7 +151,7 @@ export function bannerTree({ caption, inset }, width, height, background = null)
   };
   if (caption) {
     const fontSize = Math.max(8, Math.round((height * caption.size) / 100));
-    const known = CARD_FACES.includes(caption.font) || cardFonts().some((f) => f.name === caption.font);
+    const known = CARD_FACES.includes(caption.font) || fonts.some((f) => f.name === caption.font);
     const words = {
       type: 'div',
       props: {
@@ -195,11 +196,14 @@ export function bannerTree({ caption, inset }, width, height, background = null)
   return { type: 'div', props: { style, children } };
 }
 
-const svgOf = (tree, width, height) => satori(tree, { width, height, fonts: cardFonts(), loadAdditionalAsset: emojiAsset });
+async function svgOf(parts, width, height, background = null) {
+  const fonts = await cardFonts();
+  return drawTree(bannerTree(parts, width, height, fonts, background), { width, height, fonts, loadAdditionalAsset: emojiAsset });
+}
 
 /** What goes over a moving banner, see-through around it, as RGBA with colour not multiplied by how solid it is. */
 async function overPixels(parts, width, height) {
-  const rendered = new Resvg(await svgOf(bannerTree(parts, width, height), width, height), { fitTo: { mode: 'original' } }).render();
+  const rendered = new Resvg(await svgOf(parts, width, height), { fitTo: { mode: 'original' } }).render();
   const px = new Uint8Array(rendered.pixels);
   // resvg hands colour multiplied by alpha; laying it over wants it as it is.
   for (let i = 0; i < px.length; i += 4) {
@@ -260,7 +264,7 @@ async function draw(block, load, key, { preview = false } = {}) {
   let frames = 1;
   if (picture.ext === 'png' || picture.ext === 'jpg') {
     const background = `data:${picture.type};base64,${Buffer.from(picture.data).toString('base64')}`;
-    const png = new Resvg(await svgOf(bannerTree(parts, width, height, background), width, height), { fitTo: { mode: 'original' } }).render().asPng();
+    const png = new Resvg(await svgOf(parts, width, height, background), { fitTo: { mode: 'original' } }).render().asPng();
     name = `${DRAWN_PREFIX}${key}.png`;
     fs.writeFileSync(drawnFile(name), png);
   } else {

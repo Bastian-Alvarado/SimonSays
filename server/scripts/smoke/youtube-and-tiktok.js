@@ -481,6 +481,9 @@ const tkGhostHeard = tkChats.includes('fantasma');
 const tkWas = tkMade.filter((c) => !c.closed)[0];
 if (tkWas) tkChat(tkWas, 'm3b', 'el nuevo');
 const tkNewHeard = tkChats.includes('el nuevo');
+// TikTok's own emojis, sent as words in brackets.
+if (tkWas) tkChat(tkWas, 'm3c', 'hola [heart][Wave] [nolaconozco]');
+const tkEmojiLine = tkChats.at(-1);
 // Disconnect: the connection kept says nothing more, and stays let go.
 await tiktokMod.disconnect();
 if (tkWas) tkChat(tkWas, 'm4', 'despues de desconectar');
@@ -511,6 +514,17 @@ await tiktokMod.disconnect();
 obsSays(false, false);
 bus.off?.(EVENTS.CHAT, tkOnChat);
 tiktokMod.useConnectionFactory(null);
+
+const { TIKTOK_EMOJIS, withTiktokEmojis, unknownTiktokCodes } = await import('../../../shared/tiktok-emojis.js');
+test('a TikTok emoji code arrives as an emoji, and a word it does not know stays as written', () => {
+  assert.equal(tkEmojiLine, 'hola ❤️👋 [nolaconozco]');
+  assert.ok(Object.keys(TIKTOK_EMOJIS).length >= 46);
+  for (const [code, emoji] of Object.entries(TIKTOK_EMOJIS)) assert.match(emoji, /^\p{RGI_Emoji}$/v, `${code} is not one emoji`);
+  assert.deepEqual(unknownTiktokCodes('[heart] [nueva] [12] texto'), ['nueva']);
+  // Not a code: an object's own words, a tag with spaces, nothing at all.
+  assert.equal(withTiktokEmojis('[constructor] [Clan X] [] [heart'), '[constructor] [Clan X] [] [heart');
+  assert.equal(withTiktokEmojis(undefined), '');
+});
 
 test('TikTok keeps one connection: Connect twice makes one, and each message is heard once', () => {
   assert.equal(tkKept.length, 1, `${tkKept.length} connections were kept`);

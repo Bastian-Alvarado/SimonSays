@@ -27,9 +27,10 @@ import { createLogger } from '../core/logger.js';
 import { config } from '../config.js';
 import { cascadeCard, cleanCard, fillCardText, DEFAULT_CARD } from '../../shared/card-css.js';
 import { fontFamilyName } from '../../shared/chat-style.js';
-import { FONT_EXTENSIONS, infoOfFile, faceKey, betterFace } from './fonts.js';
+import { FONT_EXTENSIONS, infoOfFile, faceKey, betterFace, withoutVariations } from './fonts.js';
 import { drawableDataUrl } from './picture-still.js';
 import { pickLine } from '../../shared/pick-line.js';
+import { readyTexts, fitLine } from './card-text.js';
 
 const log = createLogger('welcome-card');
 const require = createRequire(import.meta.url);
@@ -37,12 +38,13 @@ const require = createRequire(import.meta.url);
 /*
   The faces a card can use, by the names a stylesheet writes. Each is the one
   the dashboard and overlays bundle, so a look written for an overlay reads the
-  same on a card. Latin-ext as well for Montserrat, the default, so a name with
-  ł or ş does not come out as boxes.
+  same on a card. Montserrat, the default, has its other alphabets as well, so a
+  name with ł or ş, or in Cyrillic, is drawn in it. What none of them has comes
+  from the computer's own fonts (card-text.js).
 */
 const FACES = [
   // 300 for words on a banner: thin and large, the way a MEE6 banner writes them.
-  ['Montserrat', 'montserrat', [300, 400, 600, 800, 900], ['latin', 'latin-ext']],
+  ['Montserrat', 'montserrat', [300, 400, 600, 800, 900], ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'vietnamese']],
   ['Baloo 2', 'baloo-2', [600, 700, 800], ['latin']],
   ['Chakra Petch', 'chakra-petch', [600, 700], ['latin']],
   ['VT323', 'vt323', [400], ['latin']],
@@ -60,7 +62,8 @@ function bundledFonts() {
     for (const weight of weights) {
       for (const subset of subsets) {
         const file = path.join(dir, 'files', `${pkg}-${subset}-${weight}-normal.woff`);
-        if (fs.existsSync(file)) bundled.push({ name, data: fs.readFileSync(file), weight, style: 'normal' });
+        // A name of its own for each alphabet: of two files with one name, satori only ever looks in the first.
+        if (fs.existsSync(file)) bundled.push({ name: subset === 'latin' ? name : `${name} ${subset}`, data: fs.readFileSync(file), weight, style: 'normal' });
       }
     }
   }
@@ -73,11 +76,38 @@ function bundledFonts() {
   picked for a card. Satori reads TTF, OTF and WOFF but not WOFF2: a family
   uploaded only as WOFF2 is listed as such, for the editor to say so rather
   than drawing in the wrong face. The folder is looked at on every card —
-  an upload shows up at once — and each file read once.
+  an upload shows up at once — and each version of a file read once.
 */
 const UPLOADED_EXTS = ['.ttf', '.otf', '.woff'];
-const fontFiles = new Map();
-function uploadedFonts() {
+const fontFiles = new Map(); // file → { key, data }
+
+/**
+ * An uploaded font's bytes, ready to draw with; null when it cannot be.
+ * Satori reads every font it is given, so a single one it cannot read would
+ * leave every card undrawn, whatever font the card uses: each is tried on a
+ * word of its own first.
+ */
+async function uploadedFont(name) {
+  const file = path.join(config.assetsDir, name);
+  let key;
+  try {
+    const stat = fs.statSync(file);
+    key = `${stat.size}:${stat.mtimeMs}`;
+    const kept = fontFiles.get(name);
+    if (kept?.key === key) return kept.data;
+    const data = withoutVariations(fs.readFileSync(file));
+    await satori({ type: 'div', props: { children: 'Aa' } }, { width: 40, height: 40, fonts: [{ name: 'trial', data, weight: 400, style: 'normal' }] });
+    fontFiles.set(name, { key, data });
+    return data;
+  } catch (err) {
+    // Said once for each version of the file, not on every card.
+    if (key) fontFiles.set(name, { key, data: null });
+    log.warn(`cards are drawn without the font ${name}, which cannot be read: ${err.message}`);
+    return null;
+  }
+}
+
+async function uploadedFonts() {
   let names = [];
   try { names = fs.readdirSync(config.assetsDir); } catch { return { fonts: [], woff2Only: [] }; }
   const fonts = [];
@@ -93,19 +123,18 @@ function uploadedFonts() {
     const family = info?.family || legacy;
     if (ext === '.woff2') { woff2.add(family); continue; }
     if (!UPLOADED_EXTS.includes(ext)) continue;
-    if (!fontFiles.has(file)) {
-      try { fontFiles.set(file, fs.readFileSync(path.join(config.assetsDir, file))); } catch { continue; }
-    }
+    const data = await uploadedFont(file);
+    if (!data) continue;
     usable.add(family);
     if (!faces.has(family)) faces.set(family, []);
     // Two files for one weight: the one that draws more letters, as the pages pick (engine/fonts.js).
-    const face = { name: file, family, data: fontFiles.get(file), weight: info?.weight || 400, italic: Boolean(info?.italic), missing: info?.missing || '' };
+    const face = { name: file, family, data, weight: info?.weight || 400, italic: Boolean(info?.italic), missing: info?.missing || '' };
     const list = faces.get(family);
     const same = list.findIndex((f) => faceKey(f) === faceKey(face));
     if (same < 0) list.push(face);
     else if (betterFace(face, list[same]) < 0) list[same] = face;
     // A card saved with the old, file-given name draws as it did: that one file at every weight.
-    if (legacy !== family) for (const weight of [400, 700, 900]) fonts.push({ name: legacy, data: fontFiles.get(file), weight, style: 'normal' });
+    if (legacy !== family) for (const weight of [400, 700, 900]) fonts.push({ name: legacy, data, weight, style: 'normal' });
   }
   for (const [family, list] of faces) {
     for (const f of list) fonts.push({ name: family, data: f.data, weight: f.weight, style: f.italic ? 'italic' : 'normal' });
@@ -117,6 +146,8 @@ function uploadedFonts() {
       fonts.push({ name: family, data: near.data, weight, style: 'normal' });
     }
   }
+  // Marked, so that a letter is only taken from one of these when nothing plainer has it (card-text.js).
+  for (const f of fonts) f.uploaded = true;
   return { fonts, woff2Only: [...woff2].filter((f) => !usable.has(f)) };
 }
 
@@ -173,8 +204,15 @@ export async function pictureData(src) {
 */
 async function loadAdditionalAsset(code, segment) {
   if (code !== 'emoji') return [];
-  const points = [...segment].map((c) => c.codePointAt(0).toString(16)).filter((h) => h !== 'fe0f').join('-');
-  return (await pictureData(`https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/${points}.svg`)) || [];
+  const all = [...segment].map((c) => c.codePointAt(0).toString(16));
+  const short = all.filter((h) => h !== 'fe0f').join('-');
+  // Emoji joined into one (❤️‍🔥) mostly keep the "as a picture" mark in their file's name; the others never do.
+  const names = all.includes('200d') && all.includes('fe0f') ? [all.join('-'), short] : [short];
+  for (const name of names) {
+    const data = await pictureData(`https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/svg/${name}.svg`);
+    if (data) return data;
+  }
+  return [];
 }
 
 const el = (type, style, props = {}, children) => ({ type, props: { ...props, style, 'data-card': props['data-card'], children } });
@@ -224,7 +262,7 @@ function applyChoices(c, styles, member) {
 }
 
 /** The faces a card can be drawn in — the bundled ones and any uploaded — and the emoji loader: for other cards drawn the same way (the profile card). */
-export const cardFonts = () => [...bundledFonts(), ...uploadedFonts().fonts];
+export const cardFonts = async () => [...bundledFonts(), ...(await uploadedFonts()).fonts];
 export const emojiAsset = loadAdditionalAsset;
 
 /** A Discord emoji written as <:name:id>, as the picture Discord serves for it. */
@@ -261,6 +299,31 @@ async function layerElements(c, context) {
 }
 
 /**
+ * The card's lines, none of them running off it: [[part, text, style]]. The
+ * name is kept to one line, made smaller for a long one. The other two wrap,
+ * as they are often sentences, so only a word too long for the line counts.
+ * How much room there is comes from laying the card out with one letter in each.
+ */
+async function fitLines(lines, c, styles, options) {
+  if (!lines.length) return [];
+  const beside = !String(styles.card.flexDirection || 'row').startsWith('column');
+  const text = { ...styles.text, alignItems: 'stretch', ...(beside ? { flexGrow: 1 } : { alignSelf: 'stretch' }) };
+  // Stretched as well, or a line set beside its edge (a title in a pill) would have only its own width.
+  const room = {};
+  await satori(el('div', styles.card, {}, [
+    ...(c.showAvatar ? [el('div', styles.avatar, {})] : []),
+    el('div', text, {}, lines.map(([part]) => el('div', { ...styles[part], alignSelf: 'stretch' }, { 'data-card': part }, 'A'))),
+  ]), { width: c.width, height: c.height, ...options, onNodeDetected: (n) => { const part = n.props?.['data-card']; if (part) room[part] = n.width; } });
+  const out = [];
+  for (const [part, said] of lines) {
+    const longest = part === 'name' ? said : said.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a), '');
+    const fit = await fitLine(longest, styles[part], room[part], options);
+    out.push(part === 'name' ? [part, fit.text, fit.style] : [part, said.replace(longest, () => fit.text), { ...fit.style, whiteSpace: styles[part].whiteSpace ?? 'normal' }]);
+  }
+  return out;
+}
+
+/**
  * Draw a card for somebody.
  *   member   { name, avatar, roleColour, accentColour, banner }   who it is about
  *   context  { server, count, boosts, id, serverIcon }             for the placeholders and the server's icon
@@ -280,9 +343,12 @@ export async function renderCard(card, member = {}, context = {}, { format = 'pn
   };
   const { styles, ignored } = cascadeCard(c.css, { ...c.cssVars, ...theirs }, DEFAULT_STYLES);
   applyChoices(c, styles, member);
-  const fill = (text) => fillCardText(text, { name: member.name || 'Someone', ...context }).trim();
+  const { fonts: uploaded, woff2Only } = await uploadedFonts();
+  // A name of nothing but invisible letters: the one they sign in with, then.
+  const shown = member.name && (await readyTexts([member.name], [...bundledFonts(), ...uploaded])).texts[0].trim();
+  const name = (shown ? member.name : member.username) || 'Someone';
+  const fill = (text) => fillCardText(text, { name, ...context }).trim();
 
-  const { fonts: uploaded, woff2Only } = uploadedFonts();
   const notes = [];
   if (c.font && !CARD_FACES.includes(c.font) && !uploaded.some((f) => f.name === c.font)) {
     notes.push(woff2Only.includes(c.font) ? 'font-woff2' : 'font-missing');
@@ -296,9 +362,12 @@ export async function renderCard(card, member = {}, context = {}, { format = 'pn
     layerElements(c, context),
   ]);
   // Each written one alternative per line, one of them picked for this card (shared/pick-line.js).
-  const texts = [['title', fill(pickLine(c.title))], ['name', fill(pickLine(c.name))], ['subtitle', fill(pickLine(c.subtitle))]]
-    .filter(([, text]) => text)
-    .map(([part, text]) => el('div', styles[part], { 'data-card': part }, text));
+  const lines = [['title', fill(pickLine(c.title))], ['name', fill(pickLine(c.name))], ['subtitle', fill(pickLine(c.subtitle))]].filter(([, text]) => text);
+  const ready = await readyTexts([...lines.map(([, text]) => text), ...c.layers.map((l) => (l.kind === 'emoji' ? l.emoji : ''))], [...bundledFonts(), ...uploaded]);
+  const options = { fonts: ready.fonts, loadAdditionalAsset };
+  const drawable = lines.map(([part], i) => [part, ready.texts[i].trim()]).filter(([, text]) => text);
+  const fitted = await fitLines(drawable, c, styles, options);
+  const texts = fitted.map(([part, text, style]) => el('div', style, { 'data-card': part }, text));
 
   const children = [];
   if (background) children.push(el('img', styles.background, { 'data-card': 'background', src: background }));
@@ -315,8 +384,7 @@ export async function renderCard(card, member = {}, context = {}, { format = 'pn
   const svg = await satori(el('div', styles.card, { 'data-card': 'card' }, children), {
     width: c.width,
     height: c.height,
-    fonts: [...bundledFonts(), ...uploaded],
-    loadAdditionalAsset,
+    ...options,
   });
   if (format === 'svg') return { svg, ignored, notes };
   const png = new Resvg(svg, { fitTo: { mode: 'original' } }).render().asPng();

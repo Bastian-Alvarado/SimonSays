@@ -2,6 +2,13 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [3.6.1] — 2026-12-17
+
+- Discord cards draw again when an uploaded font is a variable font (Oswald, for example) or cannot be read. One such font left every welcome and goodbye card out of its post.
+- Names are drawn in any alphabet on welcome, goodbye and profile cards, and in the words on banners: decorated letters (𝓢𝓽𝔂𝓵𝓮𝓭, ツ, ꧁ ꧂), Cyrillic, Japanese, Korean, Arabic, ł and ş. Missing letters come from the fonts of the computer SimonSays runs on; none are downloaded.
+- Long names are drawn smaller to fit the card instead of running off it. Joined emoji (❤️‍🔥) draw too.
+- TikTok's own emojis show as emojis in the dock, on stream and everywhere else, instead of as words like [heart] or [wave].
+
 ## [3.6.0] — 2026-12-13
 
 - The dock has a second style, Minimal: one window, flat parts and the quieter Simon Systems colours, with everything still in it. Pick Regular or Minimal on the Chat dock screen; every dock, the deck page and the screen's preview change with it.

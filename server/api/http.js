@@ -33,6 +33,7 @@ import { diagnosticsReport } from '../engine/diagnostics.js';
 import * as auth from './auth.js';
 import { faceFor } from '../engine/avatar-cache.js';
 import { youtubeEmotes } from '../../shared/youtube-emojis.js';
+import { withTiktokEmojis } from '../../shared/tiktok-emojis.js';
 
 const log = createLogger('http');
 
@@ -348,7 +349,7 @@ async function handleApi(req, res, url) {
         platform: b.platform || 'twitch',
         user: b.user || 'TestViewer',
         userId: b.userId || 'test-1',
-        msg: b.msg ?? 'Hello from the test endpoint!',
+        msg: b.platform === 'tiktok' && b.msg ? withTiktokEmojis(b.msg) : b.msg ?? 'Hello from the test endpoint!',
         color: b.color || '#9146FF',
         // Twitch's emote tag, as id → ["start-end"], to lay out emotes too.
         // A YouTube line's own emoji codes are marked as the real connection marks them.

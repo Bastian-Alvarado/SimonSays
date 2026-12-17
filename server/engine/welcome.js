@@ -298,6 +298,7 @@ export async function personFor(card, user, member, guildId, givenRoles = []) {
     .sort((a, b) => (b.position || 0) - (a.position || 0))[0];
   const person = {
     name: member?.nick || user?.global_name || user?.username || 'Someone',
+    username: user?.username || '',
     avatar,
     roleColour: top ? hex(top.color) : '',
   };
@@ -322,7 +323,10 @@ async function pictureFor(cfg, person, user, context) {
     const { png } = await renderCard(cfg.image, person, { ...context, id: user?.id });
     return { name: CARD_FILE, data: png, type: 'image/png' };
   } catch (err) {
-    log.warn(`could not draw the card: ${err.message}`);
+    // With the stack and what the card was made of: the message alone did not say which font or picture it was.
+    // The person by id, which a problem report takes out, as it cannot a name.
+    const { font, background, backdrop, layers } = cfg.image;
+    log.warn(`could not draw the card for ${user?.id || 'somebody'} (font ${font || 'of the look'}, background ${background || 'none'}, backdrop ${backdrop || 'none'}, ${layers?.length || 0} layers): ${err?.stack || err}`);
     return null;
   }
 }

@@ -134,6 +134,28 @@ export function tablesOf(b) {
   return null;
 }
 
+/**
+ * A TTF, OTF or WOFF as the cards' drawing can read it: a copy without its
+ * variations. The parser satori uses takes any font with an fvar table down
+ * ("Cannot read properties of undefined (reading '256')"), and as it parses
+ * every font it is given, one variable font among the uploads left every card
+ * undrawn. Without the table the font is its default weight, which is all the
+ * drawing could make of it anyway. The table is renamed rather than cut out,
+ * to a name that keeps the list of tables in order.
+ */
+export function withoutVariations(b) {
+  const kind = fontKind(b);
+  if (kind !== 'sfnt' && kind !== 'woff') return b;
+  const [count, first, step] = kind === 'woff' ? [b.readUInt16BE(12), 44, 20] : [b.readUInt16BE(4), 12, 16];
+  for (let at = first, i = 0; i < count && at + step <= b.length; i += 1, at += step) {
+    if (tag(b, at) !== 'fvar') continue;
+    const out = Buffer.from(b);
+    out.write('fvaz', at, 'latin1');
+    return out;
+  }
+  return b;
+}
+
 // ------------------------------------------------------------------ name, weight, slant
 
 /** One name from the name table: Windows Unicode English first, then any Windows, then Mac Roman. */
@@ -184,7 +206,7 @@ function familyWithoutStyle(name, weight, italic) {
 // ------------------------------------------------------------------ which letters it draws
 
 /** A function telling whether the font maps a character to a glyph, and to which. Null when its cmap cannot be read. */
-function glyphFinder(t) {
+export function glyphFinder(t) {
   if (!t || t.length < 4) return null;
   const n = t.readUInt16BE(2);
   const subs = [];

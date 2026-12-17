@@ -11,6 +11,7 @@
  */
 
 import { SCRIPT_URL, assert, bus, fs, test } from './harness.js';
+import path from 'node:path';
 
 const cardCss = await import('../../../shared/card-css.js');
 const { CARD_LOOKS } = await import('../../../shared/card-looks.js');
@@ -85,6 +86,166 @@ test('the server draws the card as a PNG, and every look draws', () => {
   }
   assert.ok(previewed.image?.startsWith('data:image/png;base64,'), previewed.error);
   assert.deepEqual(previewed.ignored, ['.nope']);
+});
+
+// ---------------------------------------------------------------- beside fonts the drawing cannot read
+
+/** A WOFF with an fvar table put in (one axis, named by name 256), as a variable font has. */
+function variableWoff(woff) {
+  const fvar = Buffer.alloc(36);
+  fvar.writeUInt32BE(0x00010000, 0);
+  for (const [at, v] of [[4, 16], [6, 2], [8, 1], [10, 20], [12, 0], [14, 8]]) fvar.writeUInt16BE(v, at);
+  fvar.write('wght', 16, 'latin1');
+  for (const [at, v] of [[20, 400], [24, 400], [28, 700]]) fvar.writeUInt32BE(v * 65536, at);
+  fvar.writeUInt16BE(256, 34);
+  const n = woff.readUInt16BE(12);
+  const dirEnd = 44 + n * 20;
+  const head = Buffer.from(woff.subarray(0, dirEnd));
+  head.writeUInt16BE(n + 1, 12);
+  for (let i = 0; i < n; i += 1) head.writeUInt32BE(head.readUInt32BE(44 + i * 20 + 4) + 20, 44 + i * 20 + 4);
+  const entry = Buffer.alloc(20);
+  entry.write('fvar', 0, 'latin1');
+  entry.writeUInt32BE(woff.length + 20, 4);
+  entry.writeUInt32BE(36, 8);
+  entry.writeUInt32BE(36, 12);
+  // In its place in the list, which is in order.
+  let at = 44;
+  while (at < dirEnd && head.toString('latin1', at, at + 4) < 'fvar') at += 20;
+  const out = Buffer.concat([head.subarray(0, at), entry, head.subarray(at), woff.subarray(dirEnd), fvar]);
+  out.writeUInt32BE(out.length, 8);
+  out.writeUInt32BE(woff.readUInt32BE(16) + 16 + 36, 16); // the size it unpacks to
+  return out;
+}
+const variable = variableWoff(fs.readFileSync(new URL('../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff', SCRIPT_URL)));
+// One that reads as a font and fails only when it is unpacked: it says it unpacks to less than it does.
+const lying = Buffer.from(variable);
+lying.writeUInt32BE(100, 16);
+const oddFonts = [['Smoke_Variable.woff', variable], ['Smoke_Broken.ttf', Buffer.from('not really a font')], ['Smoke_Lying.woff', lying]]
+  .map(([name, data]) => [path.join(config.assetsDir, name), data]);
+fs.mkdirSync(config.assetsDir, { recursive: true });
+const { default: satori } = await import('satori');
+const asUploaded = await satori({ type: 'div', props: { children: 'x' } }, { width: 10, height: 10, fonts: [{ name: 'V', data: variable, weight: 400, style: 'normal' }] })
+  .then(() => 'drew', (err) => err.message);
+let besideOdd;
+let inVariable;
+let inPlain;
+try {
+  for (const [file, data] of oddFonts) fs.writeFileSync(file, data);
+  const plain = { enabled: true, showAvatar: false, name: 'Ana', title: '', subtitle: '' };
+  besideOdd = await card.previewCard(plain, { avatar: '' });
+  // Its family is VT323's, so the file-given name is what asks for the upload.
+  inVariable = await card.previewCard({ ...plain, font: 'Smoke Variable' }, { avatar: '' });
+  inPlain = await card.previewCard({ ...plain, font: 'VT323' }, { avatar: '' });
+} finally {
+  for (const [file] of oddFonts) fs.rmSync(file, { force: true });
+}
+
+test('an uploaded font the drawing cannot read does not take every card with it, and a variable one draws', () => {
+  assert.equal(asUploaded, "Cannot read properties of undefined (reading '256')", 'satori reads variable fonts now: withoutVariations can go');
+  assert.ok(besideOdd.image, `a card beside them did not draw: ${besideOdd.error}`);
+  assert.deepEqual(inVariable.notes, [], 'the variable font is said to be missing');
+  assert.ok(inVariable.image, inVariable.error);
+  assert.equal(inVariable.image, inPlain.image, 'not drawn in the variable font');
+  assert.notEqual(inVariable.image, besideOdd.image);
+});
+
+// ---------------------------------------------------------------- names in any alphabet, and of any length
+
+const cardText = await import('../../engine/card-text.js');
+const { smallFont } = await import('../../engine/small-font.js');
+const { tablesOf, glyphFinder } = await import('../../engine/fonts.js');
+/** A packed font as a plain .ttf, the kind a computer keeps. */
+function asTtf(woff, more = {}) {
+  const tables = Object.entries({ ...tablesOf(woff), ...more }).sort(([a], [b]) => (a < b ? -1 : 1));
+  const head = Buffer.alloc(12 + tables.length * 16);
+  head.writeUInt32BE(0x10000, 0);
+  head.writeUInt16BE(tables.length, 4);
+  const parts = [head];
+  let off = head.length;
+  tables.forEach(([tag, data], i) => {
+    head.write(tag, 12 + i * 16, 'latin1');
+    head.writeUInt32BE(off, 20 + i * 16);
+    head.writeUInt32BE(data.length, 24 + i * 16);
+    const padded = Buffer.alloc((data.length + 3) & ~3);
+    data.copy(padded);
+    parts.push(padded);
+    off += padded.length;
+  });
+  return Buffer.concat(parts);
+}
+// A computer with one font, which draws Devanagari and nothing our own faces lack besides.
+const computerFonts = fs.mkdtempSync(path.join(config.assetsDir, 'smoke-fonts-'));
+fs.writeFileSync(path.join(computerFonts, 'Lender.ttf'), asTtf(fs.readFileSync(new URL('../node_modules/@fontsource/baloo-2/files/baloo-2-devanagari-400-normal.woff', SCRIPT_URL))));
+fs.writeFileSync(path.join(computerFonts, 'Broken.ttf'), 'not a font');
+// And one that says it has a Hebrew letter, with another letter's outline for it.
+const devanagari = fs.readFileSync(new URL('../node_modules/@fontsource/baloo-2/files/baloo-2-devanagari-400-normal.woff', SCRIPT_URL));
+const oneLetter = Buffer.from(tablesOf(smallFont([[0x5d0, { d: '', width: 500 }]], 1000, (x, y) => [x, y])).cmap);
+oneLetter.writeUInt32BE(glyphFinder(tablesOf(devanagari).cmap)(0x905), oneLetter.length - 4);
+fs.writeFileSync(path.join(computerFonts, 'Hebrew.ttf'), asTtf(devanagari, { cmap: oneLetter }));
+cardText._useFontDirs([computerFonts]);
+const onlyName = async (name, more = {}) => (await card.renderCard({ enabled: true, showAvatar: false, title: '', name: '{username}', subtitle: '' }, { name, ...more }, {}, { format: 'svg' })).svg;
+const cardFaces = await card.cardFonts();
+const says = async (t) => (await cardText.readyTexts([t], cardFaces)).texts[0];
+const named = {};
+try {
+  named.blank = (await card.renderCard({ enabled: true, showAvatar: false, title: '', name: '', subtitle: '' }, {}, {}, { format: 'svg' })).svg;
+  const pill = (css) => card.renderCard({ enabled: true, css: `[data-card="title"] { ${css} }`, title: 'Bienvenido a la casa', name: '', subtitle: '' }, {}, {}, { format: 'svg' });
+  named.pill = [(await pill('align-self: flex-start;')).svg, (await pill('')).svg];
+  for (const [k, n] of Object.entries({ simon: 'Simon', polish: 'łş', cyrillic: 'Кириллица', devanagari: 'अआ', fancy: '𝓢𝓲𝓶𝓸𝓷', long: 'un_nombre_larguisimo_de_prueba_12345', endless: 'W'.repeat(300) })) named[k] = await onlyName(n);
+  named.unseen = await onlyName('\u3164\uabed', { username: 'Simon' });
+  named.says = {
+    fancy: await says('𝓢𝓽𝔂𝓵𝓮𝓭 ᴍᴀʏ 🅙🅥'), heaped: await says('A\u0337\u0336B'), own: await says('अ'), nobody: await says('a\u{1342f}b'), emoji: await says('🏳️‍⚧️❤️‍🔥1️⃣'),
+  };
+  // An uploaded display font that has the letter too, not picked for the card: the computer's own is drawn before it.
+  const upload = path.join(config.assetsDir, 'smoke-upload.ttf');
+  fs.writeFileSync(upload, asTtf(fs.readFileSync(new URL('../node_modules/@fontsource/baloo-2/files/baloo-2-devanagari-800-normal.woff', SCRIPT_URL))));
+  try {
+    const { fonts } = await cardText.readyTexts(['अ'], await card.cardFonts());
+    named.order = fonts.filter((f) => glyphFinder(tablesOf(f.data)?.cmap)?.(0x905)).map((f) => f.name === 'Lent');
+  } finally {
+    fs.rmSync(upload, { force: true });
+  }
+  // The profile card makes its name ready, and then everything on it.
+  named.once = await says('אא');
+  named.twice = await says(named.once);
+  named.size = (await cardText.fitLine('W'.repeat(40), { fontSize: 64, fontWeight: 900, fontFamily: 'Montserrat' }, 600, { fonts: cardFaces })).style.fontSize;
+} finally {
+  cardText._useFontDirs(null);
+  fs.rmSync(computerFonts, { recursive: true, force: true });
+}
+
+/** How far right the letters of a drawn name go. */
+const rightEdge = (svg) => Math.max(...[...svg.matchAll(/<path[^>]* d="([^"]+)"/g)].flatMap((m) => [...m[1].matchAll(/[ML](-?[\d.]+)[ ,]/g)].map((x) => Number(x[1]))));
+
+test('a name is drawn in any alphabet the bundled faces or this computer\'s fonts have', () => {
+  for (const k of ['polish', 'cyrillic', 'devanagari', 'fancy']) assert.ok(named[k].length > named.blank.length + 300, `${k} came out as nothing`);
+  // A letter no font has is written plainly, or left out: never a box.
+  assert.equal(named.says.fancy, 'Styled MAY JV');
+  assert.equal(named.says.own, 'अ');
+  assert.ok(named.order.length > 1, 'the uploaded font was not there to choose');
+  assert.equal(named.order.indexOf(true), 0, 'an uploaded font nobody picked comes first');
+  assert.ok(named.once.trim(), 'a Hebrew name came out as nothing');
+  assert.equal(named.twice, named.once, 'a name made ready twice was lost');
+  assert.equal(named.says.nobody, 'ab');
+  assert.equal(named.says.heaped, 'AB', 'marks heaped on a letter stayed');
+  assert.equal(named.says.emoji, '🏳️‍⚧️❤️‍🔥1');
+  assert.equal(named.fancy, named.simon);
+  // Nothing to be seen in the name: the one they sign in with.
+  assert.equal(named.unseen, named.simon);
+});
+
+test('a long name is made smaller to stay on the card, and cut short past that', () => {
+  const width = Number(/width="(\d+)"/.exec(named.long)[1]);
+  for (const k of ['simon', 'long', 'endless']) assert.ok(rightEdge(named[k]) <= width - 40, `${k} runs off the card: ${rightEdge(named[k])} of ${width}`);
+  assert.equal(named.size, 25.6, 'smaller than can be read');
+  // A title only as wide as its words (a pill) has the whole line to itself, so it is not made smaller.
+  assert.equal(rightEdge(named.pill[0]), rightEdge(named.pill[1]), 'a title in a pill was made smaller');
+});
+
+test('a card that could not be drawn is logged with where and what it was made of', () => {
+  const src = fs.readFileSync(new URL('../engine/welcome.js', SCRIPT_URL), 'utf8');
+  const line = src.split('\n').find((l) => l.includes('could not draw the card'));
+  for (const part of ['err?.stack', 'user?.id', 'font', 'background']) assert.ok(line.includes(part), `the log line leaves out ${part}`);
 });
 
 // ---------------------------------------------------------------- posted with the welcome

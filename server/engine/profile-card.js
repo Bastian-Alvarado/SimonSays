@@ -13,7 +13,6 @@
  * Discord carries a "Mi perfil" button that answers privately.
  */
 
-import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { collection } from '../core/store.js';
 import { bus, EVENTS } from '../core/bus.js';
@@ -27,6 +26,7 @@ import * as history from './viewer-history.js';
 import * as points from './points.js';
 import * as roleSync from './role-sync.js';
 import { cardFonts, emojiAsset, pictureData } from './welcome-card.js';
+import { readyTexts, fitLine, drawTree } from './card-text.js';
 
 const log = createLogger('profile');
 
@@ -130,6 +130,8 @@ export function profileLine(p) {
 // ------------------------------------------------------------ the picture
 
 const el = (type, style, children, props = {}) => ({ type, props: { ...props, style, children } });
+/** A name for a chip, cut between whole letters and emoji rather than through one. */
+const shortName = (s) => [...new Intl.Segmenter('und').segment(String(s))].slice(0, 24).map((g) => g.segment).join('');
 const text = (style, s) => el('div', { display: 'flex', ...style }, s);
 
 function stat(label, value, accent) {
@@ -147,6 +149,12 @@ export async function renderProfile(p, cfg = getProfile()) {
   const unit = p.pointsEmoji && !/^<a?:/.test(p.pointsEmoji) ? p.pointsEmoji : p.pointsName;
   const since = p.since ? new Date(p.since).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const extra = [supportLine(p.support), p.wins ? plural(p.wins, 'sorteo ganado', 'sorteos ganados') : '', since ? `desde el ${since}` : ''].filter(Boolean).join(' · ');
+  const fonts = await cardFonts();
+  // A name made only of things nothing here can draw: one of their other accounts' names, then.
+  const named = await readyTexts([p.name, ...p.accounts.map((a) => a.name)], fonts);
+  const name = named.texts.map((t) => t.trim()).find(Boolean) || '?';
+  const nameStyle = { fontSize: 40, fontWeight: 900, maxWidth: 480, overflow: 'hidden', fontFamily: 'Montserrat' };
+  const fit = await fitLine(name, nameStyle, p.rank ? 420 : 480, { fonts: named.fonts, loadAdditionalAsset: emojiAsset });
   const tree = el('div', {
     width: 900, height: 360, display: 'flex', padding: 32, gap: 32, alignItems: 'center', fontFamily: 'Montserrat',
     backgroundColor: '#0f0f14', backgroundImage: `linear-gradient(135deg, ${accent}55 0%, #0f0f14 45%, #0f0f14 100%)`, color: '#ffffff',
@@ -157,7 +165,7 @@ export async function renderProfile(p, cfg = getProfile()) {
     // Bounded: the card is 900 wide, less its padding, the picture and the gap — without it, long lines ran off the edge.
     el('div', { display: 'flex', flexDirection: 'column', width: 900 - 64 - 192 - 32, gap: 12 }, [
       el('div', { display: 'flex', alignItems: 'baseline', gap: 14 }, [
-        text({ fontSize: 40, fontWeight: 900, maxWidth: 480, overflow: 'hidden' }, p.name),
+        text(fit.style, fit.text),
         p.rank ? text({ fontSize: 20, fontWeight: 700, color: '#a1a1aa' }, `#${p.rank.rank} de ${fmt(p.rank.total)}`) : null,
       ].filter(Boolean)),
       el('div', { display: 'flex', flexDirection: 'column', gap: 6 }, [
@@ -175,14 +183,14 @@ export async function renderProfile(p, cfg = getProfile()) {
         stat('Racha', p.bestStreak > p.streak ? `${p.streak} (máx. ${p.bestStreak})` : fmt(p.streak)),
         stat('Mensajes', fmt(p.messages)),
       ]),
-      el('div', { display: 'flex', gap: 8, flexWrap: 'wrap' }, p.accounts.slice(0, 6).map((a) => el('div', {
+      el('div', { display: 'flex', gap: 8, flexWrap: 'wrap' }, p.accounts.slice(0, 6).map((a, i) => el('div', {
         display: 'flex', padding: '4px 12px', borderRadius: 9999, fontSize: 15, fontWeight: 700,
         backgroundColor: `${PLATFORM_COLOURS[a.platform] || '#52525b'}33`, border: `2px solid ${PLATFORM_COLOURS[a.platform] || '#52525b'}`,
-      }, `${PLATFORM_NAMES[a.platform] || a.platform} · ${String(a.name).slice(0, 24)}`))),
+      }, `${PLATFORM_NAMES[a.platform] || a.platform}${named.texts[i + 1].trim() ? ` · ${shortName(a.name)}` : ''}`))),
       extra ? text({ fontSize: 14, color: '#a1a1aa' }, extra) : null,
     ].filter(Boolean)),
   ]);
-  const svg = await satori(tree, { width: 900, height: 360, fonts: cardFonts(), loadAdditionalAsset: emojiAsset });
+  const svg = await drawTree(tree, { width: 900, height: 360, fonts, loadAdditionalAsset: emojiAsset });
   return new Resvg(svg, { fitTo: { mode: 'original' } }).render().asPng();
 }
 
