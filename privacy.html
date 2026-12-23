@@ -98,7 +98,7 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <article class="pv-doc" data-l="en" lang="en">
 <p class="pv-eyebrow">Privacy policy</p>
 <h1>Privacy</h1>
-<p class="pv-updated">Last updated: December 13, 2026</p>
+<p class="pv-updated">Last updated: December 23, 2026</p>
 <p class="pv-lead">SimonSays is software you run yourself, on your own computer or on a spare PC or phone on your network. There is no SimonSays account and no SimonSays service behind it, and it sends nothing to the people who make it: no analytics, no crash reports, no tracking of any kind.</p>
 
 <nav class="pv-toc" aria-label="On this page">
@@ -106,6 +106,7 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <a href="#en-keeps">What it keeps</a>
 <a href="#en-leaves">What leaves your computer</a>
 <a href="#en-youtube">YouTube</a>
+<a href="#en-community">The community page</a>
 <a href="#en-cookies">Cookies</a>
 <a href="#en-private">Keeping it private</a>
 <a href="#en-deleting">Deleting</a>
@@ -125,20 +126,32 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <ul>
 <li>their names and account ids on each platform, and which accounts are one person, when they or you link them;</li>
 <li>levels, XP, points and what they bought with them;</li>
+<li>who followed, subscribed, gave, raided or moderated in the last stream, by name, for its end credits, until the next stream begins;</li>
 <li>counts of what they did: when they were first and last seen, messages per platform, streams they took part in, bits, subs, gifts and Super Chats, giveaways won. Counts, not the messages themselves;</li>
 <li>the most recent chat messages and events, for the chat dock and the events list;</li>
 <li>a small copy of each TikTok viewer's profile picture, deleted once they have not been seen for a week, and never in a backup;</li>
-<li>questions, game requests, giveaway entries and the players list;</li>
+<li>questions, game requests, song requests (who asked for what: the ones waiting and the last 50 played), giveaway entries and the players list;</li>
+<li>quotes: what somebody said and the streamer or their moderators chose to keep, with their name and who saved it, until it is deleted;</li>
+<li>who was warned in the Twitch chat, why and by whom, for the days the streamer sets (30 at first, 90 at most);</li>
 <li>from Discord, members' ids, names and roles, where role menus, role sync, welcome messages or the call overlay need them.</li>
 </ul></li>
 <li><strong>Your streams:</strong> when each one ran, and its chapters and highlights.</li>
 <li><strong>Who signs in to the dashboard</strong>, once you switch sign-in on: you and your moderators. Their Twitch name and id, when each was last seen, and the token Twitch gave them, kept on the server and never in a backup; and a record of what each moderator changed from the dashboard (the last 500 changes, also never in a backup).</li>
+<li><strong>Who signs in to the community page</strong>, once you switch it on: see <a href="#en-community">The community page</a>.</li>
 </ul>
 
 <h2 id="en-leaves">What leaves your computer</h2>
 <p>Only what a feature you turn on needs, sent straight to that service:</p>
 <ul>
-<li><strong>Twitch, YouTube (Google), Discord and Spotify</strong>, once connected: reading chat and events, and doing what your actions ask, such as posting, changing a title, giving a role or playing a song.</li>
+<li><strong>Twitch, YouTube (Google), Discord and Spotify</strong>, once connected: reading chat and events, and doing what your actions ask, such as posting, changing a title, giving a role or playing a song. In particular:
+<ul>
+<li>when a viewer types !followage, Twitch is asked since when they, or the person they name, follow the channel; the answer is said in chat and not kept;</li>
+<li>while you are live, Twitch is asked when your next ads are;</li>
+<li>warning somebody in chat sends Twitch who and why;</li>
+<li>the channel point rewards you make, and what viewers redeemed and still waits, stay on Twitch: SimonSays shows them without saving a copy;</li>
+<li>a song request sends Spotify the words typed, never who typed them.</li>
+</ul></li>
+<li><strong>Twitch and Discord</strong>, when a viewer signs in to the community page with them: what they sent back, to check who it is.</li>
 <li><strong>TikTok LIVE</strong>, through Euler Stream (eulerstream.com), the signing service the TikTok connection relies on. It sees which TikTok LIVE is being connected to.</li>
 <li><strong>TikTok</strong> itself, when you check an @handle to link somebody's account: the @handle you typed.</li>
 <li><strong>VDO.Ninja</strong>, if you use remote players: the players' video goes through it, and the server asks it whether each seat is live.</li>
@@ -157,13 +170,29 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <li>read your channel's name and id, and find your live broadcast;</li>
 <li>read your live chat: viewers' channel names and ids, their messages, Super Chats, Super Stickers and memberships;</li>
 <li>post messages in your chat, and time out or ban viewers, when your commands and actions ask for it;</li>
-<li>change your stream's title and category, when you ask for it.</li>
+<li>change your stream's title and category, when you ask for it;</li>
+<li>read the newest comments on your latest video, only while a viewer waits to sign in to the community page with a code left there. None of those comments are kept.</li>
 </ul>
 <p>What it keeps of that is listed above, under what it keeps about your viewers. It stays on the computer running SimonSays and is not shared with anyone, the authors included. Google's own handling of your data is covered by the <a href="http://www.google.com/policies/privacy" rel="noopener" target="_blank">Google Privacy Policy</a>. By using the YouTube features you also agree to the <a href="https://www.youtube.com/t/terms" rel="noopener" target="_blank">YouTube Terms of Service</a> (see the <a href="terms.html">terms of use</a>).</p>
 <p>You can take away SimonSays's access at any time on the <a href="https://security.google.com/settings/security/permissions" rel="noopener" target="_blank">Google security settings page</a>. Signing out of YouTube in SimonSays deletes its YouTube sign-in at once; to delete what it kept about your viewers too, see Deleting below. A viewer who wants their data deleted asks the streamer whose copy holds it.</p>
 
+<h2 id="en-community">The community page</h2>
+<p>A page for the streamer's viewers, off until the streamer switches it on. Like the rest, it runs on the streamer's own machine.</p>
+<ul>
+<li><strong>Signing in:</strong> it keeps each viewer's platform, account id and name, how they signed in and when. A sign-in ends by itself after 30 days (7 for a code), is kept as a fingerprint of its key, and is never in a backup. Twitch and Discord are asked only who the viewer is: the token they send back is checked once and not kept.</li>
+<li><strong>Signing in with a code</strong> as a comment on the streamer's latest YouTube video: anybody can read that comment until its writer deletes it.</li>
+<li><strong>Linking accounts:</strong> another account is checked the same way, and the two are kept as one person.</li>
+<li><strong>Who is turned away:</strong> viewers the streamer turns away are listed by platform, id and name until they are let back. So is whoever is banned in the Twitch, YouTube or Discord chat while the page is on, until the ban ends or they are let back (there is a switch for it). Twitch is asked every 10 minutes which of those are still banned. This list is in backups.</li>
+<li><strong>What anybody who opens it can see</strong>, each with its own switch: the names of the top viewers by level, points and streams in a row; the last stream (title, games, length, the VOD, clips and songs), with nobody's name in it; and the words of the most voted posts in the streamer's Discord requests channel, without who wrote them.</li>
+<li><strong>Staying off the leaderboard:</strong> any viewer can sign in and hide themselves. They are then listed by platform and id until they change their mind, and that list is in backups.</li>
+<li><strong>Game requests:</strong> one made on the page is posted by the streamer's bot in their Discord requests channel with the viewer's name and platform, and the request board keeps which signed-in viewers voted for each one.</li>
+<li><strong>Achievements</strong> are counted from what the app already keeps, plus how many of a viewer's game requests were played and how much they bought in the shop. Only they see the list. Unless the streamer switches it off, a new one is announced in chat by name while they are live, but not for anybody hidden from the leaderboard.</li>
+</ul>
+<p>The page shows each signed-in viewer what it keeps of them.</p>
+
 <h2 id="en-cookies">Cookies</h2>
-<p>One, and only once somebody signs in: <code>ss_session</code>, which says which sign-in a browser is. No script can read it, and it goes only to your own copy of the app. Otherwise the dashboard keeps a few preferences in the browser, such as the colour theme and which server to talk to, and they stay on that device. There are no ads, no analytics and no outside scripts, and the fonts ship with the app.</p>
+<p>The dashboard sets one, and only once somebody signs in: <code>ss_session</code>, which says which sign-in a browser is. No script can read it, and it goes only to your own copy of the app. Otherwise the dashboard keeps a few preferences in the browser, such as the colour theme and which server to talk to, and they stay on that device. There are no ads, no analytics and no outside scripts, and the fonts ship with the app.</p>
+<p>The community page sets its own two, only for a viewer who signs in: <code>__Host-viewer</code>, which says which sign-in a browser is, and <code>__Host-code</code>, which holds a sign-in code for its ten minutes. No script can read them, and they go only to the page's own address.</p>
 
 <h2 id="en-private">Keeping it private</h2>
 <ul>
@@ -175,6 +204,8 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <h2 id="en-deleting">Deleting</h2>
 <ul>
 <li><strong>Levels &amp; XP</strong> can forget people after 3, 6 or 12 months away, those with a single account and no points to spend. It is off unless you choose it.</li>
+<li><strong>The community page:</strong> a viewer signs out on every device from the page, or by typing !signout in chat, and the streamer can sign anybody out. The levels, points and streaks it shows come from chat, and are deleted by the streamer.</li>
+<li><strong>Quotes</strong> are deleted one by one on the Quotes screen, and somebody's <strong>warnings</strong> are forgotten on the Twitch screen.</li>
 <li>To delete everything, stop the server and delete <code>data/</code> (and <code>assets/</code>).</li>
 <li>To end the app's access to an account, remove it on that platform: the bot from your Discord server, and the app from your connected apps on Twitch, Google and Spotify.</li>
 </ul>
@@ -188,7 +219,7 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <article class="pv-doc" data-l="es" lang="es">
 <p class="pv-eyebrow">Política de privacidad</p>
 <h1>Privacidad</h1>
-<p class="pv-updated">Última actualización: 13 de diciembre de 2026</p>
+<p class="pv-updated">Última actualización: 23 de diciembre de 2026</p>
 <p class="pv-lead">SimonSays es un software que ejecutas tú mismo, en tu propia PC o en otra PC o teléfono que tengas libre en tu red. No existe una cuenta de SimonSays ni un servicio de SimonSays detrás, y no envía nada a quienes lo crean: ni analíticas, ni reportes de fallos, ni rastreo de ningún tipo.</p>
 
 <nav class="pv-toc" aria-label="En esta página">
@@ -196,6 +227,7 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <a href="#es-keeps">Qué guarda</a>
 <a href="#es-leaves">Qué sale de tu PC</a>
 <a href="#es-youtube">YouTube</a>
+<a href="#es-community">La página de la comunidad</a>
 <a href="#es-cookies">Cookies</a>
 <a href="#es-private">Cómo mantenerlo privado</a>
 <a href="#es-deleting">Eliminar datos</a>
@@ -217,18 +249,30 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <li>niveles, XP, puntos y lo que compraron con ellos;</li>
 <li>conteos de lo que hicieron: cuándo los viste por primera y última vez, mensajes por plataforma, transmisiones en las que participaron, bits, subs, regalos y Super Chats, sorteos ganados. Conteos, no los mensajes en sí;</li>
 <li>los mensajes y eventos de chat más recientes, para el dock del chat y la lista de eventos;</li>
+<li>quién siguió, se suscribió, dio algo, hizo una raid o moderó en la última transmisión, por nombre, para sus créditos finales, hasta que empiece la siguiente transmisión;</li>
 <li>una copia pequeña de la foto de perfil de cada espectador de TikTok, que se elimina cuando pasa una semana sin aparecer, y que nunca entra en un respaldo;</li>
-<li>preguntas, solicitudes de juegos, participaciones en sorteos y la lista de jugadores;</li>
+<li>preguntas, solicitudes de juegos, peticiones de canciones (quién pidió qué: las que están esperando y las últimas 50 que sonaron), participaciones en sorteos y la lista de jugadores;</li>
+<li>citas: lo que alguien dijo y que el streamer o sus moderadores decidieron guardar, con su nombre y quién la guardó, hasta que se elimine;</li>
+<li>a quién se le dio un aviso en el chat de Twitch, por qué y quién lo dio, durante los días que fije el streamer (30 al principio, 90 como máximo);</li>
 <li>de Discord, los ids, nombres y roles de los miembros, donde los menús de roles, la sincronización de roles, los mensajes de bienvenida o el overlay de la llamada los necesiten.</li>
 </ul></li>
 <li><strong>Tus transmisiones:</strong> cuándo se hizo cada una, y sus capítulos y momentos destacados.</li>
 <li><strong>Quién inicia sesión en el panel</strong>, una vez que activas el inicio de sesión: tú y tus moderadores. Su nombre e id de Twitch, cuándo se les vio por última vez y el token que Twitch les dio, guardado en el servidor y nunca en un respaldo; y un registro de lo que cada moderador cambió desde el panel (los últimos 500 cambios, que tampoco entran en un respaldo).</li>
+<li><strong>Quién inicia sesión en la página de la comunidad</strong>, una vez que la activas: consulta <a href="#es-community">La página de la comunidad</a>.</li>
 </ul>
 
 <h2 id="es-leaves">Qué sale de tu PC</h2>
 <p>Solo lo que necesita una función que actives, enviado directamente a ese servicio:</p>
 <ul>
-<li><strong>Twitch, YouTube (Google), Discord y Spotify</strong>, una vez conectados: leer el chat y los eventos, y hacer lo que piden tus acciones, como publicar, cambiar un título, dar un rol o reproducir una canción.</li>
+<li><strong>Twitch, YouTube (Google), Discord y Spotify</strong>, una vez conectados: leer el chat y los eventos, y hacer lo que piden tus acciones, como publicar, cambiar un título, dar un rol o reproducir una canción. En particular:
+<ul>
+<li>cuando un espectador escribe !followage, se le pregunta a Twitch desde cuándo sigue el canal, él o la persona que nombre; la respuesta se dice en el chat y no se guarda;</li>
+<li>mientras estás en vivo, se le pregunta a Twitch cuándo son tus próximos anuncios;</li>
+<li>darle un aviso a alguien en el chat le envía a Twitch a quién y por qué;</li>
+<li>las recompensas por puntos del canal que creas, y lo que los espectadores canjearon y sigue pendiente, se quedan en Twitch: SimonSays las muestra sin guardar una copia;</li>
+<li>una petición de canción le envía a Spotify las palabras escritas, nunca quién las escribió.</li>
+</ul></li>
+<li><strong>Twitch y Discord</strong>, cuando un espectador inicia sesión con ellos en la página de la comunidad: lo que devolvieron, para comprobar quién es.</li>
 <li><strong>TikTok LIVE</strong>, a través de Euler Stream (eulerstream.com), el servicio de firmas en el que se apoya la conexión con TikTok. Ve a qué TikTok LIVE se está conectando.</li>
 <li><strong>TikTok</strong> mismo, cuando compruebas un @usuario para vincular la cuenta de alguien: el @usuario que escribiste.</li>
 <li><strong>VDO.Ninja</strong>, si usas jugadores remotos: el video de los jugadores pasa por allí, y el servidor le pregunta si cada asiento está en vivo.</li>
@@ -247,13 +291,29 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <li>leer el nombre y el id de tu canal, y encontrar tu transmisión en vivo;</li>
 <li>leer tu chat en vivo: los nombres e ids de canal de los espectadores, sus mensajes, Super Chats, Super Stickers y membresías;</li>
 <li>publicar mensajes en tu chat, y silenciar temporalmente o bloquear a espectadores, cuando tus comandos y acciones lo piden;</li>
-<li>cambiar el título y la categoría de tu transmisión, cuando tú lo pides.</li>
+<li>cambiar el título y la categoría de tu transmisión, cuando tú lo pides;</li>
+<li>leer los comentarios más nuevos de tu último video, solo mientras un espectador espera iniciar sesión en la página de la comunidad con un código dejado allí. Ninguno de esos comentarios se guarda.</li>
 </ul>
 <p>Lo que guarda de eso está indicado arriba, en lo que guarda sobre tus espectadores. Se queda en la PC que ejecuta SimonSays y no se comparte con nadie, ni siquiera con los autores. El tratamiento que Google da a tus datos se rige por la <a href="http://www.google.com/policies/privacy" rel="noopener" target="_blank">Política de Privacidad de Google</a>. Al usar las funciones de YouTube también aceptas las <a href="https://www.youtube.com/t/terms" rel="noopener" target="_blank">Condiciones del Servicio de YouTube</a> (consulta los <a href="terms.html">términos de uso</a>).</p>
 <p>Puedes retirarle a SimonSays el acceso en cualquier momento en la <a href="https://security.google.com/settings/security/permissions" rel="noopener" target="_blank">página de configuración de seguridad de Google</a>. Cerrar sesión de YouTube en SimonSays elimina de inmediato su inicio de sesión de YouTube; para eliminar también lo que guardó sobre tus espectadores, consulta Eliminar datos más abajo. Un espectador que quiera que se eliminen sus datos se lo pide al streamer cuya copia los tiene.</p>
 
+<h2 id="es-community">La página de la comunidad</h2>
+<p>Una página para los espectadores del streamer, desactivada hasta que el streamer la activa. Como lo demás, corre en la propia máquina del streamer.</p>
+<ul>
+<li><strong>Iniciar sesión:</strong> guarda la plataforma, el id de cuenta y el nombre de cada espectador, cómo inició sesión y cuándo. Un inicio de sesión termina solo después de 30 días (7 para un código), se guarda como una huella de su clave y nunca está en un respaldo. A Twitch y Discord solo se les pregunta quién es el espectador: el token que devuelven se comprueba una vez y no se guarda.</li>
+<li><strong>Iniciar sesión con un código</strong> como comentario en el último video de YouTube del streamer: cualquiera puede leer ese comentario hasta que quien lo escribió lo elimine.</li>
+<li><strong>Vincular cuentas:</strong> otra cuenta se comprueba de la misma forma, y las dos se guardan como una sola persona.</li>
+<li><strong>A quién se le impide la entrada:</strong> los espectadores a los que el streamer impide la entrada quedan en una lista por plataforma, id y nombre hasta que se les vuelve a dejar entrar. También queda quien sea baneado en el chat de Twitch, YouTube o Discord mientras la página está activada, hasta que el ban termine o se le vuelva a dejar entrar (hay un interruptor para eso). Cada 10 minutos se le pregunta a Twitch cuáles de esos siguen baneados. Esta lista está en los respaldos.</li>
+<li><strong>Lo que puede ver cualquiera que la abra</strong>, cada cosa con su propio interruptor: los nombres de los primeros espectadores por nivel, puntos y transmisiones seguidas; la última transmisión (título, juegos, duración, el VOD, clips y canciones), sin el nombre de nadie; y las palabras de las publicaciones más votadas en el canal de solicitudes de Discord del streamer, sin quién las escribió.</li>
+<li><strong>No aparecer en la clasificación:</strong> cualquier espectador puede iniciar sesión y ocultarse. Entonces queda en una lista por plataforma e id hasta que cambie de opinión, y esa lista está en los respaldos.</li>
+<li><strong>Solicitudes de juegos:</strong> una hecha en la página la publica el bot del streamer en su canal de solicitudes de Discord con el nombre y la plataforma del espectador, y el tablero de solicitudes guarda qué espectadores con sesión iniciada votaron por cada una.</li>
+<li><strong>Los logros</strong> se cuentan a partir de lo que la app ya guarda, más cuántas solicitudes de juegos de un espectador se jugaron y cuánto compró en la tienda. Solo cada uno ve su lista. A menos que el streamer lo desactive, un logro nuevo se anuncia en el chat por nombre mientras está en vivo, pero no el de nadie que esté oculto en la clasificación.</li>
+</ul>
+<p>La página le muestra a cada espectador con sesión iniciada lo que guarda de él.</p>
+
 <h2 id="es-cookies">Cookies</h2>
-<p>Una, y solo cuando alguien inicia sesión: <code>ss_session</code>, que indica qué inicio de sesión es un navegador. Ningún script puede leerla y solo va a tu propia copia de la app. Aparte de eso, el panel guarda unas pocas preferencias en el navegador, como el tema de color y con qué servidor hablar, y se quedan en ese dispositivo. No hay anuncios, ni analíticas, ni scripts externos, y las fuentes vienen incluidas con la app.</p>
+<p>El panel crea una, y solo cuando alguien inicia sesión: <code>ss_session</code>, que indica qué inicio de sesión es un navegador. Ningún script puede leerla y solo va a tu propia copia de la app. Aparte de eso, el panel guarda unas pocas preferencias en el navegador, como el tema de color y con qué servidor hablar, y se quedan en ese dispositivo. No hay anuncios, ni analíticas, ni scripts externos, y las fuentes vienen incluidas con la app.</p>
+<p>La página de la comunidad crea sus propias dos, solo para un espectador que inicia sesión: <code>__Host-viewer</code>, que indica qué inicio de sesión es un navegador, y <code>__Host-code</code>, que guarda un código de inicio de sesión durante sus diez minutos. Ningún script puede leerlas y solo van a la dirección propia de la página.</p>
 
 <h2 id="es-private">Cómo mantenerlo privado</h2>
 <ul>
@@ -265,6 +325,8 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
 <h2 id="es-deleting">Eliminar datos</h2>
 <ul>
 <li><strong>Niveles y XP</strong> puede olvidar a las personas tras 3, 6 o 12 meses de ausencia, siempre que tengan una sola cuenta y ningún punto por gastar. Está desactivado salvo que lo elijas.</li>
+<li><strong>La página de la comunidad:</strong> un espectador cierra sesión en todos los dispositivos desde la página, o escribiendo !signout en el chat, y el streamer puede cerrarle la sesión a cualquiera. Los niveles, puntos y rachas que muestra vienen del chat, y el streamer los elimina.</li>
+<li><strong>Las citas</strong> se eliminan una por una en la pantalla Citas, y los <strong>avisos</strong> de alguien se olvidan en la pantalla de Twitch.</li>
 <li>Para eliminar todo, detén el servidor y borra <code>data/</code> (y <code>assets/</code>).</li>
 <li>Para quitarle a la app el acceso a una cuenta, retíralo en esa plataforma: el bot de tu servidor de Discord, y la app de tus aplicaciones conectadas en Twitch, Google y Spotify.</li>
 </ul>
