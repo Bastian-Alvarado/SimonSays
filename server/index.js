@@ -29,7 +29,12 @@ import { initLevelChat } from './leveling/chat.js';
 import { initStreamSessions } from './engine/stream-sessions.js';
 import { initViewerHistory } from './engine/viewer-history.js';
 import { initPoints } from './engine/points.js';
+import { initPointsGames } from './engine/points-games.js';
 import { initProfileCard } from './engine/profile-card.js';
+import { initStreamWords } from './engine/stream-words.js';
+import { initQuotes } from './engine/quotes.js';
+import { initChatWarnings } from './engine/chat-warnings.js';
+import { initCredits } from './engine/credits.js';
 import { initHighlights } from './engine/highlights.js';
 import { initLiveDms } from './engine/live-dms.js';
 import { initRemotePlayers, aliasFor, everyAliasOf } from './engine/remote-players.js';
@@ -62,6 +67,7 @@ import { initModDecks } from './engine/mod-decks.js';
 import { initModActivity } from './engine/mod-activity.js';
 import { initTwitchMod } from './engine/twitch-mod.js';
 import { initHome } from './engine/home.js';
+import { initCommunity, stopCommunity } from './engine/community.js';
 import { modActingToken } from './api/auth.js';
 import { VERSION } from '../shared/version.js';
 
@@ -98,8 +104,13 @@ async function main() {
   initViewerHistory();
   // Points: a currency apart from XP, earned everywhere and spent in the shop.
   initPoints({ engine: engineModule });
+  initPointsGames();
   // "!perfil": a person's level, points, streams and accounts — a picture in Discord, a line elsewhere.
   initProfileCard();
+  initStreamWords();
+  initQuotes();
+  initChatWarnings();
+  initCredits();
   // The moments chat goes wild, on every platform at once: a marker, a clip, a post.
   initHighlights();
   // Going live, told privately to those who asked, with the link to where they watch.
@@ -189,6 +200,8 @@ async function main() {
     log.info('the stack is now live and does not need a browser open');
     // Started by the launcher (start.js): it waits for this before trusting a new version.
     if (process.send) process.send({ type: 'simonsays-ready', version: VERSION });
+    // The page for viewers, a program of its own on a port of its own — when the streamer turned it on.
+    initCommunity({ streamer: () => twitch.getCredentials()?.user?.display_name || twitch.getCredentials()?.login || '' });
   });
   // The launcher asking it to stop (start.js, for the tray): there is no signal for that on Windows.
   process.on('message', (m) => { if (m?.type === 'simonsays-stop') shutdown('stop'); });
@@ -214,6 +227,8 @@ function installShutdownHandlers(server) {
     // Persist before tearing down connections; an unflushed store is the one
     // piece of state we cannot rebuild.
     flushAll();
+    // Viewers first: nobody new while the rest says goodbye.
+    stopCommunity();
 
     // Don't hang forever: on a stuck socket, or a platform slow to say goodbye.
     // An update waits on this, with the overlays off, so it is seconds, not tens.

@@ -23,6 +23,7 @@ import { collection, getCollection } from '../core/store.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import * as cooldowns from './cooldowns.js';
+import * as goals from './goals.js';
 
 const log = createLogger('profiles');
 
@@ -249,6 +250,10 @@ function snapshotLive(group) {
  * not in this profile get dropped here rather than breaking a surface later.
  */
 function applyToLive(group, data) {
+  goals.learnFrom(() => putInPlace(group, data));
+}
+
+function putInPlace(group, data) {
   for (const name of group.collections) {
     if (!(name in data)) continue;
     const value = data[name];

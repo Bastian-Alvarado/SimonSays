@@ -15,6 +15,7 @@ import { bus, EVENTS, normaliseEvent } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import { config } from '../config.js';
+import { FITS, pickSong, plain, songScore, withoutChatter } from '../../shared/song-match.js';
 
 const log = createLogger('spotify');
 
@@ -355,6 +356,7 @@ async function poll() {
     progress: data.progress_ms,
     isPlaying: data.is_playing,
   };
+  next.requestedBy = askerOf(next);
 
   const changed = next.id !== prevTrackId;
   const playStateChanged = prevIsPlaying !== null && next.isPlaying !== prevIsPlaying;
@@ -448,9 +450,20 @@ let upNextSeq = 0;
 
 async function refreshUpNext() {
   const ticket = ++upNextSeq;
+  const at = Date.now();
   let next = null;
   try {
-    next = pickUpNext(await api('/me/player/queue'), track?.id);
+    const queue = await api('/me/player/queue');
+    if (ticket === upNextSeq) {
+      lastQueue = {
+        at,
+        playing: Boolean(queue?.currently_playing),
+        full: (queue?.queue || []).length >= QUEUE_READS,
+        tracks: [queue?.currently_playing, ...(queue?.queue || [])].filter(Boolean).map((t) => ({ id: t.id, name: t.name, artist: (t.artists || []).map((a) => a.name).join(', ') })),
+      };
+    }
+    next = pickUpNext(queue, track?.id);
+    if (next) next.requestedBy = askerOf(next);
   } catch (err) {
     // A queue read failing must not take Now Playing down with it: the
     // endpoint needs an active device and 404s when there is none.
@@ -630,47 +643,71 @@ function trackIdFrom(text) {
   return url ? url[1] : null;
 }
 
-/**
- * Add a track to the queue, and say what it was.
- *
- * Takes a link, a `spotify:track:` URI, or just a song name: a viewer typing
- * "!sr bohemian rhapsody" is the normal case, and passing that straight to the
- * queue endpoint as a URI simply fails. Anything that is not a link is looked
- * up first and the best match is queued.
- *
- * Returns the track so an action can announce it — which is what V2's
- * `{spotify.queuedTrack}` and `{spotify.queuedArtist}` were for.
- */
-export async function queue(input) {
-  const text = String(input ?? '').trim();
-  if (!text) return null;
+/** A song as the app keeps one, out of Spotify's own. */
+const songOf = (t) => ({
+  id: t.id,
+  name: t.name,
+  artist: (t.artists || []).map((a) => a.name).join(', '),
+  artists: (t.artists || []).map((a) => ({ id: a.id || '', name: a.name })),
+  album: t.album?.name ?? '',
+  coverUrl: t.album?.images?.at(-1)?.url ?? '',
+  durationMs: t.duration_ms || 0,
+  explicit: Boolean(t.explicit),
+  url: t.external_urls?.spotify ?? '',
+  uri: t.uri,
+});
 
+/** Enough answers for the right one to be among them: asked for one, Spotify often gives another song (shared/song-match.js). */
+const SEARCH_RESULTS = 10;
+
+/**
+ * The song somebody means: a link, a `spotify:track:` URI, or its name and
+ * artist in any order. Throws song_not_found when there is none, and
+ * song_link for a link to anything but a song.
+ */
+export async function find(input) {
+  const text = String(input ?? '').trim();
   const id = trackIdFrom(text);
   let found;
-
   if (id) {
-    found = await api(`/tracks/${id}`);
+    found = await api(`/tracks/${id}`).catch((err) => {
+      // A link to a song that is not there; anything else is Spotify's trouble, not the link's.
+      if (err.status === 400 || err.status === 404) return null;
+      throw err;
+    });
+  } else if (/^(https?:\/\/|www\.|spotify:)\S+$/i.test(text)) {
+    throw Object.assign(new Error('Spotify: not a link to a song'), { code: 'song_link' });
   } else {
-    const results = await api(`/search?q=${encodeURIComponent(text)}&type=track&limit=1`);
-    found = results?.tracks?.items?.[0] ?? null;
+    const search = async (words) => pickSong((await api(`/search?q=${encodeURIComponent(words)}&type=track&limit=${SEARCH_RESULTS}`))?.tracks?.items, words);
+    found = await search(text);
+    // Nothing like it: once more without "official video" and the like, which Spotify looks for in the names.
+    const less = withoutChatter(text);
+    if ((!found || songScore(found, text) < FITS) && less && less !== plain(text)) {
+      const again = await search(less);
+      if (again && (!found || songScore(again, less) >= FITS)) found = again;
+    }
   }
-
-  if (!found?.uri) throw new Error(`Spotify: nothing found for "${text}"`);
-
-  // A song request while Spotify has let go would fail the same way a press does.
-  await command(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, 'POST');
-
-  const queued = {
-    id: found.id,
-    name: found.name,
-    artist: (found.artists || []).map((a) => a.name).join(', '),
-    album: found.album?.name ?? '',
-    url: found.external_urls?.spotify ?? '',
-    uri: found.uri,
-  };
-  log.info(`queued "${queued.name}" by ${queued.artist}`);
-  return queued;
+  if (!found?.uri) throw Object.assign(new Error(`Spotify: nothing found for "${text}"`), { code: 'song_not_found' });
+  return songOf(found);
 }
+
+/** Put a song in Spotify's queue. There is no taking it out again: Spotify has no way to. */
+export async function addToQueue(uri) {
+  // A song request while Spotify has let go would fail the same way a press does.
+  await command(`/me/player/queue?uri=${encodeURIComponent(uri)}`, 'POST');
+  lastUpNextAt = 0;
+}
+
+/** Spotify tells at most this many of the songs to come. */
+const QUEUE_READS = 20;
+
+/** Spotify's queue as last read: { at, playing, full, tracks }, `full` when there may be more than it tells; null before it was. */
+let lastQueue = null;
+export const getQueue = () => lastQueue;
+
+/** Who asked for a song, as the request list knows it (engine/song-requests.js). */
+let askerOf = () => '';
+export const nameAskers = (fn) => { askerOf = fn; };
 
 /**
  * Wait for Now Playing to catch up after a skip, then report it.
@@ -713,4 +750,4 @@ export function logout() {
  * left out of this object, so the call returned undefined and every template
  * rendered an empty string with no error anywhere.
  */
-export const service = { control, queue, getNowPlaying, settleAfterSkip, getUpNext };
+export const service = { control, find, addToQueue, getQueue, nameAskers, getNowPlaying, settleAfterSkip, getUpNext };

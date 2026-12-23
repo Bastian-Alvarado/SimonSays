@@ -12,7 +12,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { DockButton, StreamAction, ThemeConfig } from '../../types';
 import { Button } from '../Button';
 import { DockActionsGrid } from '../DockActionsGrid';
-import { DOCK_BUILTINS, dockBuiltin, pixelActionBuiltinId } from '../../../shared/dock-builtins.js';
+import { COUNTER_BUILTIN_OPS, DOCK_BUILTINS, counterBuiltinId, dockBuiltin, pixelActionBuiltinId } from '../../../shared/dock-builtins.js';
 import { AVATAR_ACTIONS_LIST } from '../../../shared/avatar.js';
 import { pixelActionLabel, pixelActionIcon } from '../pixelNames';
 import type { PixelAvatarDef } from '../../types';
@@ -25,8 +25,12 @@ import {
   MAX_DOCK_PAGES, pageCount, cleanPageNames, pagerPlace, pageOf, buttonsOnPage, firstFreeSlot, moveToPage, removePage, sidewaysMode,
 } from '../../../shared/dock-pages.js';
 import { StillImg } from '../StillPicture';
+import { counterName, type CounterDef } from '../CounterLayer';
+import { customEmojiUrl } from '../EmojiField';
 
 interface DockActionsViewProps {
+  /** The streamer's own counters: one more, one fewer and back to zero can each be a button. */
+  counters?: CounterDef[];
   /** The pixel avatars from the Pixel avatars tab: what they do can be a button. */
   pixelAvatars?: PixelAvatarDef[];
   dockButtons: DockButton[];
@@ -59,9 +63,13 @@ const BUILTIN_CATEGORY_NAMES: Record<string, { name: string; key?: string }> = {
   avatar: { name: 'Pixel avatar', key: 'dockCategoryAvatar' },
   twitch: { name: 'Twitch' },
   questions: { name: 'Questions', key: 'questionsNav' },
+  quotes: { name: 'Quotes', key: 'quotesNav' },
   deaths: { name: 'Deaths', key: 'gameDeaths' },
+  counter: { name: 'Your counters', key: 'dockCategoryCounters' },
   countdown: { name: 'Countdown', key: 'countdown' },
   alerts: { name: 'Alerts', key: 'alerts' },
+  speech: { name: 'Text-to-speech', key: 'speechNav' },
+  obs: { name: 'OBS' },
   droidcam: { name: 'DroidCam' },
 };
 const categoryHeading = (category: string, t: any) => {
@@ -79,7 +87,7 @@ const SWATCHES = ['', '#f43f5e', '#9146FF', '#ff0050', '#1DB954', '#5865F2', '#f
 
 export const DockActionsView: React.FC<DockActionsViewProps> = ({
   dockButtons, streamActions, setDockButtons, runDockAction, stats, dockGrid, setDockGrid,
-  listAssets, uploadAsset, activeTheme, pixelAvatars = [], t,
+  listAssets, uploadAsset, activeTheme, pixelAvatars = [], counters = [], t,
 }) => {
   // What the pixel avatars from the Pixel avatars tab do, each a button of its own; drinking water is already one.
   const pixelActions = pixelAvatars
@@ -387,6 +395,32 @@ export const DockActionsView: React.FC<DockActionsViewProps> = ({
             })}
               </div>
             ))}
+            {counters.some((c) => c.id !== 'deaths') && (
+              <div className="space-y-2" data-dock-counters>
+                <p className="text-[8px] font-black uppercase tracking-widest text-zinc-500 px-1">{categoryHeading('counter', t)}</p>
+                {counters.filter((c) => c.id !== 'deaths').map((c) => (
+                  <div key={c.id} className="flex items-center gap-2 bg-zinc-950/50 border border-zinc-800 rounded-xl px-3 py-2">
+                    <span className="flex-1 min-w-0 text-xs font-bold text-zinc-200 truncate">{counterName(c, t)}</span>
+                    {COUNTER_BUILTIN_OPS.map(({ op, icon, suffix }) => {
+                      const id = counterBuiltinId(c.id, op);
+                      const on = builtinsOn.has(id);
+                      return (
+                        <button
+                          key={op}
+                          onClick={() => (on ? removeBuiltin(id) : addBuiltin(id, `${counterName(c, t)}${suffix}`, op === 'add' && c.emoji && !customEmojiUrl(c.emoji) ? c.emoji : icon))}
+                          title={on ? t.dockActionsRemove : t.dockActionsAdd}
+                          aria-pressed={on}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black tabular-nums transition-colors ${on ? 'border-current-accent/40 text-current-accent bg-current-accent/10' : 'border-zinc-800 text-zinc-500 hover:text-white'}`}
+                          data-dock-builtin={id}
+                        >
+                          {suffix.trim()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
             {pixelActions.length > 0 && (
               <div className="space-y-2" data-dock-pixel-actions>
                 <p className="text-[8px] font-black uppercase tracking-widest text-zinc-500 px-1">{t.dockPixelActions || 'What the pixel avatars do'}</p>

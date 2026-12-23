@@ -282,13 +282,15 @@ test('a theme\u2019s shared knobs are found once each, and setting one sets it i
 test('a theme\u2019s fonts are found and swapped everywhere it uses them, the fallback kept', () => {
   const shipped = ut.copyTheme(CSS_LOOKS.find((t) => t.id === 'cyberpunky'));
   const fonts = ut.themeFonts(shipped);
-  assert.equal(fonts[0].family, 'VT323');
+  assert.ok(fonts.every((f, i) => !i || fonts[i - 1].count >= f.count), 'the most used font is not first');
+  const pixel = fonts.find((f) => f.family === 'VT323');
+  assert.ok(pixel.count > 1);
   assert.ok(fonts.some((f) => f.family === 'Chakra Petch'));
   assert.ok(!fonts.some((f) => ['monospace', 'serif', 'sans-serif'].includes(f.family)), 'a generic family was taken for a font');
   assert.deepEqual(ut.themeFonts(ut.copyTheme(CSS_LOOKS.find((t) => t.id === 'simonsays'))), [], 'SimonSays Default is drawn in each layout\u2019s font');
   const swapped = ut.swapThemeFont(shipped, 'VT323', 'Creepster');
   assert.ok(!ut.themeFonts(swapped).some((f) => f.family === 'VT323'), 'VT323 is still somewhere');
-  assert.equal(ut.themeFonts(swapped).find((f) => f.family === 'Creepster').count, fonts[0].count);
+  assert.equal(ut.themeFonts(swapped).find((f) => f.family === 'Creepster').count, pixel.count);
   const one = { id: 'ut-f', objects: [{ id: 'x', layerType: 'alert', css: '[data-alert="name"] { font-family: var(--alert-font, VT323, monospace) !important; } p { font-family: "VT323"; } q { font-family: VT3234; }' }] };
   const out = ut.swapThemeFont(one, 'VT323', "Pixel'y; }").objects[0].css;
   assert.ok(out.includes("font-family: var(--alert-font, 'Pixely', monospace) !important;"), out);

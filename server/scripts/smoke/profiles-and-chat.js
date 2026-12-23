@@ -686,7 +686,7 @@ test('every built-in button names something the player can actually do', () => {
   const runsBuiltins = engineSrc.slice(engineSrc.indexOf('export async function runDockBuiltin'), engineSrc.indexOf('export async function runDockAction'));
   for (const b of DOCK_BUILTINS) {
     // A category this does not know is a button nothing here checks.
-    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
+    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam', 'speech', 'obs', 'quotes'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
     if (b.category === 'droidcam') {
       // What the phone's camera answers to: a toggle, a value, or one of the dock's own (platforms/droidcam.js control).
       const camSrc = fs.readFileSync(new URL('../platforms/droidcam.js', SCRIPT_URL), 'utf8');
@@ -694,6 +694,15 @@ test('every built-in button names something the player can actually do', () => {
       const toggles = camSrc.slice(camSrc.indexOf('const TOGGLES = {'), camSrc.indexOf('};', camSrc.indexOf('const TOGGLES = {')));
       assert.ok(runsBuiltins.includes("builtin.category === 'droidcam'") && (toggles.includes(`  ${b.op}: '`) || camControl.includes(`op === '${b.op}'`)),
         `DroidCam cannot do "${b.op}", which ${b.id} asks for`);
+    } else if (b.category === 'obs') {
+      const obsSrc = fs.readFileSync(new URL('../platforms/obs.js', SCRIPT_URL), 'utf8');
+      const records = obsSrc.slice(obsSrc.indexOf('export async function record('), obsSrc.indexOf('export async function streamingNow'));
+      assert.ok(runsBuiltins.includes("builtin.category === 'obs'") && records.includes(`op === '${b.op}'`),
+        `OBS cannot do "${b.op}", which ${b.id} asks for`);
+    } else if (b.category === 'speech') {
+      const speechSrc = fs.readFileSync(new URL('../engine/speech.js', SCRIPT_URL), 'utf8');
+      assert.ok(runsBuiltins.includes("builtin.category === 'speech'") && speechSrc.includes(`case '${b.op}':`),
+        `text-to-speech cannot do "${b.op}", which ${b.id} asks for`);
     } else if (b.category === 'alerts') {
       const gate = fs.readFileSync(new URL('../engine/alert-gate.js', SCRIPT_URL), 'utf8');
       assert.ok(runsBuiltins.includes("builtin.category === 'alerts'") && gate.includes(`case '${b.op}':`),
@@ -707,8 +716,10 @@ test('every built-in button names something the player can actually do', () => {
       const counterSrc = fs.readFileSync(new URL('../engine/counters.js', SCRIPT_URL), 'utf8');
       assert.ok(runsBuiltins.includes("builtin.category === 'deaths'") && counterSrc.includes(`case '${b.op}':`),
         `the deaths count cannot do "${b.op}", which ${b.id} asks for`);
+    } else if (b.category === 'quotes') {
+      assert.ok(runsBuiltins.includes("builtin.category === 'quotes'") && fs.readFileSync(new URL('../engine/quotes.js', SCRIPT_URL), 'utf8').includes(`case '${b.op}':`), `${b.id} does something the quotes cannot`);
     } else if (b.category === 'twitch') {
-      assert.ok(runsBuiltins.includes("builtin.category === 'twitch'") && ['clip', 'marker'].includes(b.op), `${b.id} does something the dock cannot`);
+      assert.ok(runsBuiltins.includes("builtin.category === 'twitch'") && ['clip', 'marker', 'ads_snooze'].includes(b.op), `${b.id} does something the dock cannot`);
     } else if (b.category === 'avatar') {
       assert.ok(runsBuiltins.includes("builtin.category === 'avatar'") && (b.op === 'none' || b.op === 'undress' || AVATAR_FACES.includes(b.op) || AVATAR_ACTIONS_LIST.includes(b.op) || HOUSE_ACTIONS.includes(b.op)),
         `the avatar has no face or action called "${b.op}", which ${b.id} asks for`);

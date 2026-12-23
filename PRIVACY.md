@@ -28,6 +28,8 @@ records) and `assets/` (the pictures, sounds and fonts you upload) — and in
   - their names and account ids on each platform, and which accounts are one
     person, when they or you link them;
   - levels, XP, points and what they bought with them;
+  - who followed, subscribed, gave, raided or moderated in the last stream, by
+    name, for its end credits, until the next stream begins;
   - counts of what they did — when they were first and last seen, messages
     per platform, streams they took part in, bits, subs, gifts and Super
     Chats, giveaways won. Counts, not the messages themselves;
@@ -35,7 +37,11 @@ records) and `assets/` (the pictures, sounds and fonts you upload) — and in
     events list;
   - a small copy of each TikTok viewer's profile picture, deleted once they
     have not been seen for a week, and never in a backup;
-  - questions, game requests, giveaway entries and the players list;
+  - questions, game requests, song requests (who asked for what: the ones
+    waiting and the last 50 played), giveaway entries and the players list;
+  - quotes: what somebody said and you or your moderators chose to keep, with
+    their name and who saved it, until you delete it;
+  - who was warned in your Twitch chat, why and by whom, for the days you set;
   - from Discord, members' ids, names and roles, where role menus, role
     sync, welcome messages or the call overlay need them.
 - **Your streams:** when each one ran, and its chapters and highlights.
@@ -44,6 +50,29 @@ records) and `assets/` (the pictures, sounds and fonts you upload) — and in
   token Twitch gave them, kept on the server and never in a backup — and a
   record of what each moderator changed from the dashboard (the last 500
   changes, also never in a backup).
+- **Who signs in to the community page**, once you switch it on: each
+  viewer's platform, account id and name, how they signed in and when. A
+  sign-in ends by itself after 30 days (7 for a code), is kept
+  as a fingerprint of its key, and is never in a backup. Viewers you turn
+  away from the page are listed by platform, id and name until you let them
+  back. So is whoever is banned in your Twitch, YouTube or Discord chat while
+  the page is on, until the ban ends or you let them back (there is a switch
+  for it); Twitch is asked every 10 minutes which of those are still banned.
+  A viewer who asks to be left out of the leaderboard is listed by
+  platform and id until they change their mind. Both lists are in backups. Signing in with Twitch or Discord asks only who they are: the token
+  Twitch or Discord sends back is checked once and not kept.
+  While the page shows game requests, anybody who opens it can read the words
+  of the most voted posts in your Discord requests channel, without who wrote
+  them; there is a switch for it on the Community page screen.
+  A game request made on the page is posted by your bot in your Discord
+  requests channel with the viewer's name and platform, and the request
+  board keeps which signed-in viewers voted for each one. A viewer who
+  links another account there is checked the same way, and the two are kept
+  as one person, as when they link in chat. A code can also be left as a
+  comment on your latest YouTube video, where anybody can read it until its
+  writer deletes it. While a viewer waits for that, SimonSays reads the newest
+  comments on that video through your own YouTube connection and keeps none
+  of them.
 
 ## What leaves your computer
 
@@ -51,7 +80,15 @@ Only what a feature you turn on needs, sent straight to that service:
 
 - **Twitch, YouTube (Google), Discord and Spotify**, once connected: reading
   chat and events, and doing what your actions ask — posting, changing a
-  title, giving a role, playing a song.
+  title, giving a role, playing a song. When a viewer types
+  !followage, Twitch is asked since when they, or the person they name, follow
+  your channel; the answer is said in chat and not kept. While you are live, Twitch
+  is asked when your next ads are. Warning somebody in chat sends Twitch who and
+  why; SimonSays keeps their name and the reasons for as many days as you set (30 at
+  first, 90 at most), so your moderators know it is not the first. The channel point rewards you make here, and
+  what viewers redeemed and still waits, stay on Twitch: SimonSays shows them
+  without saving a copy. A song request sends Spotify the
+  words typed, never who typed them.
 - **TikTok LIVE**, through Euler Stream (eulerstream.com), the signing
   service the TikTok connection relies on. It sees which TikTok LIVE is being
   connected to.
@@ -66,6 +103,8 @@ Only what a feature you turn on needs, sent straight to that service:
 - **Pictures** from the addresses you give (Discord pages, welcome cards),
   and avatars and emotes from the platforms' own image servers.
 - **OBS and DroidCam**, on your own network.
+- **Twitch and Discord**, when a viewer signs in to the community page with
+  them: what they sent back, to check who it is.
 - **GitHub**, once a day, to see whether a newer version of SimonSays is out
   (and when you press Check for updates in Settings → About). Only when you
   choose to install an update does it download the new version from GitHub,
@@ -109,6 +148,24 @@ browser — the colour theme, which server to talk to — and they stay on that
 device. There are no
 ads, no analytics and no outside scripts, and the fonts ship with the app.
 
+The community page sets its own two, only for a viewer who signs in:
+`__Host-viewer`, which says which sign-in a browser is, and `__Host-code`,
+which holds a sign-in code for its ten minutes. No script can read them and
+they go only to the page's own address. Unless you switch it off, the page's
+leaderboard shows anybody who opens it the names of the top viewers by level,
+points and streams in a row, and nothing else of them; people who only talk in
+your Discord server can be among them. Any viewer can sign in and hide
+themselves from it. Unless you switch it off, it also shows anybody
+your last stream (title, games, length, the VOD, clips and songs), with nobody's
+name in it. Their achievements are counted from what the app already
+keeps, plus how many of their game requests were played and how much they
+bought in the shop, and only they see the list. Unless you switch it off, a
+new one is announced in chat while you are live, by name; not for anybody
+hidden from the leaderboard. The page shows each viewer what it
+keeps of them, and lets them sign out on every device; the levels, points
+and streaks it shows come from chat, and are deleted by the streamer as
+below.
+
 ## Keeping it private
 
 - Until you switch sign-in on (Settings → Sign-in), anybody who can reach the
@@ -125,6 +182,11 @@ ads, no analytics and no outside scripts, and the fonts ship with the app.
 
 - **Levels & XP** can forget people after 3, 6 or 12 months away — those with
   a single account and no points to spend. It is off unless you choose it.
+- **The community page**: a viewer signs out on every device from the page,
+  or by typing !signout in chat; you can sign anybody out on the Community
+  page screen.
+- **Quotes** are deleted one by one on the Quotes screen, and somebody's
+  **warnings** are forgotten on the Twitch screen.
 - To delete everything, stop the server and delete `data/` (and `assets/`).
 - To end the app's access to an account, remove it on that platform: the bot
   from your Discord server, and the app from your connected apps on Twitch,

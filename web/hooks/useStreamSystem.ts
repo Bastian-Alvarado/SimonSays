@@ -26,7 +26,7 @@ import {
   DiscordButtonMessage, RoleMappingConfig, WelcomeGoodbyeConfig, DockButton,
   OmnibarConfig, CountdownState, PixelAvatarDef,
 } from '../types';
-import { CHAT_THEMES, chatEventsOn } from '../constants';
+import { CHAT_THEMES, TRANSLATIONS, chatEventsOn } from '../constants';
 import { PLATFORMS } from '../../shared/platforms.js';
 import { CHAT_STYLE_KEYS } from '../../shared/chat-style.js';
 import { DOCK_CHAT_CSS } from '../../shared/dock-chat-css.js';
@@ -34,143 +34,9 @@ import { ASSET_KINDS, assetKindOf } from '../../shared/asset-kinds.js';
 import { safeJSONParse, spotifyRedirectUri, youtubeRedirectUri } from '../utils';
 import { useBackend, httpBase, apiFetch, C2S, S2C } from './useBackend';
 import { rememberDiscordNames, rememberDiscordLists } from '../discordEmoji';
+import { forgetHeldReading, getVoicesWhenReady, onSpeechReport, pauseReading, resumeReading, speakAloud, stopAllReading, stopReading } from '../speechPlayer';
 
 const CHAT_BUFFER = 200;
-
-/**
- * The browser's voice list, waiting for it if it is not ready yet.
- *
- * `speechSynthesis.getVoices()` is populated asynchronously: the first call on
- * a freshly loaded document returns an empty array, and `voiceschanged` fires
- * once the list arrives. Looking the voice up at speak time therefore found
- * nothing for the very first utterance after the dock opened, left
- * `utterance.voice` unset, and the browser used its own default — which is
- * en-US regardless of what was selected. Every later utterance matched,
- * because that first call is itself what kicks the load off. Hence "the first
- * one of the day is in English".
- *
- * Uses addEventListener rather than assigning `onvoiceschanged`, which the
- * Actions editor also sets — assigning would silently unhook whichever loaded
- * second.
- */
-let voiceListPromise: Promise<SpeechSynthesisVoice[]> | null = null;
-
-const getVoicesWhenReady = (): Promise<SpeechSynthesisVoice[]> => {
-  if (!window.speechSynthesis) return Promise.resolve([]);
-
-  const ready = window.speechSynthesis.getVoices();
-  if (ready.length) return Promise.resolve(ready);
-
-  // Cached so several utterances arriving at once share one wait.
-  if (!voiceListPromise) {
-    voiceListPromise = new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        window.speechSynthesis.removeEventListener('voiceschanged', finish);
-        clearTimeout(timer);
-        voiceListPromise = null;
-        resolve(window.speechSynthesis.getVoices());
-      };
-      // A browser with genuinely no voices never fires the event. Speak with
-      // the default rather than swallowing the message.
-      const timer = setTimeout(finish, 2000);
-      window.speechSynthesis.addEventListener('voiceschanged', finish);
-    });
-  }
-  return voiceListPromise;
-};
-
-/**
- * Find the chosen voice, tolerating engines that disagree about how to name it.
- *
- * Matched on `voiceURI` first, then on `name`. The URI is captured in whichever
- * browser authored the action, but the speaking surface is usually a different
- * one — the chat dock inside OBS runs CEF, not Chrome — and the two do not
- * always spell the identifier the same way for the same underlying voice.
- * `name` is what the operating system reports, so it travels better.
- *
- * If it is still missing, the list may not have finished arriving: some engines
- * fire `voiceschanged` more than once, adding voices each time. Rather than
- * silently falling back to the default and speaking the wrong language, wait
- * for one more round and look again.
- */
-const resolveVoice = async (wanted: string): Promise<SpeechSynthesisVoice | undefined> => {
-  const match = (list: SpeechSynthesisVoice[]) =>
-    list.find((v) => v.voiceURI === wanted) || list.find((v) => v.name === wanted);
-
-  let found = match(await getVoicesWhenReady());
-  if (found) return found;
-
-  found = await new Promise<SpeechSynthesisVoice | undefined>((resolve) => {
-    const finish = () => {
-      window.speechSynthesis.removeEventListener('voiceschanged', onChange);
-      clearTimeout(timer);
-      resolve(match(window.speechSynthesis.getVoices()));
-    };
-    const onChange = () => { if (match(window.speechSynthesis.getVoices())) finish(); };
-    const timer = setTimeout(finish, 1500);
-    window.speechSynthesis.addEventListener('voiceschanged', onChange);
-  });
-
-  if (!found) {
-    // Leave a breadcrumb naming what was asked for and what this surface
-    // actually has — the difference is the whole answer when speech comes out
-    // in the wrong language.
-    console.warn(
-      `[tts] voice "${wanted}" is not available on this surface; speaking with the default. Available:`,
-      window.speechSynthesis.getVoices().map((v) => v.name),
-    );
-  }
-  return found;
-};
-
-/**
- * Say something aloud in a browser voice: a TTS step, or an alert read out.
- * The voice is resolved first, so the first line after the page loads is not
- * spoken in the browser's default.
- */
-type Said = { text: string; voiceURI?: string; rate?: number; pitch?: number; volume?: number };
-
-/**
- * What this page has queued to say and not finished, and for which alert, if
- * any: so skipping an alert stops its reading and only its reading. The
- * browser can only cancel everything, so the rest is put back in line.
- */
-const speaking: { u: SpeechSynthesisUtterance; said: Said; alertId?: string }[] = [];
-
-const speakAloud = async (d: Said, alertId?: string) => {
-  if (!window.speechSynthesis || !d?.text) return;
-  const voice = d.voiceURI ? await resolveVoice(d.voiceURI) : undefined;
-  const u = new SpeechSynthesisUtterance(d.text);
-  u.rate = d.rate ?? 1;
-  u.pitch = d.pitch ?? 1;
-  u.volume = d.volume ?? 1;
-  if (voice) {
-    u.voice = voice;
-    // Set alongside the voice: an unset `lang` defaults to the document's,
-    // which is `en` here, and some engines weigh that in selection rather
-    // than taking `voice` as final.
-    u.lang = voice.lang;
-  }
-  const entry = { u, said: d, alertId };
-  speaking.push(entry);
-  const done = () => { const i = speaking.indexOf(entry); if (i >= 0) speaking.splice(i, 1); };
-  u.onend = done;
-  u.onerror = done;
-  // Queued behind whatever is being said, so a !tts and an alert never talk over each other.
-  window.speechSynthesis.speak(u);
-};
-
-/** Stops reading this alert aloud; whatever else was queued to be said still is. */
-const stopReadingAlert = (alertId: string) => {
-  if (!window.speechSynthesis || !speaking.some((e) => e.alertId === alertId)) return;
-  const rest = speaking.filter((e) => e.alertId !== alertId);
-  speaking.length = 0;
-  window.speechSynthesis.cancel();
-  for (const e of rest) speakAloud(e.said, e.alertId);
-};
 
 /** Parse the query string once instead of on every state initialiser. */
 const params = new URLSearchParams(window.location.search);
@@ -201,6 +67,12 @@ const CHAT_SURFACE = qp('mode') || 'dashboard';
   canvas straight off the layer; the dock keeps its own set on the server. The
   settings this hook holds are the dock's.
 */
+
+/** What a pop-up says, in the language the dashboard is in: these are shown from outside anything drawn. */
+function say(key: string, english: string, fill: Record<string, string> = {}) {
+  const words = TRANSLATIONS[localStorage.getItem('app_lang') === 'es' ? 'es' : 'en'] as Record<string, unknown>;
+  return Object.entries(fill).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), String(words[key] || english));
+}
 
 export const useStreamSystem = () => {
   const backend = useBackend();
@@ -617,10 +489,14 @@ export const useStreamSystem = () => {
       // the server delegates them to whichever surfaces are connected.
       on(S2C.PLAY_TTS, (d: any) => { speakAloud(d); }),
 
-      on(S2C.PLAY_AUDIO, (d: any) => {
-        const audio = new Audio(`data:audio/mp3;base64,${d.audioBase64}`);
-        if (d.rate) audio.playbackRate = d.rate;
-        audio.play().catch((err) => console.error('audio playback failed:', err));
+      on(S2C.PLAY_AUDIO, (d: any) => { speakAloud(d); }),
+
+      // Stop reading this one, or everything, or hold it and go on (server/engine/speech.js).
+      on(S2C.SPEECH_CONTROL, (p: any) => {
+        if (p?.op === 'clear') stopAllReading();
+        else if (p?.op === 'pause') pauseReading();
+        else if (p?.op === 'resume') resumeReading();
+        else stopReading((!p?.heard && p?.id) || undefined);
       }),
 
       // A Play sound step's file, at its volume. An uploaded one is a /media/… path on the server.
@@ -634,6 +510,13 @@ export const useStreamSystem = () => {
 
     return () => offs.forEach((off) => off());
   }, [on]);
+
+  // The server keeps the line of what is read aloud, and hears from here when each begins and ends.
+  useEffect(() => {
+    onSpeechReport((id, state, error) => { request(C2S.SPEECH, { op: 'report', id, state, error }).catch(() => {}); });
+  }, [request]);
+  // Cut off while paused, the server takes back what this page held, and gives it out again on resuming.
+  useEffect(() => { if (!backend.connected) forgetHeldReading(); }, [backend.connected]);
 
   // Take the next alert off the queue when nothing is on screen.
   useEffect(() => {
@@ -668,8 +551,13 @@ export const useStreamSystem = () => {
   useEffect(() => {
     const speak = currentAlert?.speak;
     if (!speak?.text) return;
-    const timer = setTimeout(() => { speakAloud(speak, currentAlert!.id); }, speak.delayMs ?? 0);
-    return () => clearTimeout(timer);
+    let gone = false;
+    const timer = setTimeout(async () => {
+      // It may have waited here for minutes: reading turned off since, or its sender banned, and it is only shown.
+      const may = await request(C2S.SPEECH, { op: 'report', id: currentAlert!.id, state: 'ask' }).catch(() => null);
+      if (!gone && (may as any)?.read) speakAloud({ ...speak, id: currentAlert!.id });
+    }, speak.delayMs ?? 0);
+    return () => { gone = true; clearTimeout(timer); };
   }, [currentAlert]);
 
   /*
@@ -683,7 +571,8 @@ export const useStreamSystem = () => {
     const off = on(S2C.ALERT_CONTROL, (p: any) => {
       if (p?.op === 'skip') {
         const now = currentAlertRef.current;
-        if (now) stopReadingAlert(now.id);
+        // Its reading only: with none in line there is nothing to stop, and a message being read goes on.
+        if (now) stopReading(now.id);
         setCurrentAlert(null);
       }
       if (p?.op === 'clear') setAlertQueue([]);
@@ -804,10 +693,7 @@ export const useStreamSystem = () => {
         if (isBot && mainLoginRef.current
           && String(validated.login).toLowerCase() === mainLoginRef.current.toLowerCase()) {
           const proceed = window.confirm(
-            `You just authorised "${validated.login}", which is already connected as your main account.\n\n`
-            + 'To use a different account for the bot, sign out of Twitch first, or open this page in a '
-            + 'private/incognito window and connect the bot from there.\n\n'
-            + 'Connect it as the bot anyway?',
+            say('uiBotIsMain', 'You signed in as "{name}", which is already your main account.\n\nTo use another account for the bot, sign out of Twitch first, or open this page in a private window and connect the bot from there.\n\nConnect it as the bot anyway?', { name: validated.login }),
           );
           if (!proceed) {
             localStorage.removeItem('twitch_pending_role');
@@ -838,9 +724,7 @@ export const useStreamSystem = () => {
         window.history.replaceState({}, '', window.location.pathname + window.location.search);
       } catch (err: any) {
         console.error('Twitch token handoff failed:', err);
-        alert(`Could not finish Twitch login.\n\n${err.message}\n\n`
-          + 'The token is still in the address bar — reload the page to retry, '
-          + 'or check the server terminal for details.');
+        alert(say('uiTwitchLoginFailed', 'The Twitch sign-in did not finish.\n\n{why}\n\nReload the page to try again.', { why: err.message }));
       }
     })();
   }, [send]);
@@ -891,9 +775,7 @@ export const useStreamSystem = () => {
         }
       } catch (err: any) {
         console.error(`${provider} code exchange failed:`, err);
-        alert(`Could not finish the ${provider} login.\n\n${err.message}\n\n`
-          + 'Check that the redirect URL is registered on the developer portal, '
-          + 'and that the client secret is set in .env on the server.');
+        alert(say('uiLoginFailed', 'The {name} sign-in did not finish.\n\n{why}\n\nCheck that the redirect URL is added in the {name} app, and that its Client Secret is saved in Connections.', { name: ({ youtube: 'YouTube', spotify: 'Spotify', discord: 'Discord', twitch: 'Twitch' } as Record<string, string>)[provider] || provider, why: err.message }));
       }
     })();
   }, [backend.connected, request]);
@@ -990,6 +872,8 @@ export const useStreamSystem = () => {
     points: (op: string, payload: Record<string, any> = {}) => request(C2S.POINTS, { ...payload, op }),
     /** The profile card: 'settings', 'preview', or 'viewer' ({ platform, userId }: the dock's card for a name tapped) (server/engine/profile-card.js). */
     profileCard: (op: string, payload: Record<string, any> = {}) => request(C2S.PROFILE_CARD, { ...payload, op }),
+    /** The words "!uptime" and "!followage" answer to (server/engine/stream-words.js). */
+    streamWords: (settings: Record<string, any>) => request(C2S.STREAM_WORDS, { op: 'settings', settings }),
     /** Highlights: 'settings' or 'test' (server/engine/highlights.js). */
     highlights: (op: string, payload: Record<string, any> = {}) => request(C2S.HIGHLIGHTS, { ...payload, op }),
     /** Private go-live messages: 'settings', 'post' or 'test' (server/engine/live-dms.js). */
@@ -1000,10 +884,17 @@ export const useStreamSystem = () => {
     install: (op: 'where' | 'look' | 'bring_in' | 'dismiss', folder = '') => request(C2S.INSTALL, { op, folder }),
     firstRun: (op: 'state' | 'done' | 'obs_find' | 'obs_use' | 'network', more: Record<string, any> = {}) => request(C2S.FIRST_RUN, { op, ...more }),
     backups: (op: 'list' | 'take' | 'restore' | 'dismiss', name = '') => request(C2S.BACKUPS, { op, name }),
+    /** The community page (server/engine/community.js): 'state' | 'set' | 'viewers' | 'signout' | 'block' | 'unblock'. */
+    community: (payload: Record<string, any>) => request(C2S.COMMUNITY, payload),
     /** Which Discord channels feed the Questions dock (server/engine/discord-questions.js). */
     setDiscordQuestions: (settings: Record<string, any>) => request(C2S.DISCORD_QUESTIONS, { settings }),
     /** The game requests board (server/engine/game-requests.js). */
     gameRequests: (op: string, payload: Record<string, any> = {}) => request(C2S.GAME_REQUESTS, { ...payload, op }),
+    /** Song requests (server/engine/song-requests.js). */
+    quotes: (op: string, payload: Record<string, any> = {}) => request(C2S.QUOTES, { ...payload, op }),
+    songRequests: (op: string, payload: Record<string, any> = {}) => request(C2S.SONG_REQUESTS, { ...payload, op }),
+    /** Text-to-speech: stop, limits, blocked words (server/engine/speech.js). */
+    speech: (op: string, payload: Record<string, any> = {}) => request(C2S.SPEECH, { ...payload, op }),
     /** Moderation: 'settings', 'act' ({ uid, platform, action }) or 'log' (server/engine/moderation.js). */
     moderation: (op: string, payload: Record<string, any> = {}) => request(C2S.MODERATION, { ...payload, op }),
     /** Past streams: 'list', or 'get' with an id (server/engine/stream-sessions.js). */
@@ -1048,6 +939,8 @@ export const useStreamSystem = () => {
     stopwatch: (op: string, value?: any) => send(C2S.STOPWATCH, { op, value }),
     /** Change a count kept by hand — `op` add, subtract, set or reset. The server holds it. */
     counter: (name: string, op: string, value?: any) => send(C2S.COUNTER, { name, op, value }),
+    /** The Counters screen: the same, or `create`, `edit` and `remove` a counter. Answers, or refuses. */
+    counterControl: (payload: Record<string, any>) => request(C2S.COUNTER, payload),
     /** Omnilayer: `set` its settings, `go` live with a layout, or `inspect` what its OBS scene holds. Answers, or refuses. */
     omnilayer: (payload: any) => request(C2S.OMNILAYER, payload),
     /** The Pixel avatars tab: `save`, `create`, `duplicate`, `rename`, `delete`, `reset` or `restore-examples`. Answers, or refuses. */
@@ -1111,7 +1004,7 @@ export const useStreamSystem = () => {
         || '';
 
       if (!clientId) {
-        alert('Set your Twitch Client ID in Connections first.');
+        alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'Twitch' }));
         return;
       }
       localStorage.setItem('twitch_pending_role', role);
@@ -1124,6 +1017,12 @@ export const useStreamSystem = () => {
         'moderator:manage:banned_users',
         // Moderating from the dock: deleting messages, the chat's modes, what AutoMod holds back.
         'moderator:manage:chat_messages', 'moderator:manage:chat_settings', 'moderator:manage:automod',
+        // And warning somebody before a timeout.
+        'moderator:manage:warnings',
+        // The raid step.
+        'channel:manage:raids',
+        // Ads: when they are, putting them off, running them; and making and changing channel point rewards.
+        'channel:read:ads', 'channel:manage:ads', 'channel:edit:commercial', 'channel:manage:redemptions',
       ].join(' ');
 
       const redirectUri = window.location.origin + window.location.pathname;
@@ -1164,7 +1063,7 @@ export const useStreamSystem = () => {
     fetchTwitchTags: () => request(C2S.TWITCH_FETCH_TAGS, {})
       .catch((err: any) => {
         console.error('tag refresh failed:', err);
-        alert(`Could not refresh tags.\n\n${err.message}`);
+        alert(say('uiTagsFailed', 'The tags could not be refreshed.\n\n{why}', { why: err.message }));
       }),
     getTwitchUser: (login: string) => req(C2S.TWITCH_GET_USER, { login }),
     searchCategories: (query: string) => req(C2S.TWITCH_SEARCH_CATEGORIES, { query }),
@@ -1256,7 +1155,7 @@ export const useStreamSystem = () => {
         || '';
 
       if (!id) {
-        alert('Set your Discord Client ID in Connections first.');
+        alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'Discord' }));
         return;
       }
 
@@ -1424,6 +1323,8 @@ export const useStreamSystem = () => {
     avatarUndress: () => send(C2S.MIC, { op: 'undress' }),
     /** Twitch extras: settings, a shoutout, a clip, a marker, the schedule, a test train — and what came of it. */
     twitchExtras: (payload: Record<string, any>) => request(C2S.TWITCH_EXTRAS, payload),
+    /** Channel point rewards: 'list', 'save', 'delete', 'settle'. */
+    twitchRewards: (op: string, payload: Record<string, any> = {}) => request(C2S.TWITCH_REWARDS, { op, ...payload }),
     testAnnounce: () => request(C2S.ANNOUNCE, { op: 'test' }),
     /** The stream recap, from the stream so far, to the test channel. */
     testRecap: () => request(C2S.ANNOUNCE, { op: 'test_recap' }),
@@ -1734,6 +1635,15 @@ export const useStreamSystem = () => {
       pointsSettings: (snapshot as any).pointsSettings,
       // "!perfil" (server/engine/profile-card.js).
       profileCard: (snapshot as any).profileCard,
+      // "!uptime" and "!followage" (server/engine/stream-words.js).
+      streamWords: (snapshot as any).streamWords,
+      // Who was part of the stream on now, or of the last one (server/engine/credits.js).
+      streamCredits: (snapshot as any).streamCredits,
+      // Twitch's ads: when they are and whether they run, and what is said around them (server/engine/ad-breaks.js).
+      adBreaks: (snapshot as any).adBreaks ?? null,
+      adSettings: (snapshot as any).adSettings ?? null,
+      // Channel point rewards, and what viewers redeemed that waits (server/engine/twitch-rewards.js).
+      channelRewards: (snapshot as any).channelRewards ?? null,
       // The moments chat goes wild (server/engine/highlights.js).
       highlights: (snapshot as any).highlights,
       // Going live, told privately (server/engine/live-dms.js).
@@ -1746,6 +1656,15 @@ export const useStreamSystem = () => {
       firstRun: (snapshot as any).firstRun || null,
       discordQuestions: (snapshot as any).discordQuestions,
       gameRequests: (snapshot as any).gameRequests,
+      songRequests: (snapshot as any).songRequests,
+      // What was said on stream and kept, and the one on the overlays now (server/engine/quotes.js).
+      quotes: (snapshot as any).quotes ?? [],
+      quoteSettings: (snapshot as any).quoteSettings,
+      quoteShown: (snapshot as any).quoteShown ?? null,
+      // Who was warned in chat, and what a warning too many does (server/engine/chat-warnings.js).
+      chatWarnings: (snapshot as any).chatWarnings ?? [],
+      warnSettings: (snapshot as any).warnSettings,
+      speech: (snapshot as any).speech,
       moderation: (snapshot as any).moderation,
       moderationLog: (snapshot as any).moderationLog ?? [],
       voice: (snapshot as any).voice,
@@ -1782,8 +1701,9 @@ export const useStreamSystem = () => {
       // Named pixel avatars: an avatar layer naming one draws with its settings (CanvasStage).
       avatarSources: peeked('avatarSources', ((snapshot as any).avatarSources || []) as { id: string; name: string; config: any }[]),
       stopwatch: (snapshot as any).stopwatch as any,
-      // Counts kept by hand: { deaths }.
-      counters: ((snapshot as any).counters || { deaths: 0 }) as { deaths: number },
+      // Counts kept by hand, by id, and what each is called.
+      counters: ((snapshot as any).counters || { deaths: 0 }) as Record<string, number>,
+      counterList: ((snapshot as any).counterList || []) as { id: string; name: string; emoji: string; perStream: boolean }[],
       alertConfigs: snapshot.alertConfigs as AlertConfig[],
       chatMessages: visibleChatMessages,
       clearChat,
@@ -1893,7 +1813,7 @@ export const useStreamSystem = () => {
       login: () => {
         const clientId = (snapshot.connections as any)?.youtube?.clientId;
         if (!clientId) {
-          alert('Set your YouTube Client ID in Connections first.');
+          alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'YouTube' }));
           return;
         }
         const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -1925,7 +1845,7 @@ export const useStreamSystem = () => {
         // and an enabled button, then refused with "set your Client ID first".
         const clientId = (snapshot.connections as any)?.spotify?.clientId || spotifyClientId;
         if (!clientId) {
-          alert('Set your Spotify Client ID in Connections first.');
+          alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'Spotify' }));
           return;
         }
         const url = new URL('https://accounts.spotify.com/authorize');

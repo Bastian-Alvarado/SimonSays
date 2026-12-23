@@ -44,10 +44,11 @@ function compare(actual, operator, expected) {
         log.warn(`invalid regex "${eStr}":`, err.message);
         return false;
       }
+    // A blank is not 0: somebody with no place among the levels is not in the top ten.
     case 'greaterThan':
-      return Number(actual) > Number(expected);
+      return aStr !== '' && Number(actual) > Number(expected);
     case 'lessThan':
-      return Number(actual) < Number(expected);
+      return aStr !== '' && Number(actual) < Number(expected);
     case 'isTrue':
       return truthy(actual);
     case 'isFalse':

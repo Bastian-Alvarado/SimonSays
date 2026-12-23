@@ -82,7 +82,7 @@ asleep = true;
 devices = [PHONE, PC];
 let queued = null;
 let queueError = null;
-try { queued = await spotify.queue('blue monday'); } catch (err) { queueError = err; }
+try { queued = await spotify.find('blue monday'); await spotify.addToQueue(queued.uri); } catch (err) { queueError = err; }
 const queueCalls = calls;
 
 globalThis.fetch = realFetch;

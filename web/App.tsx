@@ -8,7 +8,7 @@ import {
   Layout, Package, MessageSquare, ListOrdered, MessageCircleQuestion, Menu, X, Terminal, Share2, Zap, Monitor, Bell, Settings as SettingsIcon, GitBranch, ShieldCheck, Tag, 
   Wifi, WifiOff, LogOut, Send, Bot, User, Check, Eye, EyeOff, Ghost, Link as LinkIcon, Loader2, Copy, ExternalLink,
   HelpCircle, Info, AlertTriangle, List, ChevronDown, Shield, Trash2, Clock, MousePointerClick, DoorOpen, GripHorizontal, Trophy, Newspaper, Coins, History
-, Smile, LayoutGrid, Sword, Gem, Star, Video, Radio, Layers, Gamepad2, Palette, Users, BarChart3, Gift, Headphones, Megaphone, Mic, Sparkles, Inbox, Cast, BookOpen, Tv
+, Smile, LayoutGrid, Sword, Gem, Star, Video, Radio, Layers, Gamepad2, Palette, Users, BarChart3, Gift, Headphones, Megaphone, Mic, Music, Speech, Sparkles, Inbox, Cast, BookOpen, Tv, Globe2, Hash, MessageSquareQuote
 } from 'lucide-react';
 import { specIndex, NavSections, StatusRow, NavSearch, SearchButton, ScreenTabs, PhoneBar, type NavSection, type SearchEntry } from './components/NavMenu';
 import { useReloadAfterUpdate } from './components/UpdatesPanel';
@@ -56,6 +56,10 @@ import { CommandEditorModal } from './components/CommandEditorModal';
 import { DockDeck } from './components/DockDeck';
 import { DockPlan } from './components/DockPlan';
 import { DockQuestions } from './components/DockQuestions';
+import { SongList } from './components/SongList';
+import { SpeechBar } from './components/SpeechBar';
+import { AdBar } from './components/AdBar';
+import { RedemptionQueue } from './components/TwitchRewards';
 import { EventFeed } from './components/EventFeed';
 
 /**
@@ -120,6 +124,7 @@ const DashboardView = screen(() => import('./components/views/DashboardView'), '
 const SettingsView = screen(() => import('./components/views/SettingsView'), 'SettingsView');
 const RoadmapView = screen(() => import('./components/views/RoadmapView'), 'RoadmapView');
 const ModeratorsView = screen(() => import('./components/views/ModeratorsView'), 'ModeratorsView');
+const CommunityView = screen(() => import('./components/views/CommunityView'), 'CommunityView');
 const StudioView = screen(() => import('./components/views/StudioView'), 'StudioView');
 const DockActionsView = screen(() => import('./components/views/DockActionsView'), 'DockActionsView');
 const ActionsView = screen(() => import('./components/views/ActionsView'), 'ActionsView');
@@ -137,9 +142,13 @@ const GuidesView = screen(() => import('./components/views/GuidesView'), 'Guides
 const PollsView = screen(() => import('./components/views/PollsView'), 'PollsView');
 const GiveawayView = screen(() => import('./components/views/GiveawayView'), 'GiveawayView');
 const DiscordPagesView = screen(() => import('./components/views/DiscordPagesView'), 'DiscordPagesView');
+const QuotesView = screen(() => import('./components/views/QuotesView'), 'QuotesView');
+const CountersView = screen(() => import('./components/views/CountersView'), 'CountersView');
 const PointsView = screen(() => import('./components/views/PointsView'), 'PointsView');
 const StreamsView = screen(() => import('./components/views/StreamsView'), 'StreamsView');
 const RequestsView = screen(() => import('./components/views/RequestsView'), 'RequestsView');
+const SongRequestsView = screen(() => import('./components/views/SongRequestsView'), 'SongRequestsView');
+const SpeechView = screen(() => import('./components/views/SpeechView'), 'SpeechView');
 const VoiceView = screen(() => import('./components/views/VoiceView'), 'VoiceView');
 const GoLiveView = screen(() => import('./components/views/GoLiveView'), 'GoLiveView');
 const PngtuberView = screen(() => import('./components/views/PngtuberView'), 'PngtuberView');
@@ -333,9 +342,13 @@ export default function App() {
     'remote-players': t.remotePlayersNav || 'Remote players',
     polls: t.pollsNav || 'Polls', 
     giveaway: t.giveawayNav || 'Giveaways',
+    counters: t.countersNav || 'Counters',
+    quotes: t.quotesNav || 'Quotes',
     points: t.pointsNav || 'Points',
     streams: t.streamsNav || 'Streams',
     requests: t.requestsNav || 'Game requests',
+    songs: t.songsNav || 'Song requests',
+    speech: t.speechNav || 'Text-to-speech',
     events: t.eventsDock, 
     studio: t.commands, 
     actions: t.actions, 
@@ -360,6 +373,7 @@ export default function App() {
     guides: t.guidesNav || 'Guides',
     roadmap: t.roadmapNav || 'Roadmap',
     moderators: t.moderatorsNav || 'Moderators',
+    'community-page': t.communityNav || 'Community page',
   };
 
   // The browser tab says which screen it is; a page OBS shows keeps the app's name.
@@ -466,11 +480,11 @@ export default function App() {
 
   const handleOpenCommandModal = (cmd?: Command, onSaved?: (id: string) => void) => { commandModalOnSaved.current = onSaved ?? null; if (cmd) { setCurrentCommand(cmd); setTempTriggers(cmd.triggers.join('\n')); } else { setCurrentCommand({ id: Math.random().toString(36).substr(2, 9), name: 'New Command', triggers: [], permissions: { anyone: true, vips: true, subscribers: true, moderators: true, broadcaster: true }, enabled: true }); setTempTriggers(''); } setIsCommandModalOpen(true); };
   const handleCloseCommandModal = () => { commandModalOnSaved.current = null; setIsCommandModalOpen(false); };
-  const handleSaveCommand = () => { if (!currentCommand.name) { alert("Please enter a command name."); return; } const triggersArray = tempTriggers.split('\n').map(t => t.trim().replace(/\s/g, '')).filter(t => t.length > 0); if (triggersArray.length === 0) { alert("Please enter at least one trigger."); return; } const finalCommand = { ...currentCommand, triggers: triggersArray } as Command; system.actions.saveCommand(finalCommand); const onSaved = commandModalOnSaved.current; commandModalOnSaved.current = null; setIsCommandModalOpen(false); onSaved?.(finalCommand.id); };
+  const handleSaveCommand = () => { if (!currentCommand.name) { alert(t.uiNeedCommandName || 'Give the command a name first.'); return; } const triggersArray = tempTriggers.split('\n').map((w) => w.trim().replace(/\s/g, '')).filter((w) => w.length > 0); if (triggersArray.length === 0) { alert(t.uiNeedTriggerWord || 'Write at least one trigger, such as !hello.'); return; } const finalCommand = { ...currentCommand, triggers: triggersArray } as Command; system.actions.saveCommand(finalCommand); const onSaved = commandModalOnSaved.current; commandModalOnSaved.current = null; setIsCommandModalOpen(false); onSaved?.(finalCommand.id); };
   
   // Actions
   const handleOpenActionModal = (action?: StreamAction) => { if (action) { setCurrentAction(action); } else { setCurrentAction({ id: Math.random().toString(36).substr(2, 9), name: 'New Interaction', enabled: true, trigger: { id: Math.random().toString(36).substr(2, 9), category: 'command', type: 'command_trigger', config: {} }, actions: [] }); } setIsActionModalOpen(true); };
-  const handleSaveAction = () => { if (!currentAction.name) { alert("Please give your action a name."); return; } if (!currentAction.trigger) { alert("Please select a trigger."); return; } system.actions.saveAction(currentAction as StreamAction); setIsActionModalOpen(false); };
+  const handleSaveAction = () => { if (!currentAction.name) { alert(t.uiNeedActionName || 'Give the action a name first.'); return; } if (!currentAction.trigger) { alert(t.uiNeedActionTrigger || 'Choose what sets the action off.'); return; } system.actions.saveAction(currentAction as StreamAction); setIsActionModalOpen(false); };
   
   // Recursive Action Helpers
   const addActionStep = (type: ActionStepType, parentId?: string, branch?: 'then' | 'else') => {
@@ -501,7 +515,7 @@ export default function App() {
         plan_add: { text: '{input}', where: 'end' },
         text_layer_set: { text: '{input}' },
         goal_change: { value: '{input}', goalMode: 'auto' },
-        deaths_change: { value: '{input}', deathsOp: 'auto' },
+        deaths_change: { counter: 'deaths', value: '{input}', deathsOp: 'auto' },
         timer_control: { timerOp: 'toggle' },
         countdown_control: { countdownOp: 'start', timer: '', value: '1:00' },
         layout_switch: { layoutId: '', transition: '' },
@@ -526,6 +540,13 @@ export default function App() {
         later: { mode: 'after', amount: 5, unit: 'minutes' },
         random_choice: { weight: 1 },
         play_sound: { soundUrl: '', soundVolume: 1 },
+        speech_control: { speechOp: 'skip' },
+        quote: { quoteOp: 'show', quoteWhich: '{input}', quoteText: '{input}', quoteBy: '', quoteOnStream: true },
+        twitch_start_raid: { raidOp: 'start', target: '{input}' },
+        twitch_ads: { adOp: 'snooze', adSeconds: 60 },
+        twitch_reward: { rewardOp: 'refund' },
+        obs_record: { recordOp: 'toggle' },
+        points_change: { pointsOp: 'give', pointsAmount: '100', pointsWho: '', pointsShort: 'stop' },
         web_request: { method: 'GET', url: '', body: '', headers: '' },
     };
 
@@ -738,6 +759,9 @@ export default function App() {
     const lost = WATCHED.filter(([k]) => wasOn.current.has(String(k)) && system.status[k] !== 'connected' && system.status[k] !== 'connecting').map(([, name]) => name);
     setDropped((prev) => (prev.join() === lost.join() ? prev : lost));
   }, [statusKey, view]);
+  const songs = (system.data as any).songRequests;
+  const songsWaiting = (songs?.list || []).filter((r: any) => r.status !== 'playing' && !r.dropped).length;
+  const songsInUse = Boolean((songs?.list || []).length || system.status.spotify === 'connected' || system.connections.spotifyClientId);
   const DOCK_TABS: DockTab[] = [
     { id: 'chat', label: t.chat || 'Chat', icon: MessageSquare },
     { id: 'actions', label: t.dockTabActions || 'Actions', icon: Zap },
@@ -747,6 +771,8 @@ export default function App() {
     { id: 'questions', label: t.questionsNav || 'Questions', icon: MessageCircleQuestion, count: waitingQuestions },
     // What viewers have done, this stream's totals, and the presses that answer them.
     { id: 'events', label: t.dockTabEvents || 'Events', icon: List },
+    // The songs viewers asked for, once Spotify is set up; the number is how many are to play.
+    ...(songsInUse ? [{ id: 'songs', label: t.dockTabSongs || 'Songs', icon: Music, count: songsWaiting }] : []),
   ];
   const panel = DOCK_TABS.some((x) => x.id === dockTab) ? dockTab : 'chat';
   /*
@@ -782,6 +808,7 @@ export default function App() {
         t={t}
       />
       );
+      case 'songs': return <SongList compact state={songs} control={(system.actions as any).songRequests} t={t} />;
       case 'questions': return (
       <DockQuestions
         questions={(system.data as any).questions}
@@ -951,7 +978,7 @@ export default function App() {
           arrivals
         />
       </div>
-      <MessageModMenu chat={chat} ask={system.actions.twitchMod} t={t} />
+      <MessageModMenu chat={chat} ask={system.actions.twitchMod} warnings={(system.data as any).warnSettings} saveQuote={(quote) => (system.actions as any).quotes('add', quote)} t={t} />
     </div>
   );
 
@@ -1129,7 +1156,7 @@ export default function App() {
           <div className="min-h-screen bg-transparent overflow-hidden relative flex items-center justify-center">
               <style>{`body, html { background-color: transparent !important; background-image: none !important; overflow: hidden; }`}</style>{accentStyles}
               <div className="w-full max-w-sm p-4">
-                  <SpotifyPlayer 
+                  <SpotifyPlayer t={t} 
                       spotify={system.spotify}
                       config={{
                           showProgress,
@@ -1151,7 +1178,7 @@ export default function App() {
   */
   if (mode === 'overlay') return <style>{'body, html { background: transparent !important; }'}</style>;
 
-  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }} data-dock-style={dockStyle} data-dock-page="chat"> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar} <HoldAwake /> {viewerCard} {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
+  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }} data-dock-style={dockStyle} data-dock-page="chat"> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar} <HoldAwake /> {viewerCard} {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker t={t} style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
       {mode === 'dock' && <DockTabs tabs={DOCK_TABS} active={panel} onPick={setDockTab} vertical={dockSideways} footer={dockSideways ? <ScreenControls t={t} /> : null} extra={dockSideways ? watchButton : <>{watchButton}{isTouchScreen() && <ScreenControls t={t} row />}</>} extraWidth={isTouchScreen() ? 104 : 40} />}
       {mode === 'dock' && watching && (
         <DockPlayer channel={system.connections.twitchChannel} beside={dockSideways || dockWide} topRoom={dockWide ? 56 : 16} t={t}>
@@ -1184,12 +1211,21 @@ export default function App() {
           {dockPanelBody('questions')}
         </div>
       )}
+      {mode === 'dock' && panel === 'songs' && (
+        <div className="flex-1 min-h-0 overflow-y-auto" data-dock="panel" data-dock-panel="songs">
+          {dockPanelBody('songs')}
+        </div>
+      )}
       {mode === 'dock' && panel === 'plan' && (
         <div className="flex-1 min-h-0 overflow-y-auto" data-dock="panel" data-dock-panel="plan">
           {dockPanelBody('plan')}
         </div>
       )}
-      {mode === 'dock' && panel === 'chat' && ( <div className="relative mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <ChatFilterBar state={chatFilter} t={t} /> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatFilterButton state={chatFilter} t={t} /><ChatModes ask={system.actions.twitchMod} t={t} />
+      {/* On every tab, while something is being read: stopping it cannot wait for the right tab. */}
+      {mode === 'dock' && <SpeechBar state={(system.data as any).speech} control={(system.actions as any).speech} t={t} />}
+      {/* Ads coming or running, on every tab too: putting them off is only possible before they start. */}
+      {mode === 'dock' && <AdBar ads={(system.data as any).adBreaks} request={(system.actions as any).twitchExtras} t={t} />}
+      {mode === 'dock' && panel === 'chat' && ( <div className="relative mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <ChatFilterBar state={chatFilter} t={t} /> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="mb-2"><RedemptionQueue queue={(system.data as any).channelRewards?.queue || []} ask={(system.actions as any).twitchRewards} t={t} most={3} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatFilterButton state={chatFilter} t={t} /><ChatModes ask={system.actions.twitchMod} t={t} />
           <button onClick={system.data.clearChat} title={t.clearChat} className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors"><Trash2 size={13} /></button>
         </div> </div> {sendError && <p role="alert" data-dock="send-error" className="px-1 mb-1.5 text-[10px] font-bold leading-snug text-red-400">{sendError}</p>} <div className="flex gap-2 items-stretch"> <div className="flex-1 bg-zinc-900/50 rounded-xl border border-zinc-800 flex items-center px-4 pr-1 relative"> <SendBox boxRef={chatInputRef} value={messageInput} setValue={setMessageInput} onSend={handleSendMessage} from={sendSuggest} t={t} placeholder={chatSendable ? t.typeGlobal : t.connecting} disabled={!chatSendable} className="bg-transparent border-none outline-none w-full text-xs font-bold text-zinc-400 disabled:opacity-50 pr-8 py-3" /> <button onClick={handlePickerOpen} className="p-2 text-zinc-500 hover:text-white transition-colors" title={t.addEmoji || 'Add emoji'}> <Smile size={14} /> </button> </div> <Button onClick={handleSendMessage} icon={<Send size={16} />} className="font-extrabold px-4" disabled={!chatSendable || !messageInput.trim()}> <span className="hidden xs:inline">{t.send}</span> </Button> </div> </div> )} </div> </div> </div> ); }
 
@@ -1232,6 +1268,7 @@ export default function App() {
       { view: 'polls', label: t.pollsNav || 'Polls', icon: <BarChart3 size={I} />, dot: pollOpen ? 'on' : undefined, hint: pollOpen ? (t.navRunning || 'Running now') : undefined },
       { view: 'giveaway', label: t.giveawayNav || 'Giveaways', icon: <Gift size={I} />, dot: giveawayOpen ? 'on' : undefined, hint: giveawayOpen ? (t.navRunning || 'Running now') : undefined },
       { view: 'run', label: t.gameNav || 'Game', icon: <Gamepad2 size={I} />, keywords: 'run title category juego' },
+      { view: 'counters', label: t.countersNav || 'Counters', icon: <Hash size={I} />, keywords: 'deaths muertes count contar jumpscares sustos número' },
       { view: 'people', label: t.navPeopleOnStream || 'People on stream', icon: <Video size={I} />, keywords: `who host guests commentators nameplates ${t.peopleNav || ''}` },
       { view: 'players', label: t.navGameNight || 'Game night', icon: <Users size={I} />, keywords: `players among us ${t.playersNav || ''}` },
       { view: 'remote-players', label: t.remotePlayersNav || 'Remote players', icon: <Cast size={I} />, keywords: 'vdo ninja co-op guests 4 players jugadores remotos invite', dot: remoteSending ? 'on' : undefined, hint: remoteSending ? (t.remoteNavSending || 'Somebody is sending') : undefined },
@@ -1240,7 +1277,11 @@ export default function App() {
       { view: 'levels', label: t.levels || 'Levels & XP', icon: <Trophy size={I} />, keywords: 'xp ranks niveles' },
       { view: 'points', label: t.pointsNav || 'Points', icon: <Coins size={I} />, keywords: 'shop tienda puntos' },
       { view: 'requests', label: t.requestsNav || 'Game requests', icon: <Inbox size={I} />, number: newRequests || undefined, hint: newRequests ? fill(t.navNewRequests || '{count} new since you last looked', { count: newRequests }) : undefined },
+      { view: 'songs', label: t.songsNav || 'Song requests', icon: <Music size={I} />, number: songsWaiting || undefined, keywords: 'spotify music queue sr canciones música pedir' },
+      { view: 'quotes', label: t.quotesNav || 'Quotes', icon: <MessageSquareQuote size={I} />, keywords: 'quote frases citas dichos said' },
       { view: 'streams', label: t.streamsNav || 'Streams', icon: <History size={I} />, keywords: 'history vod chapters historial' },
+      // The viewers' own page, a program of its own (server/engine/community.js).
+      { view: 'community-page', label: t.communityNav || 'Community page', icon: <Globe2 size={I} />, keywords: 'viewers page website web sign in signin comunidad página espectadores' },
     ] },
     { id: 'screen', label: t.navOnScreen || 'On screen', items: [
       { view: 'layouts', label: t.layouts || 'Overlays', icon: <Layers size={I} />, keywords: 'layouts canvas scenes' },
@@ -1259,6 +1300,7 @@ export default function App() {
       { view: 'discord-pages', label: t.discordPagesNav || 'Discord pages', icon: <Newspaper size={I} /> },
       { view: 'role-management', label: t.roleManagement, icon: <Shield size={I} />, keywords: 'link accounts loyalty mod log' },
       { view: lastOfPair.roleMenus || 'reaction-roles', also: ['reaction-roles', 'discord-buttons'], label: t.navRoleMenus || 'Role menus', icon: <MousePointerClick size={I} />, keywords: `${t.reactionRoles || ''} ${t.discordButtons || ''}` },
+      { view: 'speech', label: t.speechNav || 'Text-to-speech', icon: <Speech size={I} />, keywords: 'tts voz leer hablar stop pause pausar read aloud blocked words palabras' },
       { view: 'voice', label: t.voiceNav || 'Voice call', icon: <Headphones size={I} /> },
       { view: 'go-live', label: t.goLiveNav || 'Go live', icon: <Megaphone size={I} />, keywords: 'announce highlights dms anuncio' },
     ] },
@@ -1269,7 +1311,7 @@ export default function App() {
     ] },
     { id: 'setup', label: t.navSetup || 'Setup', items: [
       { view: 'gallery', label: t.connections, icon: <Share2 size={I} />, dot: dropped.length ? 'alert' : undefined, hint: dropped.length ? fill(t.navDropped || '{names} dropped since it was on', { names: dropped.join(', ') }) : undefined },
-      { view: 'twitch', label: t.twitchNav || 'Twitch', icon: <TwitchIcon size={I} />, keywords: 'raid shoutout hype clips schedule' },
+      { view: 'twitch', label: t.twitchNav || 'Twitch', icon: <TwitchIcon size={I} />, keywords: 'raid shoutout hype clips schedule ads anuncios rewards recompensas puntos canje warnings avisos advertencias' },
       // Who has signed in as a moderator, and what they did: the streamer's own (server/api/ws.js MODERATORS).
       { view: 'moderators', label: t.moderatorsNav || 'Moderators', icon: <ShieldCheck size={I} />, keywords: 'mods moderadores sign in access sesión acceso log' },
       // Where the app has been and is going: every release, and the major updates planned.
@@ -1399,7 +1441,7 @@ export default function App() {
         */}
         <div className={`md:hidden sticky top-0 z-40 h-16 ${activeTheme.bgClass}/80 backdrop-blur-md border-b ${activeTheme.borderClass} flex items-center justify-between px-4 md:px-8 transition-colors duration-300`}>
            <div className="flex items-center gap-4">
-              <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-zinc-400 hover:text-white transition-colors" aria-label="Open Menu"> <Menu size={24} /> </button>
+              <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-zinc-400 hover:text-white transition-colors" aria-label={t.uiOpenMenu || 'Open Menu'}> <Menu size={24} /> </button>
               <div className={`text-sm ${activeTheme.id === 'light' ? 'text-zinc-500' : 'text-zinc-400'} breadcrumbs truncate`}> <span className="opacity-50 uppercase tracking-widest text-[10px] font-bold hidden xs:inline">{t.commandCenter}</span> <span className="mx-2 hidden xs:inline">/</span> <span className={`${activeTheme.id === 'light' ? 'text-zinc-900' : 'text-white'} font-extrabold uppercase tracking-tight`}>{viewNames[view]}</span> </div>
            </div>
            {screenGuide && (
@@ -1492,6 +1534,16 @@ export default function App() {
                t={t} 
              /> 
            )}
+           {view === 'community-page' && (
+             <CommunityView
+               ask={system.actions.community}
+               isMod={system.auth.isMod}
+               language={system.settings.language}
+               light={activeTheme.id === 'light'}
+               openConnections={() => goTo('gallery')}
+               t={t}
+             />
+           )}
            {view === 'moderators' && (
              <ModeratorsView
                ask={system.auth.moderators}
@@ -1534,12 +1586,15 @@ export default function App() {
                handleDeleteCommand={system.actions.deleteCommand}
                handleOpenCommandModal={handleOpenCommandModal}
                activeTheme={activeTheme}
+               words={(system.data as any).streamWords}
+               saveWords={(settings) => (system.actions as any).streamWords(settings).catch(() => null)}
                t={t}
              />
            )}
 
            {view === 'actions' && (
              <ActionsView
+                counters={system.data.counterList}
                 avatarActions={((system.data as any).pixelAvatars || []).flatMap((p: any) => (p.actions || []).map((a: any) => a.name))}
                 omnibarSlots={(() => {
                   const bars: any[] = (system.data as any).omnibars || [];
@@ -1575,6 +1630,7 @@ export default function App() {
                 commands={system.data.commands}
                 obsData={system.connections.obsData}
                 availableRewards={system.connections.availableRewards}
+                ownRewards={((system.data as any).channelRewards?.list || []).filter((r: any) => r.ours)}
                 fetchTwitchRewards={system.actions.fetchTwitchRewards}
                 handleSaveAction={handleSaveAction}
                 handleDeleteAction={system.actions.deleteAction}
@@ -1620,6 +1676,15 @@ export default function App() {
                schedule={(system.data as any).twitchSchedule}
                scopes={(system.data as any).twitchScopes}
                request={(system.actions as any).twitchExtras}
+               ads={(system.data as any).adBreaks}
+               adSettings={(system.data as any).adSettings}
+               rewards={(system.data as any).channelRewards}
+               rewardsAsk={(system.actions as any).twitchRewards}
+               warnSettings={(system.data as any).warnSettings}
+               warned={(system.data as any).chatWarnings}
+               modAsk={system.actions.twitchMod}
+               isMod={Boolean(system.auth.isMod)}
+               language={system.settings.language}
                t={t}
              />
            )}
@@ -1812,6 +1877,7 @@ export default function App() {
 
            {view === 'alerts' && (
              <AlertsView
+                counters={system.data.counterList}
                 alerts={system.data.alertConfigs}
                 saveAlert={system.actions.saveAlertConfig}
                 deleteAlert={system.actions.deleteAlert}
@@ -1864,6 +1930,7 @@ export default function App() {
 
            {view === 'dock-actions' && (
              <DockActionsView
+                counters={system.data.counterList}
                 pixelAvatars={(system.data as any).pixelAvatars || []}
                 dockButtons={system.data.dockButtons}
                 streamActions={system.data.streamActions}
@@ -2015,6 +2082,43 @@ export default function App() {
                 t={t}
               />
             )}
+
+           {view === 'counters' && (
+              <CountersView
+                counters={system.data.counters}
+                list={system.data.counterList}
+                control={(system.actions as any).counterControl}
+                layouts={(system.data as any).layouts || []}
+                setLayouts={system.actions.setLayouts}
+                dockButtons={system.data.dockButtons}
+                setDockButtons={system.actions.setDockButtons}
+                dockPages={system.data.dockGrid?.pages}
+                emojis={system.connections.discordEmojis || []}
+                readOnly={system.auth.isMod}
+                t={t}
+              />
+           )}
+
+           {view === 'speech' && (
+              <SpeechView state={(system.data as any).speech} control={(system.actions as any).speech} t={t} />
+           )}
+
+           {view === 'quotes' && (
+              <QuotesView
+                quotes={(system.data as any).quotes}
+                settings={(system.data as any).quoteSettings}
+                shown={(system.data as any).quoteShown}
+                control={(system.actions as any).quotes}
+                commands={system.data.commands}
+                onOverlay={((system.data as any).layouts || []).some((l: any) => [l, l.vertical].some((side: any) => (side?.layers || []).some((x: any) => x.type === 'quote')))}
+                language={system.settings.language}
+                t={t}
+              />
+           )}
+
+           {view === 'songs' && (
+              <SongRequestsView state={songs} control={(system.actions as any).songRequests} connected={system.status.spotify === 'connected'} t={t} />
+           )}
 
            {view === 'requests' && (
               <RequestsView state={(system.data as any).gameRequests} control={(system.actions as any).gameRequests} channels={system.connections.discordChannels || []} botConnected={system.status.discord === 'connected'} t={t} />

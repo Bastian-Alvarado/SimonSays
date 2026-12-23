@@ -294,7 +294,8 @@ function onChannel(c, now = Date.now()) {
     ...v,
     title: c.title || v.title,
     game: c.categoryName || v.game,
-    channel: [...v.channel, { at: now, title: c.title || '', game: c.categoryName || '' }].slice(-100),
+    // The first change: what it began as goes first, or that game would be lost.
+    channel: [...(v.channel.length || !v.game ? v.channel : [{ at: v.startedAt, title: v.title, game: v.game }]), { at: now, title: c.title || '', game: c.categoryName || '' }].slice(-100),
   }));
   tellStreamNow();
 }
@@ -305,17 +306,18 @@ function onMoment(m, now = Date.now()) {
   changed((v) => ({ ...v, moments: [...v.moments, { at: m.at || now, kind: m.kind, ...(m.url ? { url: m.url } : {}), ...(m.text ? { text: String(m.text).slice(0, 140) } : {}) }].slice(-200) }));
 }
 
-/** People merged into one: their part in the stream on now goes with them. */
+/** People merged into one: their part in every stream, the one on now too, goes with them. */
 function onMerged({ into, from }) {
-  const s = session();
-  if (!s?.attendees?.[from]) return;
-  changed((v) => {
+  const joined = (v) => {
+    if (!v?.attendees?.[from]) return v;
     const a = v.attendees[into] || { m: 0, p: [] };
     const b = v.attendees[from];
     const attendees = { ...v.attendees, [into]: { m: a.m + b.m, p: [...new Set([...a.p, ...b.p])] } };
     delete attendees[from];
     return { ...v, attendees };
-  });
+  };
+  if (session()?.attendees?.[from]) changed(joined);
+  if (finished().some((s) => s.attendees?.[from])) past.update((v) => ({ ...v, list: v.list.map(joined) }));
 }
 
 // ------------------------------------------------------------ reading them

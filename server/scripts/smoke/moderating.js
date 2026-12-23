@@ -136,7 +136,7 @@ test('a moderator\'s sign-in asks to moderate as themselves, and the streamer\'s
   }
   const tw = read('../platforms/twitch.js');
   assert.ok(tw.includes("['automod.message.hold', ['2', '1'], null, (e) => automodListener?.('hold', e)],"));
-  assert.ok(tw.includes("if (type === 'channel.follow' || type.startsWith('automod.')) condition.moderator_user_id = broadcasterId;"));
+  assert.ok(tw.includes("if (type === 'channel.follow' || type.startsWith('automod.') || type.startsWith('channel.warning.')) condition.moderator_user_id = broadcasterId;"));
 });
 
 // The record: one moderator's many changes do not push another's off it, and the same change again is counted.
@@ -166,11 +166,11 @@ test('each moderator keeps their own newest on the record, the same change again
   assert.equal(bBan.what, '', 'without the server naming them, no name at all');
 });
 
-test('the dock: a moderation menu on Twitch messages only, never on the streamer\'s own, and the steps in the editor', () => {
+test('the dock: moderating is offered on Twitch messages only, never on the streamer\'s own, a quote on any, and the steps in the editor', () => {
   const tools = read('../../web/components/ModTools.tsx');
-  assert.ok(tools.includes("if (chat?.platform !== 'twitch' || !chat.userId || chat.isBroadcaster) return null;"));
+  assert.ok(tools.includes("const canModerate = chat?.platform === 'twitch' && Boolean(chat.userId) && !chat.isBroadcaster;"));
   const app = read('../../web/App.tsx');
-  assert.ok(app.includes('<MessageModMenu chat={chat} ask={system.actions.twitchMod} t={t} />'));
+  assert.ok(app.includes('<MessageModMenu chat={chat} ask={system.actions.twitchMod} '));
   assert.ok(app.includes('<AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} />'));
   const actions = read('../../web/components/views/ActionsView.tsx');
   assert.ok(actions.includes("onClick: () => addStep('twitch_moderate')") && actions.includes("onClick: () => addStep('twitch_chat_mode')"));

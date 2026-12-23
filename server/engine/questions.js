@@ -27,6 +27,7 @@ import { bus, EVENTS } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import * as commands from './commands.js';
 import { refusal } from '../core/refusal.js';
+import { tell } from './moments.js';
 import { pickLine } from '../../shared/pick-line.js';
 
 const log = createLogger('questions');
@@ -168,7 +169,10 @@ export function addQuestion({ user, userId, msgId, platform, text, discord, name
     const oldest = items.findIndex((q) => q.status === 'pending');
     items.splice(oldest >= 0 ? oldest : 0, 1);
   }
-  return { added: true, state: write({ ...current, items }) };
+  const state = write({ ...current, items });
+  // As {message} too, the way what somebody says is. Nobody has approved it yet.
+  tell('question_asked', { platform, user: clip(user, 60), data: { question: clean, message: clean, ...(userId ? { userId: String(userId) } : {}) } });
+  return { added: true, state };
 }
 
 /** The same, for what only wants the queue back. */
@@ -248,6 +252,26 @@ function onDelete({ platform, msgIds = [], userIds = [] } = {}) {
   if (items.length === current.items.length) return;
   log.info(`${current.items.length - items.length} waiting question(s) went with a deleted message or a timeout`);
   write({ ...current, items });
+}
+
+/**
+ * A question from the community page, by somebody signed in: as if typed
+ * after the trigger in chat, with chat's wait between two of the same
+ * person's. Answers { ok } or { ok: false, why }: off, empty, wait (and how
+ * long), already.
+ */
+export function askFromPage({ platform, userId, name } = {}, text, now = Date.now()) {
+  const { ask } = getSettings();
+  if (!ask.enabled) return { ok: false, why: 'off' };
+  const clean = String(text ?? '').trim();
+  if (!clean) return { ok: false, why: 'empty' };
+  const who = `${platform}:${userId}`.toLowerCase();
+  const wait = ask.cooldownSeconds * 1000 - (now - (lastAsked.get(who) || 0));
+  if (wait > 0) return { ok: false, why: 'wait', seconds: Math.ceil(wait / 1000) };
+  lastAsked.set(who, now);
+  const { added } = addQuestion({ user: name, userId, platform, text: clean });
+  if (added) log.info(`question from ${name} (community page)`);
+  return added ? { ok: true } : { ok: false, why: 'already' };
 }
 
 function onChat(chat) {

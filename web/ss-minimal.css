@@ -308,6 +308,7 @@
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu] { position: relative !important; inset: auto !important; flex: none; width: 26px; display: flex; justify-content: center; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :is([data-chat="row"], [data-chat="highlight"]) { margin-right: 30px; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :has(> [data-mod-menu]) { gap: 4px !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :has(> [data-mod-menu]) span.select-none.ml-auto { margin-right: 0; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu-open] { color: var(--m-stone) !important; background: transparent !important; opacity: 1 !important; }
 
 /* ---------------------------------------------------------------- Writing */

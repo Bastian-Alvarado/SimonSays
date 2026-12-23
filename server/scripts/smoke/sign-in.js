@@ -408,7 +408,7 @@ test('the dashboard: a moderator\'s menu, profile bar, Overlays and Looks', () =
   assert.ok(app.includes("const MOD_HIDDEN_VIEWS = new Set<AppView>(['gallery', 'guides', 'pngtuber', 'pixel-avatars', 'moderators']);"));
   assert.ok(app.includes("useEffect(() => { if (system.auth.isMod && MOD_HIDDEN_VIEWS.has(view)) setView('dashboard'); }, [system.auth.isMod, view]);"));
   assert.ok(app.includes("looking={system.auth.isMod ? (PROFILE_GROUP_FOR_VIEW[view] === 'overlays' ? 'browse' : 'fixed') : undefined}"));
-  assert.equal(app.split('readOnly={system.auth.isMod}').length - 1, 2, 'Overlays and Looks');
+  assert.equal(app.split('readOnly={system.auth.isMod}').length - 1, 3, 'Overlays, Looks, and the Counters screen, which adds to an overlay');
   const stream = read('../../web/hooks/useStreamSystem.ts');
   assert.ok(stream.includes("profileSwitch: (group: string, id: string) => (isMod ? (group === 'overlays' ? peekProfile(group, id).catch(() => {}) : undefined) : send(C2S.PROFILE_SWITCH, { group, id })),"));
   assert.ok(stream.includes("layouts: peeked('layouts', unsavedLayouts ?? (snapshot as any).layouts ?? []),"));

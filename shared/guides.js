@@ -1017,6 +1017,10 @@ export const GLOSSARY = [
  * while they have not arrived. `who` is who may use it; `after` is what
  * goes after the word.
  */
+const gameWord = (d, game) => {
+  const p = d?.pointsSettings;
+  return p?.games ? { on: p.enabled !== false && p.games[game].enabled, word: p.games[game].word } : null;
+};
 export const BUILTIN_WORDS = [
   { id: 'plan', go: 'plan', who: 'anyone',
     read: (d) => (d?.plan?.answer ? { on: d.plan.answer.enabled !== false, word: d.plan.answer.trigger } : null),
@@ -1051,6 +1055,22 @@ export const BUILTIN_WORDS = [
     read: (d) => (d?.profileCard?.word ? { on: d.profileCard.enabled !== false, word: d.profileCard.word } : null),
     en: { does: 'Their profile card: level, points and support.' },
     es: { does: 'Su tarjeta de perfil: nivel, puntos y apoyo.' } },
+  { id: 'uptime', go: 'studio', who: 'anyone',
+    read: (d) => (d?.streamWords?.uptime ? { on: d.streamWords.uptime.enabled !== false, word: d.streamWords.uptime.word } : null),
+    en: { does: 'How long the stream has been on.' },
+    es: { does: 'Cuánto lleva el directo.' } },
+  { id: 'followage', go: 'studio', who: 'anyone',
+    read: (d) => (d?.streamWords?.followage ? { on: d.streamWords.followage.enabled !== false, word: d.streamWords.followage.word } : null),
+    en: { after: '@name (optional)', does: 'Since when they, or whoever is named, follow the channel on Twitch.' },
+    es: { after: '@nombre (opcional)', does: 'Desde cuándo sigue el canal en Twitch, quien pregunta o a quien nombre.' } },
+  { id: 'quote', go: 'quotes', who: 'anyone',
+    read: (d) => (d?.quoteSettings ? { on: d.quoteSettings.enabled !== false, word: d.quoteSettings.word } : null),
+    en: { after: 'number or words (optional)', does: 'A quote kept from the stream: any of them, or the one they ask for.' },
+    es: { after: 'número o palabras (opcional)', does: 'Una cita guardada del directo: cualquiera, o la que pidan.' } },
+  { id: 'quoteAdd', go: 'quotes', who: 'mods',
+    read: (d) => (d?.quoteSettings ? { on: d.quoteSettings.enabled !== false, word: d.quoteSettings.addWord } : null),
+    en: { after: '@name what they said', does: 'Keeps a quote. In reply to a message, it keeps that one. The Quotes screen says who else may.' },
+    es: { after: '@nombre lo que dijo', does: 'Guarda una cita. Respondiendo a un mensaje, guarda ese. En la pantalla Citas se elige quién más puede.' } },
   { id: 'balance', go: 'points', who: 'anyone',
     read: (d) => (d?.pointsSettings?.words ? { on: d.pointsSettings.enabled !== false, word: d.pointsSettings.words.balance } : null),
     en: { does: 'How many points they have.' },
@@ -1067,6 +1087,15 @@ export const BUILTIN_WORDS = [
     read: (d) => (d?.pointsSettings?.words ? { on: d.pointsSettings.enabled !== false, word: d.pointsSettings.words.give } : null),
     en: { after: '@name 100', does: 'Gives somebody points.' },
     es: { after: '@nombre 100', does: 'Da puntos a alguien.' } },
+  { id: 'bet', go: 'points', who: 'anyone', read: (d) => gameWord(d, 'bet'),
+    en: { after: '100', does: 'Bets points against the app.' },
+    es: { after: '100', does: 'Apuesta puntos contra la app.' } },
+  { id: 'duel', go: 'points', who: 'anyone', read: (d) => gameWord(d, 'duel'),
+    en: { after: '@name 100', does: 'Challenges somebody for points; the winner takes both parts.' },
+    es: { after: '@nombre 100', does: 'Reta a alguien por puntos; quien gana se lleva las dos partes.' } },
+  { id: 'heist', go: 'points', who: 'anyone', read: (d) => gameWord(d, 'heist'),
+    en: { after: '100', does: 'Starts a heist with points, or joins the one going on.' },
+    es: { after: '100', does: 'Prepara un atraco con puntos, o entra al que hay.' } },
 ];
 
 /** The first guide each screen's "?" opens, or null. */

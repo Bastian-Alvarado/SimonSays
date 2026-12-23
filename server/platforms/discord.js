@@ -510,6 +510,10 @@ function handleDispatch(type, d) {
       bus.emit('discord:member_ban', d);
       return;
 
+    case 'GUILD_BAN_REMOVE':
+      bus.emit('discord:member_unban', d);
+      return;
+
     case 'MESSAGE_REACTION_ADD':
       if (d.user_id === botUserId) return;
       bus.emit('discord:reaction_add', d);
@@ -544,6 +548,10 @@ export function messageFromGateway(d, cfg = settings?.get() || {}) {
     ? `https://cdn.discordapp.com/avatars/${d.author.id}/${d.author.avatar}.png`
     : undefined;
 
+  // The message this one answers, for what is done to it (a quote saved by replying to it).
+  const to = d.referenced_message;
+  const replied = to?.content ? { text: plainText(to), user: to.author?.global_name || to.author?.username || '' } : null;
+
   const chat = normaliseChat({
     platform: 'discord',
     user: d.member?.nick || d.author.global_name || d.author.username,
@@ -554,7 +562,7 @@ export function messageFromGateway(d, cfg = settings?.get() || {}) {
     isMod: isModerator(d.guild_id, d.author.id, d.member),
     // `plain`: the words with Discord's markup turned into names, for chats that cannot read it.
     // Their roles too, for what asks for one (a giveaway's subscribers or role).
-    raw: { guildId: d.guild_id, channelId: d.channel_id, messageId: d.id, plain: plainText(d), roles: d.member?.roles || [] },
+    raw: { guildId: d.guild_id, channelId: d.channel_id, messageId: d.id, plain: plainText(d), roles: d.member?.roles || [], ...(replied ? { reply: replied } : {}) },
     // Who and what its mentions are, for a screen to show them by name.
     names: mentionNames(d),
   });
@@ -917,6 +925,32 @@ export async function exchangeCode(code, redirectUri) {
 
   return { user, guilds };
 }
+
+/**
+ * Who a viewer signing in on the community page is, from the code Discord
+ * sent them back with — or null when Discord does not take it. Nothing is
+ * kept: unlike exchangeCode, this is not the streamer's own sign-in.
+ */
+export async function identify(code, redirectUri, fetchWith = fetch) {
+  const [appId, appSecret] = [clientId(), clientSecret()];
+  if (!appId || !appSecret) return null;
+  const res = await fetchWith(`${API}/oauth2/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: appId, client_secret: appSecret, grant_type: 'authorization_code', code, redirect_uri: redirectUri }),
+  });
+  if (!res.ok) {
+    if (res.status === 429 || res.status >= 500) throw new Error(`Discord answered ${res.status}`);
+    return null;
+  }
+  const { access_token: token } = await res.json();
+  const user = await fetchWith(`${API}/users/@me`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!user.ok) throw new Error(`Discord answered ${user.status}`);
+  return user.json();
+}
+
+/** The app id a sign-in is asked with, or '' while its secret is missing and one could not be finished. */
+export const signInAppId = () => (clientId() && clientSecret() ? String(clientId()) : '');
 
 /**
  * Who a message may ping, from what its author wrote rather than what ended

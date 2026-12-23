@@ -15,6 +15,7 @@
  * so a chat that all asks at once does not bury itself in answers.
  */
 
+import { saidName } from '../core/said-name.js';
 import { bus, EVENTS } from '../core/bus.js';
 import { collection } from '../core/store.js';
 import { createLogger } from '../core/logger.js';
@@ -119,7 +120,7 @@ function onChat(chat) {
     const person = named ? leveling.findByName(named) : leveling.findUser(chat.platform, chat.userId || chat.user);
     text = person
       ? rankAnswer(person, chat.platform, words)
-      : `${nameFor(chat.platform, named.replace(/^@/, '') || chat.user)} todavía no tiene XP.`;
+      : `${nameFor(chat.platform, named.replace(/^@/, '') ? saidName(named) : chat.user)} todavía no tiene XP.`;
   }
   Promise.resolve(answer(text, chat)).catch((err) => log.debug(`could not answer ${first} on ${chat.platform}: ${err.message}`));
 }

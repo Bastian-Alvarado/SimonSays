@@ -57,10 +57,22 @@ The part that used to live in the browser.
 - **`variables.js`** — `{user}` interpolation and `user.isSub` / `random.1-100`
   resolution. Unknown paths are left intact so typos are visible rather than
   silently becoming `undefined`.
+- **`run-values.js`** — what a run knows besides what set it off: points, level,
+  whether a stream is on, the OBS scene, the hour. Read when asked for.
+- **`points-use.js`** — points outside the shop: a command that costs some, and the
+  step that gives or takes them.
 - **`steps.js`** — the step executor. Depth-limited and cycle-guarded; a failing
   step is logged and skipped rather than aborting the rest of the run.
 - **`alerts.js`** — matching and dispatch. Message text is rendered *server-side*
   so every connected overlay shows identical output.
+- **`speech.js`** — what is read aloud. The line of messages is kept here and the
+  page that speaks is given one at a time (`web/speechPlayer.ts`); it reports when
+  each begins and ends, so any of them can be stopped, or all held and resumed. `speech-text.js` cuts, cleans
+  and checks the words.
+- **`song-requests.js`** — the songs viewers asked for. Spotify's queue can only be
+  added to, so the list is kept here and Spotify is handed one song at a time; one
+  taken off after that is skipped as it starts. The song itself is picked from ten
+  of Spotify's answers by `shared/song-match.js`.
 - **`tags.js`** — stream tags, persisted and mirrored to `data/tags/*.txt`.
 - **`discord-roles.js`** — reaction roles, button roles, welcome/goodbye.
 
@@ -76,6 +88,104 @@ Each module owns one integration and exports:
 Credentials live in the store, never in code, and `getCredentials()`
 deliberately returns `hasToken: boolean` rather than the token itself. Secrets
 do not travel to clients.
+
+### `community/`
+The page for viewers (4.0.0): a program of its own, on its own port, for its own
+address, off until the streamer turns it on. `engine/community.js` starts it and
+answers the few questions it may ask (`ANSWERS`) over a pipe between the two.
+Node's permission model keeps it to its own folder: it cannot read the data,
+write, or start anything, and it gets none of the server's environment. Anything
+new for viewers is a new answer there, checked there, never a file or a route of
+the dashboard's. It only imports Node's own modules.
+
+Viewers sign in (`engine/community-signin.js`) with Twitch, with Discord, or with
+a code typed in the live chat, which is how YouTube and TikTok viewers do it. With
+no stream on, the code also works as a comment on the latest YouTube video
+(`engine/community-comments.js`), looked for within a share of the day's units. The
+program only carries these; the server checks them and keeps a fingerprint of
+each sign-in's key, never the key or what the platform gave. `!signout` in chat
+ends every sign-in of whoever writes it. Twitch and Discord each stay off until
+the streamer has added the page's address to their app there.
+
+A ban in chat turns a viewer away too (`engine/community-bans.js`): platforms emit
+`viewer:ban` and `viewer:unban` for a real ban, never for a timeout. Such a block is
+kept as `from: 'ban'`, so the end of the ban undoes only that. Twitch's chat does not
+say when a ban ends, so its list is asked every ten minutes.
+
+Signed in, a viewer sees their own card (`cardOf`: level, place, points, streams,
+accounts), never what the dashboard keeps besides (what they gave, account ids).
+Anybody sees the streams coming up on Twitch's schedule, as last fetched. The
+page carries its own fonts (`page/fonts`, SIL OFL) and the app's look.
+
+The leaderboard and the list of commands (`engine/community-board.js`, `/api/more`)
+are for anybody too. The leaderboard is the only thing on the page with other
+people's names: a place, a name and a number, without the channel's own accounts,
+anybody turned away, or anybody who asked to be left out (`community_hidden`, by
+account). The commands are those that would do something for a viewer.
+
+The last stream (`engine/community-recap.js`, also in `/api/more`) comes from the
+stream kept by `engine/stream-sessions.js`: no names, no numbers of people, no plan
+steps. Its clips, and whether the VOD is still up, are asked of Twitch every half
+hour and after a stream, never for a visitor.
+
+A viewer's achievements (`engine/community-badges.js`, `badges` in `/api/me`) are
+theirs alone, worked out from their history, level and game requests each time
+they are asked for. Only two counts are kept for them, in viewer history: game
+requests played (`requested`) and shop purchases (`bought`).
+
+New ones are told while the stream is on (`engine/community-announce.js`): a line
+in that person's chat and a `badge_earned` event for alerts and actions. They are
+looked for when the person writes in chat, against what was told before
+(`community_badges`, started from what everybody has when it is switched on), and
+never name anybody hidden from the leaderboard.
+
+Moments of the app's own that only set actions off (`engine/moments.js`: a giveaway
+opened, a question asked, a game requested, a plan step started, a goal reached, a points game won, a heist begun) go
+out as `EVENTS.TRIGGER`, never as events, a moment after what caused them has been
+saved. What an action causes does not run that same action again within three seconds.
+`engine/goals.js` watches every goal on the bars and layouts for that last one.
+
+`!uptime` and `!followage` (`engine/stream-words.js`) are answered by the app itself,
+after any command of the streamer's own on the same word.
+
+The points games (`engine/points-games.js`, rules in `shared/points-games.js`, kept
+in the points' settings) say everything through one queue per chat, joined into
+as few messages as fit, and refuse to play in a chat that is thirty lines behind:
+whoever wins or loses is always told. A duel moves points only once accepted. A
+heist takes each stake as somebody joins, keeps who is in it in `points_heist`, and
+gives it all back if a restart cuts it short.
+
+The end credits (`engine/credits.js`) keep who did what in the stream on now
+(`stream_credits`); who talked comes from the stream's own record. Pages get them as
+`streamCredits`, at most every 15 seconds, and the layer takes them once per roll.
+
+Twitch's ads (`engine/ad-breaks.js`, `shared/ad-breaks.js`): while live, the
+schedule is asked for every minute and again just before the warning, since ads may
+have been put off on Twitch. Twitch tells when ads begin and never when they end, so
+the end is counted here. Kept only as settings (`ad_breaks`); the state is `adBreaks`.
+
+Channel point rewards (`engine/twitch-rewards.js`, `shared/twitch-rewards.js`) live on
+Twitch and are not stored. An app can change, and see the redemptions of, only the
+rewards it made (`ours`). A change is sent whole, because Twitch switches off any
+limit that is left out. The state, `channelRewards`, is not sent to OBS pages.
+
+Quotes (`engine/quotes.js`, `shared/quotes.js`) are one collection, `quotes`: the list,
+the next number (never given twice) and the settings. The one on the overlays is
+`quoteShown`, taken off by the server, since a page's clock may not agree with it. A
+layer that always shows one picks it from the time, so every page shows the same.
+
+Chat warnings (`engine/chat-warnings.js`, `shared/chat-warnings.js`) are Twitch's own,
+through `twitch-mod.js`. The count is kept here (`chat_warnings`), fed by what is given
+from the app and by EventSub's `channel.warning.*`; the echo of one's own, within 20
+seconds, is not counted again. Neither the count nor its settings go to OBS pages.
+
+What is going on (`happening`: the poll, the giveaway, the shop, whether
+questions are open, the open game requests) is for anybody, built field by field
+with no names or ids. A signed-in viewer can vote, enter, redeem and ask (`act`),
+through the same engine functions chat uses (`polls.castVote`, `giveaway.enter`,
+`points.redeem`, `questions.askFromPage`), one thing a second per person. Game
+requests stay Discord's; a giveaway that needs a subscription or a role is
+entered from chat, which is where those show.
 
 ### `api/`
 

@@ -57,6 +57,23 @@ function ai() {
 }
 
 /**
+ * Gemini answers with bare samples (audio/L16;codec=pcm;rate=24000), which no
+ * browser plays: this puts the WAV header on that says what they are.
+ * Anything else is a sound file already and goes as it came.
+ */
+export function playable(base64, mimeType = '') {
+  if (!/L16|pcm/i.test(mimeType)) return base64;
+  const samples = Buffer.from(base64, 'base64');
+  const rate = Number(/rate=(\d+)/i.exec(mimeType)?.[1]) || 24_000;
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + samples.length, 4); head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write('data', 36); head.writeUInt32LE(samples.length, 40);
+  return Buffer.concat([head, samples]).toString('base64');
+}
+
+/**
  * @returns {Promise<string|null>} base64 audio, or null if unavailable
  */
 export async function synthesise(text, voiceName = 'Puck') {
@@ -76,7 +93,8 @@ export async function synthesise(text, voiceName = 'Puck') {
       },
     });
 
-    const audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    const made = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    const audio = made?.data && playable(made.data, made.mimeType);
     // A response with no audio in it is a failure like any other, and repeats
     // just as relentlessly, so it goes through the same counter.
     if (!audio) throw new Error('Gemini returned no audio payload');

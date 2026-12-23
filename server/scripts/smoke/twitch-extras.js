@@ -24,6 +24,7 @@ const read = (path) => fs.readFileSync(new URL(path, SCRIPT_URL), 'utf8');
 
 const calls = [];
 let live = true;
+let raidWhy = '';
 const fake = {
   getUser: async (login) => (login === 'nadie' ? null : { id: `id-${login}`, login, display_name: login === 'raider' ? 'Raider' : 'Amiga', profile_image_url: 'https://x.test/pic.png' }),
   channelOf: async (id) => ({ game_name: id === 'id-amiga' ? '' : 'Among Us', title: 'Jugando' }),
@@ -31,6 +32,8 @@ const fake = {
   say: async (text) => { calls.push(['say', text]); },
   createClip: async () => { if (!live) throw new Error('Twitch Helix 404: Clipping is not possible for an offline channel.'); return { id: 'Clip1', url: 'https://clips.twitch.tv/Clip1' }; },
   createMarker: async (d) => { if (!live) throw new Error('Twitch Helix 404: stream is offline'); return { id: 'm1', at: 125, description: d }; },
+  startRaid: async (id) => { calls.push(['raid', id]); if (raidWhy) throw Object.assign(new Error(`Twitch Helix: ${raidWhy}`), { why: raidWhy }); },
+  cancelRaid: async () => { calls.push(['raid_off']); if (raidWhy) throw Object.assign(new Error(`Twitch Helix: ${raidWhy}`), { why: raidWhy }); },
   fetchSchedule: async () => [],
   tokenScopes: async () => ['chat:read', 'clips:edit'],
 };
@@ -51,7 +54,7 @@ test('the Twitch extras keep sensible settings, and a login out of whatever was 
   assert.equal(wild.shoutout.onRaid, true, 'only false turns it off');
   assert.equal(wild.clip.chat, false);
   assert.equal(x.loginOf('@Amiga_99 gracias'), 'amiga_99');
-  assert.equal(x.loginOf('https://twitch.tv/Foo_Bar'), 'foo_bar');
+  for (const link of ['https://twitch.tv/Foo_Bar', 'twitch.tv/Foo_Bar', 'https://m.twitch.tv/foo_bar', 'www.twitch.tv/foo_bar']) assert.equal(x.loginOf(link), 'foo_bar', link);
   assert.equal(x.loginOf('   '), '');
   // It travels in a backup, and the dashboard reaches it.
   assert.ok(read('../engine/backup.js').includes("{ name: 'twitch_extras' }"));
@@ -139,6 +142,85 @@ test('a clip or a marker from the dock or an action, and a plain answer when the
   // An action's clip is {clip.url} for the steps after it.
   assert.equal(ctx.clip.url, 'https://clips.twitch.tv/Clip1');
   assert.equal(dockPress.ok, true);
+});
+
+// ---------------------------------------------------------------- raiding somebody
+
+// What an action says and does, with the raid step before it as "!raid name" would have it.
+const raidRun = async (input, { why = '', config = {}, fromChat = true } = {}) => {
+  raidWhy = why;
+  calls.length = 0;
+  const said = [];
+  const c = { input, user: { name: 'Mod', platform: 'twitch' }, ...(fromChat ? { command: { trigger: '!raid' } } : {}) };
+  await runSteps([
+    { id: 'r1', type: 'twitch_start_raid', config },
+    { id: 'r2', type: 'twitch_chat', config: { message: 'Vamos con {raid.name}: {raid.link} ({raid.game})' } },
+  ], c, { twitch: { say: async (text) => { said.push(text); } }, twitchExtras: { raid: x.raid, cancelRaid: x.cancelRaid, whyNotRaid: x.whyNotRaid } });
+  raidWhy = '';
+  return { said, raids: calls.filter(([k]) => k.startsWith('raid')), ctx: c };
+};
+const raided = await raidRun('@Raider');
+const raidWritten = await raidRun('otra cosa', { config: { target: 'https://twitch.tv/raider' } });
+const raidNobody = await raidRun('nadie');
+const raidEmpty = await raidRun('');
+const raidScope = await raidRun('raider', { why: 'scope' });
+const raidQuiet = await raidRun('raider', { why: 'pending', fromChat: false });
+const raidOff = await raidRun('', { config: { raidOp: 'cancel' } });
+const raidOffNone = await raidRun('', { config: { raidOp: 'cancel' }, why: 'none' });
+
+test('a raid goes to whoever is named, and one that cannot start ends the action and says why', () => {
+  assert.deepEqual(raided.raids, [['raid', 'id-raider']]);
+  assert.deepEqual(raided.said, ['Vamos con Raider: twitch.tv/raider (Among Us)']);
+  assert.deepEqual(raidWritten.raids, [['raid', 'id-raider']]);
+  // The steps after say goodbye and may end the stream: not for a raid that never went.
+  assert.deepEqual(raidNobody.raids, []);
+  assert.deepEqual(raidNobody.said, ['@Mod no hay ningún canal de Twitch llamado nadie.']);
+  assert.deepEqual(raidEmpty.said, ['@Mod falta el canal: !raid nombre.']);
+  assert.ok(raidScope.said.length === 1 && /volver a conectar Twitch/.test(raidScope.said[0]));
+  // From a button there is nobody in chat to tell.
+  assert.deepEqual([raidQuiet.said, raidQuiet.ctx.failed], [[], true]);
+});
+
+// "Goodnight" runs the raid as an action of its own, then ends the stream.
+const goodnight = async (why) => {
+  raidWhy = why;
+  const said = [];
+  await runSteps([{ id: 'g1', type: 'trigger_action', config: { actionId: 'raid' } }, { id: 'g2', type: 'twitch_chat', config: { message: 'buenas noches' } }], { input: 'raider', user: { name: 'Mod' } }, {
+    actions: { getById: () => ({ id: 'raid', actions: [{ id: 'g3', type: 'twitch_start_raid', config: {} }] }) },
+    twitch: { say: async (text) => { said.push(text); } },
+    twitchExtras: { raid: x.raid },
+  });
+  raidWhy = '';
+  return said;
+};
+const nightRaid = await goodnight('');
+const nightNone = await goodnight('refused');
+const raidOffBroken = await raidRun('', { config: { raidOp: 'cancel' }, why: 'scope' });
+
+test('a raid that did not start ends the action that asked for it as well, and a cancel that failed claims nothing', () => {
+  assert.deepEqual(nightRaid, ['buenas noches']);
+  assert.deepEqual(nightNone, []);
+  assert.equal(raidOffBroken.said.length, 1);
+});
+
+test('a raid is called off, and with none going the rest of the action still runs', () => {
+  assert.deepEqual(raidOff.raids, [['raid_off']]);
+  assert.equal(raidOff.said.length, 1);
+  assert.equal(raidOffNone.said[0], '@Mod no hay ninguna raid que cancelar.');
+  assert.equal(raidOffNone.said.length, 2);
+});
+
+test('the raid step is offered, its permission asked for, and its answers from Twitch told apart', () => {
+  const view = read('../../web/components/views/ActionsView.tsx');
+  assert.ok(view.includes("addStep('twitch_start_raid')") && view.includes("step.type === 'twitch_start_raid' && ("));
+  assert.ok(read('../../web/hooks/useStreamSystem.ts').includes("'channel:manage:raids'"), 'the login does not ask to raid');
+  assert.equal(x.EXTRA_SCOPES.raid, 'channel:manage:raids', 'a login without it is not told to connect again');
+  assert.ok(read('../../web/components/views/TwitchView.tsx').includes("'channel:manage:raids': ["));
+  // Not found is the other channel when starting, and no raid when calling one off.
+  const tw = read('../platforms/twitch.js');
+  assert.ok(tw.includes("raidRefused(err, 'no_channel')") && tw.includes("raidRefused(err, 'none')"));
+  // Points come back once, without a second line on top of the reason.
+  assert.ok(read('../engine/index.js').includes('ctx.noSongSaid || ctx.raidSaid'));
 });
 
 // ---------------------------------------------------------------- the next stream

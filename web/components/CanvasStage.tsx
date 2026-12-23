@@ -44,6 +44,10 @@ import { AvatarLayer } from './AvatarLayer';
 import { PngtuberLayer } from './PngtuberLayer';
 import { HypeTrainLayer } from './HypeTrainLayer';
 import { LeaderboardLayer, SAMPLE_BOARD } from './LeaderboardLayer';
+import { CounterLayer, SAMPLE_COUNTERS } from './CounterLayer';
+import { CreditsLayer, SAMPLE_CREDITS } from './CreditsLayer';
+import { AdBreakLayer } from './AdBreakLayer';
+import { QuoteLayer, sampleQuote } from './QuoteLayer';
 import { GiveawayLayer, SAMPLE_GIVEAWAY } from './GiveawayLayer';
 import { ShoutoutLayer } from './ShoutoutLayer';
 import { Countdown, countdownFor } from './Countdown';
@@ -51,7 +55,7 @@ import { ViewerCount } from './ViewerCount';
 import { SpotifyNowPlaying } from './SpotifyNowPlaying';
 
 export interface CanvasLayer {
-  type: 'chat' | 'alerts' | 'omnibar' | 'countdown' | 'stopwatch' | 'viewers' | 'spotify' | 'nameplate' | 'images' | 'goal' | 'plan' | 'question' | 'text' | 'shape' | 'runcard' | 'roster' | 'players' | 'poll' | 'voice' | 'avatar' | 'pngtuber' | 'hypetrain' | 'shoutout' | 'leaderboard' | 'giveaway' | 'source';
+  type: 'chat' | 'alerts' | 'omnibar' | 'countdown' | 'stopwatch' | 'viewers' | 'spotify' | 'nameplate' | 'images' | 'goal' | 'plan' | 'question' | 'text' | 'shape' | 'runcard' | 'roster' | 'players' | 'poll' | 'voice' | 'avatar' | 'pngtuber' | 'hypetrain' | 'shoutout' | 'leaderboard' | 'giveaway' | 'counter' | 'credits' | 'adbreak' | 'quote' | 'source';
   /** Only draw while this is true. See shared/layer-conditions.js. */
   showWhen?: string;
   showWhenNot?: boolean;
@@ -469,6 +473,22 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
     case 'leaderboard':
       // The chat's top by XP, kept by the server a few seconds behind the chat. A preview draws a sample.
       return <LeaderboardLayer config={cfg} board={cfg.preview ? SAMPLE_BOARD : (system.data as any).leaderboard} />;
+
+    case 'counter':
+      // One of the streamer's counters; which one is the layer's. A preview draws a sample.
+      return <CounterLayer config={cfg} t={t} {...(cfg.preview ? SAMPLE_COUNTERS : { counters: (system.data as any).counters, list: (system.data as any).counterList })} />;
+
+    case 'credits':
+      // Everybody who was part of the stream, gathered by the server. A preview rolls a sample.
+      return <CreditsLayer config={cfg} credits={cfg.preview ? SAMPLE_CREDITS : (system.data as any).streamCredits} />;
+
+    case 'adbreak':
+      // How long until Twitch's ads, or how long they still have. Draws nothing the rest of the time.
+      return <AdBreakLayer config={cfg} ads={(system.data as any).adBreaks} preview={Boolean(cfg.preview)} />;
+
+    case 'quote':
+      // The quote just asked for, or always one, changing by itself. A preview draws a sample.
+      return <QuoteLayer config={cfg} quotes={(system.data as any).quotes} shown={(system.data as any).quoteShown} preview={cfg.preview ? sampleQuote(system.settings?.language) : undefined} />;
 
     case 'shoutout':
       // Who is being shouted out, for as long as the Twitch screen says.

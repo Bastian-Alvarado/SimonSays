@@ -10,8 +10,12 @@
  * screen; this is where they are set off and tried.
  */
 import React, { useState } from 'react';
-import { Twitch, Megaphone, TrainFront, Scissors, MapPin, CalendarClock, RefreshCcw, AlertTriangle } from 'lucide-react';
+import { Twitch, Megaphone, TrainFront, Scissors, MapPin, CalendarClock, RefreshCcw, AlertTriangle, Ticket, Tv, ShieldAlert } from 'lucide-react';
 import { CommittedInput } from '../CommittedInput';
+import { TwitchAds } from '../TwitchAds';
+import { ChatWarnings, type WarnSettings, type Warned } from '../ChatWarnings';
+import { ChannelRewards, TwitchRewards } from '../TwitchRewards';
+import { AdBreaks } from '../AdBreakLayer';
 import { refusalWords, shoutoutWords } from '../../words';
 
 interface Props {
@@ -20,6 +24,15 @@ interface Props {
   schedule?: { segments?: { start: string; title: string; category: string }[]; next?: any; error?: string | null; fetchedAt?: number | null } | null;
   scopes?: { have: string[]; missing: string[] } | null;
   request: (payload: Record<string, any>) => Promise<any>;
+  ads?: AdBreaks | null;
+  adSettings?: any;
+  rewards?: ChannelRewards | null;
+  rewardsAsk: (op: string, payload?: Record<string, any>) => Promise<any>;
+  warnSettings?: WarnSettings;
+  warned: Warned[];
+  modAsk: (payload: any) => Promise<any>;
+  isMod?: boolean;
+  language: string;
   t: any;
 }
 
@@ -33,6 +46,12 @@ const SCOPE_NAMES: Record<string, [string, string]> = {
   'moderator:manage:shoutouts': ['twitchScopeShoutout', "Twitch's own shoutouts"],
   'clips:edit': ['twitchScopeClips', 'clips'],
   'channel:manage:broadcast': ['twitchScopeMarkers', 'stream markers'],
+  'channel:manage:raids': ['twitchScopeRaids', 'raids from an action'],
+  'moderator:manage:warnings': ['twitchScopeWarnings', 'chat warnings'],
+  'channel:read:ads': ['twitchScopeAds', 'when ads come'],
+  'channel:manage:ads': ['twitchScopeAdsSnooze', 'putting ads off'],
+  'channel:edit:commercial': ['twitchScopeAdsRun', 'running ads'],
+  'channel:manage:redemptions': ['twitchScopeRewards', 'channel point rewards'],
 };
 
 const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) => (
@@ -52,7 +71,7 @@ const Check = ({ on, set, text }: { on: boolean; set: (v: boolean) => void; text
   </label>
 );
 
-export const TwitchView = ({ settings, hype, schedule, scopes, request, t }: Props) => {
+export const TwitchView = ({ settings, hype, schedule, scopes, request, ads, adSettings, rewards, rewardsAsk, warnSettings, warned, modAsk, isMod, language, t }: Props) => {
   const so = settings?.shoutout || {};
   const clip = settings?.clip || {};
   const save = (part: 'shoutout' | 'clip', patch: Record<string, any>) => request({ op: 'settings', settings: { [part]: { ...(part === 'shoutout' ? so : clip), ...patch } } });
@@ -116,6 +135,18 @@ export const TwitchView = ({ settings, hype, schedule, scopes, request, t }: Pro
           </div>
           {said.so && <p className="text-[10px] text-zinc-500">{said.so}</p>}
           <p className="text-[10px] text-zinc-600 leading-relaxed">{t.twitchShoutoutHint || 'The card shows on a Shoutout layer. For "!so name", add the "Twitch: shout out" step to a command.'}</p>
+        </Card>
+
+        <Card icon={<Ticket size={16} />} title={t.rewardsCard}>
+          <TwitchRewards rewards={rewards} ask={rewardsAsk} isMod={isMod} t={t} />
+        </Card>
+
+        <Card icon={<Tv size={16} />} title={t.adsCard}>
+          <TwitchAds ads={ads} settings={adSettings} request={request} isMod={isMod} t={t} />
+        </Card>
+
+        <Card icon={<ShieldAlert size={16} />} title={t.warnCard}>
+          <ChatWarnings settings={warnSettings} warned={warned} ask={modAsk} isMod={isMod} language={language} t={t} />
         </Card>
 
         <Card icon={<TrainFront size={16} />} title={t.twitchHype || 'Hype Train'}>

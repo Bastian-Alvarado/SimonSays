@@ -280,12 +280,12 @@ export const QuestionsView = ({ questions, settings, setStatus, show, clear, con
       </div>
 
       {items.length > 0 && (
-        <div className="glass-panel rounded-3xl border border-zinc-800 p-6 flex items-center justify-between gap-4">
-          <p className="text-[10px] text-zinc-600 leading-relaxed">
+        <div className="glass-panel rounded-3xl border border-zinc-800 p-6 flex flex-wrap items-center justify-between gap-4">
+          <p className="text-[10px] text-zinc-600 leading-relaxed flex-1 min-w-[12rem]">
             {handled.length} {t.questionsHandled || 'answered or turned down'}.
             {' '}{t.questionsClearHint || 'Clearing keeps anything still waiting or approved.'}
           </p>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" size="sm" icon={<Trash2 size={14} />} onClick={() => clear('handled')}>
               {t.questionsClearHandled || 'Clear finished'}
             </Button>

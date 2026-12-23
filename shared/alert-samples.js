@@ -37,6 +37,7 @@ export const SAMPLE_DATA = {
   level_up: { level: 5, xp: 1200, rank: 3 },
   giveaway_winner: { prize: 'Premio de prueba', entrants: 12, reroll: false },
   points_redeem: { item: 'Hidratarse', cost: 500, input: SAID, balance: 1500 },
+  badge_earned: { badge: '10 directos seguidos', kind: 'streak', step: 10 },
   obs_scene_changed: { sceneName: 'Gameplay' },
 };
 

@@ -602,6 +602,18 @@ async function joinAccounts(a, b) {
 }
 
 /**
+ * Two accounts the same viewer has shown are both theirs, on the community
+ * page. The joining itself is done when this returns; their Discord roles
+ * follow, and the page does not wait for those.
+ */
+export function joinProven(a, b) {
+  joinAccounts(a, b).catch((err) => log.warn(`linked on the community page, but the roles did not follow: ${err.message}`));
+  const accounts = leveling.getAccounts();
+  const uid = accounts[`${a.platform}:${a.id}`];
+  return Boolean(uid && uid === accounts[`${b.platform}:${b.id}`]);
+}
+
+/**
  * Add an account to somebody already known — by any account they have —
  * from the Role Management screen. An account that was somebody else's
  * brings that person along whole.

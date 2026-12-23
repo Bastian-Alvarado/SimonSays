@@ -30,6 +30,10 @@ import { AvatarLayerSection } from '../AvatarLayerPanel';
 import { PngtuberLayerPanel } from '../PngtuberLayerPanel';
 import { HypeTrainLayerPanel, ShoutoutLayerPanel } from '../TwitchLayerPanels';
 import { LeaderboardLayerPanel } from '../LeaderboardLayer';
+import { CounterLayerPanel, counterName } from '../CounterLayer';
+import { CreditsLayerPanel } from '../CreditsLayer';
+import { AdBreakLayerPanel } from '../AdBreakLayer';
+import { QuoteLayerPanel } from '../QuoteLayer';
 import { GiveawayLayerPanel } from '../GiveawayLayer';
 import { SourceLayerPanel } from '../SourceLayerPanel';
 import { ChatLayerPanel } from '../ChatLayerPanel';
@@ -51,7 +55,7 @@ import { dropLayer } from '../../../shared/layer-order.js';
 import { tidyGroups, displayUnits, dropInGroup, groupBox, fitGroup, groupLayers, ungroupLayers, newGroupId, groupKey, cleanGroupName } from '../../../shared/layer-groups.js';
 import { useDragOrder, DragGrip, DragOrder } from '../../hooks/useDragOrder';
 import { ASPECTS, aspectRatio, fitAspect, holdAspect, sizeWithAspect } from '../../../shared/aspect.js';
-import { viewOf, fromVerticalView, shownIn, PHONE_SAFE_ZONES, sharedGrouping, ownVerticalGrouping } from '../../../shared/layout-formats.js';
+import { MAX_LAYERS, viewOf, fromVerticalView, shownIn, PHONE_SAFE_ZONES, sharedGrouping, ownVerticalGrouping } from '../../../shared/layout-formats.js';
 import { LayerGroupFolder } from '../LayerGroupFolder';
 import { LayoutShare } from '../LayoutShare';
 import { CommittedInput } from '../CommittedInput';
@@ -66,7 +70,8 @@ import { pageLink } from '../../page-link';
 import {
   Check, Copy, ExternalLink, Eye, EyeOff, Layers, Plus, Trash2, ArrowUp, ArrowDown, Lock, LockOpen, SquareDashed, Tag,
   MessageSquare, Bell, Radio, Clock, Users, BarChart3, Headphones, Music, MonitorPlay, Monitor, IdCard, Image as ImageIcon, Target, ListOrdered, MessageCircleQuestion, Type, Square, CopyPlus, Gamepad2, Smile, Mic, X,
-  TrainFront, Megaphone, Trophy, Gift, Folder, FolderPlus, FolderOutput, SquareCheck, Ungroup, Smartphone, Music2, RotateCcw, ChevronRight,
+  TrainFront, Megaphone, Trophy, Gift, Folder, FolderPlus, FolderOutput, SquareCheck, Ungroup, Smartphone, Music2, RotateCcw, ChevronRight, Hash,
+  Clapperboard, Tv, MessageSquareQuote
 } from 'lucide-react';
 
 /**
@@ -100,6 +105,10 @@ const LAYER_KINDS: { type: CanvasLayer['type']; label: string; icon: any; hint: 
   { type: 'hypetrain', label: 'Hype Train', icon: TrainFront, hint: 'Twitch\'s Hype Train while it runs: the level, how far, how long is left. Try one from the Twitch screen.' },
   { type: 'giveaway', label: 'Giveaway', icon: Gift, hint: 'The giveaway from the Giveaways screen: how to enter while it is open, then a reel that stops on the winner.' },
   { type: 'leaderboard', label: 'Leaderboard', icon: Trophy, hint: 'The chatters with the most XP, from every platform, with their level. A few seconds behind the chat.' },
+  { type: 'counter', label: 'Counter', icon: Hash, hint: 'One of your counters, like deaths, with its name and number. Make them on the Counters screen.', repeatable: true },
+  { type: 'credits', label: 'End credits', icon: Clapperboard, hint: 'Everybody who was part of the stream, rolling up like in a film: subs, gifts, raids, follows, mods and chat. For your ending screen.' },
+  { type: 'adbreak', label: 'Ad countdown', icon: Tv, hint: 'How long until Twitch\'s ads, and how long they still have while they run. Try it from the Twitch screen.' },
+  { type: 'quote', label: 'Quote', icon: MessageSquareQuote, hint: 'A quote from the Quotes screen: the one just asked for in chat, or always one, changing by itself.' },
   { type: 'shoutout', label: 'Shoutout', icon: Megaphone, hint: 'Who is being shouted out — whoever raids, or a "!so" — with their picture and what they were playing.' },
   { type: 'source', label: 'OBS source', icon: MonitorPlay, hint: 'Omnilayer: where OBS puts one of its sources — your game, a second screen, your camera. Nothing is drawn on stream; the source shows through.', repeatable: true },
 ];
@@ -628,7 +637,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
 
   const addLayer = (type: CanvasLayer['type']) => {
     const w = workingRef.current;
-    if (!w) return;
+    if (!w || w.layers.length >= MAX_LAYERS) return;
     // The id is minted here rather than waiting for the server's copy, so the
     // layer just added is the one selected — otherwise adding a second text
     // layer would select the first.
@@ -656,7 +665,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
    */
   const duplicateLayer = (uid: string) => {
     const w = workingRef.current;
-    if (!w) return;
+    if (!w || w.layers.length >= MAX_LAYERS) return;
     const at = w.layers.findIndex((l) => l.uid === uid);
     if (at < 0) return;
     const copy = {
@@ -1005,7 +1014,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
   const ChosenIcon = (chosen && kindOf(chosen.type)?.icon) || Layers;
 
   /** Which layer kinds have settings of their own, beyond where they sit. */
-  const HAS_OWN = ['omnibar', 'countdown', 'goal', 'runcard', 'roster', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'plan', 'shape', 'text', 'images', 'nameplate', 'source', 'chat'];
+  const HAS_OWN = ['omnibar', 'countdown', 'goal', 'runcard', 'roster', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'plan', 'shape', 'text', 'images', 'nameplate', 'source', 'chat'];
 
   /*
     The chat on the other layouts, for "use this chat on every layout": how
@@ -1381,6 +1390,40 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
         />
       )}
 
+      {layer.type === 'counter' && (
+        <CounterLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          list={(system?.data as any)?.counterList || []}
+          t={t}
+        />
+      )}
+
+      {layer.type === 'credits' && (
+        <CreditsLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          credits={(system?.data as any)?.streamCredits}
+          t={t}
+        />
+      )}
+
+      {layer.type === 'adbreak' && (
+        <AdBreakLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          t={t}
+        />
+      )}
+
+      {layer.type === 'quote' && (
+        <QuoteLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          t={t}
+        />
+      )}
+
       {layer.type === 'shoutout' && (
         <ShoutoutLayerPanel
           config={layer.config || {}}
@@ -1430,6 +1473,8 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
             voice: (system?.data as any)?.voice,
             spotifyTrack: system?.spotify?.state?.track,
             twitchSchedule: (system?.data as any)?.twitchSchedule,
+            counters: (system?.data as any)?.counters,
+            counterList: (system?.data as any)?.counterList,
           }}
           t={t}
         />
@@ -1651,6 +1696,11 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
           <Icon size={14} className={`shrink-0 ${active ? 'text-current-accent' : 'text-zinc-500'}`} />
           <span className="flex-1 min-w-[6rem] text-[10px] font-black uppercase tracking-widest text-zinc-200 truncate">
             {kindName(layer.type)}
+            {layer.type === 'counter' && !layerDetail(layer) && (
+              <span className="ml-1.5 font-medium normal-case tracking-normal text-zinc-500" data-layer-counter>
+                {counterName(((system?.data as any)?.counterList || []).find((c: any) => c.id === (layer.config?.counter || 'deaths')), t) || t.counterGone || 'No counter: choose one'}
+              </span>
+            )}
             {Boolean(layerDetail(layer)) && (
               <span className="ml-1.5 font-medium normal-case tracking-normal text-zinc-500">
                 {layerDetail(layer)}
@@ -2339,6 +2389,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
               {unused.length > 0 && (
                 <div className="pt-2 border-t border-zinc-800">
                   <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500">{t.layoutAdd || 'Add a layer'}</span>
+                  {(working?.layers.length || 0) >= MAX_LAYERS && <p className="text-[10px] text-amber-500 mt-1" data-layout-full>{fill(t.layoutFull || 'This overlay is full: {max} layers at most.', { max: MAX_LAYERS })}</p>}
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {unused.map((k) => (
                       <button
@@ -2408,7 +2459,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                         onClick={() => toggleScene(scene)}
                         // Naming the other layout matters: clicking moves the
                         // scene, and that is worth knowing before the click.
-                        title={takenByOther ? `Currently shown by "${owner!.name}" — clicking moves it here` : undefined}
+                        title={takenByOther ? (t.uiShownByOther || 'Shown by "{name}" now: a click moves it here').replace('{name}', owner!.name) : undefined}
                         className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border text-left transition-all ${
                           mine ? 'border-current-accent bg-current-accent/10' : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-700'
                         }`}

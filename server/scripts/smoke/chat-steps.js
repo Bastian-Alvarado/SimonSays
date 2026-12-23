@@ -9,6 +9,7 @@
  */
 
 import { SCRIPT_URL, assert, chat, doubles, engine, fs, said, settle, test } from './harness.js';
+import { collection } from '../../core/store.js';
 
 // ------------------------------------------------------- spotify variables
 
@@ -66,6 +67,36 @@ await settle();
 test('a queue that did not happen leaves no placeholder reaches chat', () => {
   const leaked = said.filter((line) => line.includes('{spotify.'));
   assert.equal(leaked.length, 0, `chat showed a raw variable: ${JSON.stringify(leaked)}`);
+});
+
+// The one just added answers on its own from here on.
+engine.store.deleteAction('act-sr-fails');
+const requests = {};
+for (const [what, line, find] of [
+  ['nothing typed', '!sr', null],
+  ['not found', '!sr asdfgh', async () => { throw Object.assign(new Error('nothing'), { code: 'song_not_found' }); }],
+  ['spotify down', '!sr asgore', async () => { throw new Error('fetch failed'); }],
+]) {
+  said.length = 0;
+  doubles.findSong = find;
+  chat(line);
+  await settle();
+  requests[what] = [...said];
+}
+doubles.findSong = null;
+// It is on the list from the test above, and no song is asked for twice.
+collection('song_requests').set({ list: [], played: [] });
+said.length = 0;
+chat('!sr bohemian rhapsody');
+await settle();
+requests.after = [...said];
+test('a song request that added nothing says so, instead of naming a song that is not there', () => {
+  assert.deepEqual(requests, {
+    'nothing typed': ['@Viewer escribe la canción después de !sr: el nombre y el artista, o su enlace de Spotify.'],
+    'not found': ['@Viewer no encontré esa canción en Spotify.'],
+    'spotify down': ['@Viewer no pude pedir la canción, Spotify no respondió.'],
+    after: ['Viewer asked for Bohemian Rhapsody by Queen'],
+  });
 });
 
 // ------------------------------------------ viewer-settable omnibar slot
@@ -393,7 +424,7 @@ test('an action can stop the stream in OBS, and does nothing when there is none'
   assert.equal(askedByViewer, 2, 'a viewer ended the stream through a mod-only command');
   // OBS is asked whether it is streaming, rather than the state kept here, before it is told to stop.
   const obsSrc = fs.readFileSync(new URL('../platforms/obs.js', SCRIPT_URL), 'utf8');
-  const fn = obsSrc.slice(obsSrc.indexOf('export async function stopStream'), obsSrc.indexOf('export async function setBrowserUrl'));
+  const fn = obsSrc.slice(obsSrc.indexOf('export async function stopStream'), obsSrc.indexOf('export const OUTPUT_WAIT'));
   assert.ok(fn.indexOf("call('GetStreamStatus')") > 0 && fn.indexOf("call('GetStreamStatus')") < fn.indexOf("call('StopStream')"), 'OBS is told to stop without being asked if it is streaming');
   assert.ok(obsSrc.includes('saveReplayBuffer, stopStream,'), 'actions cannot reach it');
   // Offered with the other OBS steps, saying what it does, in both languages.

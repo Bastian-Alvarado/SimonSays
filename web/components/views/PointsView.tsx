@@ -16,13 +16,14 @@ import { moveToGap } from '../../../shared/list-order.js';
 import { textChannels } from '../DiscordPicks';
 import { EmojiField } from '../EmojiField';
 import { refusalWords, fill } from '../../words';
+import { PointsGames, type Games } from '../PointsGames';
 
 interface Item { id: string; name: string; emoji: string; cost: number; actionId: string; input: 'none' | 'optional' | 'required'; cooldownSec: number; perStream: number; liveOnly: boolean; enabled: boolean; description: string }
 interface Settings {
   enabled: boolean; name: string; emoji: string;
   earn: Record<string, number>;
   words: { balance: string; shop: string; redeem: string; give: string };
-  youtube: boolean; shop: Item[]; discord: { channelId: string; messageId: string };
+  youtube: boolean; games: Games; shop: Item[]; discord: { channelId: string; messageId: string };
 }
 interface Props {
   settings?: Settings;
@@ -148,6 +149,8 @@ export const PointsView = ({ settings, control, actions, channels, emojis, botCo
           <p className="text-[10px] text-zinc-600">{fill(t.pointsChatHow || 'In any chat: {balance} for a balance, {shop} for the list, {redeem} 2 or {redeem} TTS hello to buy. Moderators: {give} @name 100.', { balance: draft.words.balance, shop: draft.words.shop, redeem: draft.words.redeem, give: draft.words.give })}</p>
         </div>
       </div>
+
+      {draft.games && <PointsGames games={draft.games} unit={unit} change={(games) => change({ games })} t={t} />}
 
       {/* The shop. */}
       <div className="glass-panel rounded-3xl border border-zinc-800 p-6 space-y-4" data-points-shop>

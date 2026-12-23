@@ -13,6 +13,7 @@
  * Discord carries a "Mi perfil" button that answers privately.
  */
 
+import { saidName } from '../core/said-name.js';
 import { Resvg } from '@resvg/resvg-js';
 import { collection } from '../core/store.js';
 import { bus, EVENTS } from '../core/bus.js';
@@ -60,6 +61,12 @@ export function setProfile(patch) {
 
 // ------------------------------------------------------------ what a profile says
 
+/** When somebody was first seen: whichever is older of their history and their level, as levels were kept first. 0 for not known. */
+export function sinceOf(user, h) {
+  const known = [h?.first, user?.createdAt].filter((t) => t > 0);
+  return known.length ? Math.min(...known) : 0;
+}
+
 /** Everything a profile shows, for one person. Null for nobody known. */
 export function profileOf(uid) {
   const user = leveling.getUsers()[uid];
@@ -91,7 +98,7 @@ export function profileOf(uid) {
     streak: h.streak || 0,
     bestStreak: h.bestStreak || 0,
     messages: h.messages || 0,
-    since: h.first || user.createdAt || 0,
+    since: sinceOf(user, h),
     support: h.support || {},
     wins: h.wins || 0,
     accounts,
@@ -229,7 +236,7 @@ async function onChat(chat) {
   const p = uid ? profileOf(uid) : null;
   if (chat.platform === 'discord') {
     if (!p) {
-      await discord.sendMessage(chat.raw?.channelId, `${discord.sanitise(named || chat.user)} todavía no tiene perfil.`, null, null, null, { allowed_mentions: { parse: [] } });
+      await discord.sendMessage(chat.raw?.channelId, `${discord.sanitise(named ? saidName(named) : chat.user)} todavía no tiene perfil.`, null, null, null, { allowed_mentions: { parse: [] } });
       return;
     }
     await sendPicture(chat, await renderProfile(p, cfg), p);
@@ -237,7 +244,7 @@ async function onChat(chat) {
   }
   const send = say[chat.platform];
   if (!send || (chat.platform === 'youtube' && !cfg.youtube)) return;
-  await send(p ? profileLine(p) : `${named || chat.user} todavía no tiene perfil.`);
+  await send(p ? profileLine(p) : `${named ? saidName(named) : chat.user} todavía no tiene perfil.`);
 }
 
 /** The shop's "Mi perfil" button: their profile, as a picture only they see. */

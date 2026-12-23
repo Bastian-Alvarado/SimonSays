@@ -25,8 +25,8 @@ const BLEND_MODES = [
 ];
 
 /** A slider whose default is a no-op, shown with the value beside it. */
-const Slider = ({ label, value, def, min, max, step = 1, suffix = '', onChange }: {
-  label: string; value: number | undefined; def: number; min: number; max: number;
+const Slider = ({ label, value, def, min, max, step = 1, suffix = '', onChange, t }: {
+  t: any; label: string; value: number | undefined; def: number; min: number; max: number;
   step?: number; suffix?: string; onChange: (n: number) => void;
 }) => {
   const v = value ?? def;
@@ -45,7 +45,7 @@ const Slider = ({ label, value, def, min, max, step = 1, suffix = '', onChange }
         value={v}
         onChange={(e) => onChange(Number(e.target.value))}
         onDoubleClick={() => onChange(def)}
-        title="Double-click to reset"
+        title={t.uiDoubleClickToReset || 'Double-click to reset'}
         className={`w-full accent-current-accent ${v === def ? 'opacity-50' : ''}`}
       />
     </label>
@@ -78,7 +78,7 @@ export const LayerAppearancePanel = ({ layer, patch, t }: Props) => {
 
       {open && (
         <div className="space-y-2 mt-2">
-          <Slider label={t.rotation || 'Rotate'} value={layer.rotation} def={0} min={-180} max={180} suffix="°"
+          <Slider t={t} label={t.rotation || 'Rotate'} value={layer.rotation} def={0} min={-180} max={180} suffix="°"
             onChange={(n) => patch({ rotation: n })} />
 
           <div className="grid grid-cols-2 gap-1.5">
@@ -97,24 +97,24 @@ export const LayerAppearancePanel = ({ layer, patch, t }: Props) => {
             ))}
           </div>
 
-          <Slider label={t.brightness || 'Brightness'} value={layer.brightness} def={100} min={0} max={300} suffix="%"
+          <Slider t={t} label={t.brightness || 'Brightness'} value={layer.brightness} def={100} min={0} max={300} suffix="%"
             onChange={(n) => patch({ brightness: n })} />
-          <Slider label={t.contrast || 'Contrast'} value={layer.contrast} def={100} min={0} max={300} suffix="%"
+          <Slider t={t} label={t.contrast || 'Contrast'} value={layer.contrast} def={100} min={0} max={300} suffix="%"
             onChange={(n) => patch({ contrast: n })} />
-          <Slider label={t.saturate || 'Saturation'} value={layer.saturate} def={100} min={0} max={300} suffix="%"
+          <Slider t={t} label={t.saturate || 'Saturation'} value={layer.saturate} def={100} min={0} max={300} suffix="%"
             onChange={(n) => patch({ saturate: n })} />
-          <Slider label={t.hueRotate || 'Hue'} value={layer.hueRotate} def={0} min={-180} max={180} suffix="°"
+          <Slider t={t} label={t.hueRotate || 'Hue'} value={layer.hueRotate} def={0} min={-180} max={180} suffix="°"
             onChange={(n) => patch({ hueRotate: n })} />
-          <Slider label={t.blur || 'Blur'} value={layer.blur} def={0} min={0} max={40} suffix="px"
+          <Slider t={t} label={t.blur || 'Blur'} value={layer.blur} def={0} min={0} max={40} suffix="px"
             onChange={(n) => patch({ blur: n })} />
 
           {/* A shadow that follows the alpha, so a logo casts the logo's shape. */}
           <div className="grid grid-cols-3 gap-1.5">
-            <Slider label={t.shadow || 'Shadow'} value={layer.shadowBlur} def={0} min={0} max={80}
+            <Slider t={t} label={t.shadow || 'Shadow'} value={layer.shadowBlur} def={0} min={0} max={80}
               onChange={(n) => patch({ shadowBlur: n })} />
-            <Slider label="X" value={layer.shadowX} def={0} min={-80} max={80}
+            <Slider t={t} label="X" value={layer.shadowX} def={0} min={-80} max={80}
               onChange={(n) => patch({ shadowX: n })} />
-            <Slider label="Y" value={layer.shadowY} def={0} min={-80} max={80}
+            <Slider t={t} label="Y" value={layer.shadowY} def={0} min={-80} max={80}
               onChange={(n) => patch({ shadowY: n })} />
           </div>
           {Boolean(layer.shadowBlur || layer.shadowX || layer.shadowY) && (

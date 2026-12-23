@@ -18,6 +18,8 @@ import { createLogger } from '../core/logger.js';
 import { lookColour, SETTINGS_VERSION } from './layouts.js';
 import { currentLook } from '../../shared/looks-history.js';
 import { sampleEvent } from '../../shared/alert-samples.js';
+import * as speech from './speech.js';
+import { giveValues } from './run-values.js';
 
 const log = createLogger('alerts');
 
@@ -79,6 +81,8 @@ export const ALERT_TYPES = [
   'giveaway_winner',
   // Somebody spending points in the shop (points.js).
   'points_redeem',
+  // Somebody reaching a new achievement of the community page, while live (community-announce.js).
+  'badge_earned',
 ];
 
 /**
@@ -379,6 +383,7 @@ export function dispatch(alertConfigs, event, nowPlaying = null, upNext = null, 
     nowPlaying,
     upNext,
   });
+  giveValues(ctx);
 
   for (const base of hits) {
     // Resolved here rather than in the overlay: the text is already
@@ -388,7 +393,8 @@ export function dispatch(alertConfigs, event, nowPlaying = null, upNext = null, 
     const config = chosen ? withVariation(base, chosen) : pickVariation(base, event);
     // Pre-rendered so every connected overlay shows identical text — and, with
     // a caption written one per line, the same one of them (shared/pick-line.js).
-    const shown = interpolate(pickLine(config.messageTemplate), ctx);
+    const caption = pickLine(config.messageTemplate);
+    const shown = interpolate(caption, ctx);
     const alert = {
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
       config,
@@ -405,7 +411,9 @@ export function dispatch(alertConfigs, event, nowPlaying = null, upNext = null, 
     */
     const tts = config.tts;
     // Its own box of alternatives, one per line; {alert} is the caption picked above.
-    const said = tts?.enabled ? interpolate(pickLine(tts.text), { ...ctx, alert: shown }).replace(/\s+/g, ' ').trim() : '';
+    // Cut, cleaned and checked like every line read aloud (speech.js); a blocked one shows and is not read.
+    const line = tts?.enabled ? pickLine(tts.text) : '';
+    const said = line ? speech.forAlert(alert.id, (c) => interpolate(line, { ...c, alert: c === ctx ? shown : interpolate(caption, c) }), ctx, { voice: tts.voice || undefined, rate: tts.rate, pitch: tts.pitch, volume: tts.volume }) : '';
     if (said) {
       alert.speak = { text: said, voiceURI: tts.voice || undefined, rate: tts.rate, pitch: tts.pitch, volume: tts.volume, delayMs: tts.delayMs };
       alert.config = { ...config, duration: Math.max(config.duration, readingMs(said, tts.rate, tts.delayMs)) };

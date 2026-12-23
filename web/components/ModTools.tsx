@@ -4,8 +4,9 @@
  *
  * Moderating Twitch chat from the dock and the Chat dock screen (2.0.0):
  *
- *   MessageModMenu  on a Twitch message: delete it, time its sender out,
- *                   ban or unban them
+ *   MessageModMenu  on a message: keep it as a quote; and on a Twitch one
+ *                   delete it, warn its sender, time them out, ban or unban
+ *                   them, with how many warnings they have had
  *   ChatModes       slow mode, emote-only, followers-only, subscribers-only
  *   AutomodQueue    what AutoMod is holding back, to let through or not
  *
@@ -14,9 +15,10 @@
  * so Twitch's own mod log names them, or the channel's login otherwise.
  * Never offered for the broadcaster's own messages, which Twitch would refuse.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { Shield, Trash2, Clock, Ban, Undo2, Check, X, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Shield, Trash2, Clock, Ban, Undo2, Check, X, ShieldAlert, AlertTriangle, MessageSquareQuote } from 'lucide-react';
 import { fill, refusalWords } from '../words';
+import type { Warning, WarnSettings } from './ChatWarnings';
 
 export type ModAsk = (payload: any) => Promise<any>;
 
@@ -24,51 +26,115 @@ export type ModAsk = (payload: any) => Promise<any>;
 const TIMEOUTS = [60, 600, 3600];
 const span = (s: number, t: any) => (s < 3600 ? fill(t.modMinutes || '{n} min', { n: Math.round(s / 60) }) : fill(t.modHours || '{n} h', { n: Math.round(s / 3600) }));
 
-/** A message's moderation button and its menu. Only for Twitch messages from somebody the channel can moderate. */
-export const MessageModMenu = ({ chat, ask, t }: { chat: any; ask: ModAsk; t: any }) => {
+interface MenuProps { chat: any; ask: ModAsk; saveQuote?: (quote: { text: string; by: string }) => Promise<any>; warnings?: WarnSettings; t: any }
+
+/** A message's button and its menu. Moderating is only for Twitch messages from somebody the channel can moderate. */
+export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps) => {
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState('');
+  // Choosing a reason; and how many warnings they have had, asked when the menu opens.
+  const [warning, setWarning] = useState(false);
+  const [reason, setReason] = useState('');
+  const [had, setHad] = useState<Warning[]>([]);
+  // Upwards when there is no room under the button: the newest message is at the foot of the dock.
+  const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const canModerate = chat?.platform === 'twitch' && Boolean(chat.userId) && !chat.isBroadcaster;
+  const words = String((chat?.platform === 'discord' && chat.raw?.plain) || chat?.msg || '').trim();
+  const canQuote = Boolean(saveQuote && words);
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) { setWarning(false); setReason(''); setSaid(''); return undefined; }
+    if (canModerate) ask({ op: 'warnings', userId: chat.userId }).then((r) => setHad(r?.list || [])).catch(() => {});
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [open]);
-  if (chat?.platform !== 'twitch' || !chat.userId || chat.isBroadcaster) return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, chat?.userId]);
+  useLayoutEffect(() => {
+    if (!open || !box.current || !menu.current) return;
+    // The part of the page the menu can be seen in: what scrolls it cuts it off.
+    let holder: HTMLElement | null = box.current.parentElement;
+    while (holder && !/auto|scroll|hidden/.test(getComputedStyle(holder).overflowY)) holder = holder.parentElement;
+    const room = holder ? holder.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const at = box.current.getBoundingClientRect();
+    const need = menu.current.offsetHeight + 8;
+    setUp(at.bottom + need > room.bottom && at.top - room.top > room.bottom - at.bottom);
+  }, [open, warning, had.length, said]);
+  if (!canModerate && !canQuote) return null;
 
   const run = async (payload: any, done: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setSaid('');
     try {
-      await ask({ ...payload, userId: chat.userId, login: chat.user });
-      setSaid(done);
-      setTimeout(() => { setOpen(false); setSaid(''); }, 900);
+      const r = await ask({ ...payload, userId: chat.userId, login: chat.user });
+      // A warning too many is a timeout, and says so.
+      setSaid(r?.timedOut ? fill(t.warnTimedOut, { n: r.count, span: span(r.minutes * 60, t) }) : done);
+      setTimeout(() => setOpen(false), r?.timedOut ? 2500 : 900);
     } catch (err: any) {
       setSaid(refusalWords(t, err) || String(err?.message || err));
     }
   };
-  const item = 'w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-bold text-zinc-300 hover:bg-white/5';
+  const keep = async () => {
+    setSaid('');
+    try {
+      const r = await saveQuote!({ text: words, by: chat.user });
+      setSaid(fill(r?.already ? t.quoteAlready : t.quoteAdded, { n: r?.id }));
+      setTimeout(() => setOpen(false), 1400);
+    } catch (err: any) { setSaid(refusalWords(t, err) || String(err?.message || err)); }
+  };
+  const warn = (why: string) => run({ op: 'warn', reason: why }, t.warnGiven);
+  const last = Boolean(warnings?.then.enabled && had.length >= warnings.then.after);
+  const item = 'w-full flex items-center gap-2 px-3 py-1.5 [@media(hover:none)]:py-2.5 text-left text-[11px] font-bold text-zinc-300 hover:bg-white/5';
 
   return (
     <div ref={box} className="relative shrink-0" data-mod-menu>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={t.modMenu || 'Moderate'}
+        title={canModerate ? t.modMenu || 'Moderate' : t.quoteSaveThis}
+        aria-label={canModerate ? t.modMenu || 'Moderate' : t.quoteSaveThis}
+        aria-expanded={open}
         className={`p-1 rounded-md text-zinc-500 hover:text-white hover:bg-white/10 ${open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-60'}`}
         data-mod-menu-open
       >
-        <Shield size={12} />
+        {canModerate ? <Shield size={12} /> : <MessageSquareQuote size={12} />}
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl overflow-hidden py-1">
+        <div ref={menu} className={`absolute right-0 ${up ? 'bottom-full mb-1' : 'top-full mt-1'} z-50 w-56 rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl overflow-hidden py-1`}>
           <p className="px-3 py-1 text-[9px] font-black uppercase tracking-widest text-zinc-500 truncate">{chat.user}</p>
+          {canModerate && had.length > 0 && (
+            <p className="px-3 pb-1.5 text-[10px] text-amber-400 leading-snug break-words" data-mod-had>
+              {fill(had.length === 1 ? t.warnCountOne : t.warnCountMany, { n: had.length })}{had[0].reason ? `: ${had[0].reason}` : ''}
+            </p>
+          )}
+          {warning ? (
+            <div data-mod-warn-reasons>
+              <p className="px-3 py-1 text-[10px] text-zinc-400 leading-snug">{last ? fill(t.warnLast, { span: span(warnings!.then.minutes * 60, t) }) : t.warnPick}</p>
+              {(warnings?.reasons || []).map((r) => (
+                <button key={r} type="button" className={item} onClick={() => warn(r)} data-mod-warn-reason><span className="break-words min-w-0">{r}</span></button>
+              ))}
+              <form className="flex gap-1 px-2 py-1" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) warn(reason.trim()); }}>
+                <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label={t.warnOther} placeholder={t.warnOther} className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 rounded-md px-2 py-1.5 text-[11px] text-white outline-none focus:border-current-accent" data-mod-warn-other />
+                <button type="submit" disabled={!reason.trim()} title={t.warnGive} aria-label={t.warnGive} className="px-2 rounded-md bg-current-accent text-white disabled:opacity-40"><Check size={12} /></button>
+              </form>
+              <button type="button" className={item} onClick={() => setWarning(false)}><Undo2 size={12} /> {t.warnBack}</button>
+            </div>
+          ) : (<>
+          {canQuote && (
+            <button type="button" className={item} onClick={keep} data-mod-quote>
+              <MessageSquareQuote size={12} /> {t.quoteSaveThis}
+            </button>
+          )}
+          {canModerate && (<>
           {chat.id && (
             <button type="button" className={item} onClick={() => run({ op: 'delete', msgId: chat.id }, t.modDeleted || 'Deleted')} data-mod-delete>
               <Trash2 size={12} /> {t.modDelete || 'Delete this message'}
             </button>
           )}
+          <button type="button" className={`${item} text-amber-400`} onClick={() => setWarning(true)} data-mod-warn>
+            <AlertTriangle size={12} /> {t.warnMenu}
+          </button>
           {TIMEOUTS.map((s) => (
             <button key={s} type="button" className={item} onClick={() => run({ op: 'timeout', seconds: s }, t.modTimedOut || 'Timed out')} data-mod-timeout={s}>
               <Clock size={12} /> {fill(t.modTimeoutFor || 'Time out for {span}', { span: span(s, t) })}
@@ -80,6 +146,8 @@ export const MessageModMenu = ({ chat, ask, t }: { chat: any; ask: ModAsk; t: an
           <button type="button" className={item} onClick={() => run({ op: 'unban' }, t.modUnbanned || 'Unbanned')} data-mod-unban>
             <Undo2 size={12} /> {t.modUnban || 'Unban or end the timeout'}
           </button>
+          </>)}
+          </>)}
           {said && <p className="px-3 py-1.5 text-[10px] text-zinc-400 border-t border-zinc-800" data-mod-said>{said}</p>}
         </div>
       )}

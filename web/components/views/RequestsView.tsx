@@ -13,20 +13,21 @@ import { textChannels } from '../DiscordPicks';
 import { refusalWords, fill } from '../../words';
 import { withDiscordText, type DiscordNames } from '../../discordEmoji';
 
-interface Request { id: string; text: string; user: string; discordId: string; at: number; votes: number; status: 'open' | 'planned' | 'played' | 'dismissed'; planItemId?: string; playedAt?: number; names?: DiscordNames }
+interface Request { id: string; text: string; user: string; discordId: string; at: number; votes: number; status: 'open' | 'planned' | 'played' | 'dismissed'; planItemId?: string; playedAt?: number; names?: DiscordNames; from?: string; pageVoters?: string[] }
 interface Props {
-  state?: { settings: { channelId: string; ranking: boolean; playedPoints: number; tell: boolean }; requests: Request[] };
+  state?: { settings: { channelId: string; ranking: boolean; playedPoints: number; tell: boolean; fromPage: boolean }; requests: Request[] };
   control: (op: string, payload?: Record<string, any>) => Promise<any>;
   channels: { id: string; name: string; type: number }[];
   botConnected: boolean;
   t: any;
 }
 
+const PLATFORM_NAMES: Record<string, string> = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok', discord: 'Discord', kick: 'Kick' };
 const tag = 'text-[9px] font-black uppercase tracking-widest text-zinc-500';
 const smallButton = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-800 bg-zinc-900 text-[10px] font-bold text-zinc-300 hover:text-white hover:border-zinc-600 disabled:opacity-40';
 
 export const RequestsView = ({ state, control, channels, botConnected, t }: Props) => {
-  const s = state?.settings || { channelId: '', ranking: false, playedPoints: 100, tell: true };
+  const s = state?.settings || { channelId: '', ranking: false, playedPoints: 100, tell: true, fromPage: true };
   const requests = state?.requests || [];
   const [busy, setBusy] = useState('');
   const [said, setSaid] = useState('');
@@ -59,6 +60,7 @@ export const RequestsView = ({ state, control, channels, botConnected, t }: Prop
             <input type="number" min={0} value={s.playedPoints} onChange={(e) => run('settings', { settings: { playedPoints: Number(e.target.value) } })} className="w-20 bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-white text-right" /></label>
           <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-zinc-400"><input type="checkbox" checked={s.tell} onChange={(e) => run('settings', { settings: { tell: e.target.checked } })} className="accent-current-accent" /> {t.requestsTell || 'Tell them in Discord'}</label>
           <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-zinc-400"><input type="checkbox" checked={s.ranking} onChange={(e) => run('settings', { settings: { ranking: e.target.checked } })} className="accent-current-accent" /> {t.requestsRanking || 'A ranking in the channel'}</label>
+          <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-zinc-400" title={t.requestsFromPageHint || 'Viewers signed in on the community page request games and vote there. The bot posts their requests in this channel.'}><input type="checkbox" checked={s.fromPage !== false} onChange={(e) => run('settings', { settings: { fromPage: e.target.checked } })} className="accent-current-accent" data-requests-from-page /> {t.requestsFromPage || 'From the community page'}</label>
         </div>
         {said && <p className="text-[11px] text-zinc-400" data-requests-said>{said}</p>}
       </div>
@@ -78,7 +80,7 @@ export const RequestsView = ({ state, control, channels, botConnected, t }: Prop
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-bold text-white break-words">{withDiscordText(r.text, undefined, r.names)}</div>
-                <div className="text-[10px] text-zinc-500">{r.user} · {new Date(r.at).toLocaleDateString()} · <span className={r.status === 'planned' ? 'text-current-accent' : ''}>{statusName[r.status]}</span></div>
+                <div className="text-[10px] text-zinc-500">{r.user}{r.from ? ` · ${fill(t.requestsFromPageTag || 'community page, {platform}', { platform: PLATFORM_NAMES[r.from.split(':')[0]] || r.from.split(':')[0] })}` : ''} · {new Date(r.at).toLocaleDateString()} · <span className={r.status === 'planned' ? 'text-current-accent' : ''}>{statusName[r.status]}</span></div>
               </div>
               {r.status === 'open' && (
                 <>

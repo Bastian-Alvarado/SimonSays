@@ -50,8 +50,10 @@ The web app is where you set it up; close it and everything keeps working.
   **Cyberpunky**, and an editor to make your own.
 - **Pixel avatars** drawn in the app, with **Sandwichxample** as a complete
   example: every face, extras, hats, outfits and actions.
-- **Community**: levels, points and a shop, polls, giveaways, questions,
-  game requests, remote players.
+- **Community**: levels, points and a shop, points games, polls, giveaways,
+  questions, quotes, game and song requests, remote players.
+- **A page for your viewers**, off until you switch it on: they sign in, see
+  their level and points, and vote, ask and spend points from it.
 - **Discord**: welcome cards, role menus, pages, go-live posts.
 - **Your moderators**: a sign-in for the dashboard, so you and the
   moderators of your Twitch channel can use it from anywhere. They help run
@@ -68,8 +70,8 @@ English and Spanish throughout. What changed in each version is in
 ## Privacy
 
 It runs on your own computer and sends nothing to the people who make it: no
-analytics and no tracking. Its one cookie is the sign-in's, set only once
-somebody signs in. What it keeps about you and your viewers,
+analytics and no tracking. Its only cookies are the sign-in's: the
+dashboard's, and the community page's for a viewer who signs in there. What it keeps about you and your viewers,
 where, and what reaches which service is in [PRIVACY.md](PRIVACY.md).
 
 ## Terms

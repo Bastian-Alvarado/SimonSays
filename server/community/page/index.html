@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#292929">
+  <title>Comunidad</title>
+  <link rel="stylesheet" href="/page.css">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <p class="tag" id="tag"></p>
+      <a id="home" class="home" hidden></a>
+      <p id="live" class="live" hidden></p>
+    </header>
+    <h1 id="name"></h1>
+    <p id="note" class="note"></p>
+
+    <section id="in" class="card" hidden aria-labelledby="hello">
+      <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span id="card-title"></span></div>
+      <div class="body">
+        <h2 id="hello" tabindex="-1"></h2>
+        <ul id="accounts" class="chips"></ul>
+        <div id="level" class="level" hidden>
+          <p class="big"><span id="level-word" class="label"></span><span id="level-n"></span></p>
+          <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="bar-fill"></i></div>
+          <p id="xp" class="small"></p>
+        </div>
+        <dl class="tiles">
+          <div id="rank-tile" hidden><dt id="rank-word"></dt><dd id="rank"></dd></div>
+          <div id="points-tile" hidden><dt id="points-word"></dt><dd id="points"></dd></div>
+          <div><dt id="streams-word"></dt><dd id="streams"></dd></div>
+          <div><dt id="streak-word"></dt><dd id="streak"></dd></div>
+        </dl>
+        <p id="since" class="small"></p>
+        <p id="new" class="small" hidden></p>
+        <div id="badges" class="more" hidden></div>
+        <p id="linked-note" class="linked-note" role="status"></p>
+        <div id="more" class="more" hidden>
+          <h3 id="more-title"></h3>
+          <p id="more-what" class="small"></p>
+          <button id="link-twitch" type="button" class="way" data-brand="twitch" hidden></button>
+          <button id="link-discord" type="button" class="way" data-brand="discord" hidden></button>
+          <button id="link-code" type="button" class="way" hidden></button>
+        </div>
+        <button id="signout" type="button" class="quiet-button"></button>
+        <details id="kept" class="kept">
+          <summary id="kept-title"></summary>
+          <p id="kept-what" class="small"></p>
+          <ul id="kept-list" class="kept-list"></ul>
+          <p id="kept-hidden" class="small" hidden></p>
+          <p id="kept-chat" class="small"></p>
+          <button id="signout-all" type="button" class="quiet-button"></button>
+        </details>
+      </div>
+    </section>
+
+    <section id="ways" class="card" hidden aria-labelledby="ways-title">
+      <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span id="ways-bar"></span></div>
+      <div class="body">
+        <h2 id="ways-title"></h2>
+        <p id="ways-why" class="small"></p>
+        <button id="twitch" type="button" class="way" data-brand="twitch" hidden></button>
+        <button id="discord" type="button" class="way" data-brand="discord" hidden></button>
+        <button id="code" type="button" class="way" hidden></button>
+      </div>
+    </section>
+
+    <section id="typing" class="card" hidden aria-labelledby="how">
+      <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span id="typing-bar"></span></div>
+      <div class="body">
+        <p id="how"></p>
+        <p id="line" translate="no"></p>
+        <button id="copy" type="button" class="way"></button>
+        <p id="waiting" class="small"></p>
+        <div id="by-comment" class="more" hidden>
+          <p id="comment-how" class="small"></p>
+          <button id="comment" type="button" class="quiet-button"></button>
+          <a id="video" class="way" data-brand="youtube" target="_blank" rel="noopener" hidden></a>
+        </div>
+        <p id="warn" class="warn"></p>
+        <button id="back" type="button" class="quiet-button"></button>
+      </div>
+    </section>
+
+    <section id="asking" class="card" hidden aria-labelledby="is-it-you">
+      <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span id="asking-bar"></span></div>
+      <div class="body">
+        <h2 id="is-it-you"></h2>
+        <p id="typed-by" class="who"></p>
+        <p id="joining" class="warn" hidden></p>
+        <button id="yes" type="button" class="way"></button>
+        <button id="no" type="button" class="quiet-button"></button>
+      </div>
+    </section>
+
+    <p id="problem" class="problem" role="alert"></p>
+
+    <div id="now"></div>
+
+    <section id="schedule" class="card" hidden aria-labelledby="schedule-title">
+      <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span id="schedule-bar"></span></div>
+      <div class="body">
+        <h2 id="schedule-title"></h2>
+        <ol id="streams-list" class="streams"></ol>
+        <p id="schedule-zone" class="small"></p>
+      </div>
+    </section>
+
+    <div id="more-now"></div>
+  </main>
+  <script src="/page.js" type="module"></script>
+</body>
+</html>

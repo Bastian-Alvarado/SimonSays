@@ -69,6 +69,8 @@ export const C2S = {
   DISCORD_PAGES: 'discord_pages',
   MIC: 'mic',
   TWITCH_EXTRAS: 'twitch_extras',
+  /** Channel point rewards: { op: 'list' } | { op: 'save', reward } | { op: 'delete', id } | { op: 'settle', ids, done } (server/engine/twitch-rewards.js). */
+  TWITCH_REWARDS: 'twitch_rewards',
   SET_VOICE: 'set_voice',
   ROLE_SYNC: 'role_sync',
   WELCOME_CARD_PREVIEW: 'welcome_card_preview',
@@ -83,6 +85,8 @@ export const C2S = {
   POINTS: 'points',
   /** The profile card: { op: 'settings', settings } | { op: 'preview', uid?, settings? } (server/engine/profile-card.js). */
   PROFILE_CARD: 'profile_card',
+  /** The words !uptime and !followage answer to: { op: 'settings', settings } (server/engine/stream-words.js). */
+  STREAM_WORDS: 'stream_words',
   /** Highlights: { op: 'settings', settings } | { op: 'test' } (server/engine/highlights.js). */
   HIGHLIGHTS: 'highlights',
   /** Past streams: { op: 'list' } | { op: 'get', id } (server/engine/stream-sessions.js). */
@@ -97,6 +101,8 @@ export const C2S = {
   INSTALL: 'install',
   // The first-run setup on a new install (engine/first-run.js).
   FIRST_RUN: 'first_run',
+  /** The community page viewers reach, a program of its own: { op: 'state' } | { op: 'set', settings: { enabled?, port?, address?, signIn?: { twitch?, discord?, code? } } } (server/engine/community.js). */
+  COMMUNITY: 'community',
   // Automatic backups of the data folder: the list, one now, one put back (engine/auto-backups.js).
   BACKUPS: 'backups',
   /** A saved profile, to look at without switching: { group, id } → { id, live, data: { layouts, omnibar, … } } (server/engine/profiles.js peekProfile). */
@@ -105,7 +111,7 @@ export const C2S = {
   AUTH: 'auth',
   /** The Moderators screen, the streamer's only: { op: 'list' } | { op: 'block' | 'unblock' | 'signout' | 'reset-dock', userId } | { op: 'activity', userId? } (server/api/ws.js). */
   MODERATORS: 'moderators',
-  /** Moderating Twitch chat: { op: 'timeout' | 'ban' | 'unban', userId, seconds? } | { op: 'delete', msgId } | { op: 'get-chat-settings' } | { op: 'chat-settings', settings } | { op: 'automod', msgId, allow } (server/engine/twitch-mod.js). */
+  /** Moderating Twitch chat: { op: 'timeout' | 'ban' | 'unban', userId, seconds? } | { op: 'delete', msgId } | { op: 'get-chat-settings' } | { op: 'chat-settings', settings } | { op: 'automod', msgId, allow } | { op: 'warn', userId, reason } | { op: 'warnings' | 'warn-forget', userId } | { op: 'warn-settings', settings } (server/engine/twitch-mod.js). */
   TWITCH_MOD: 'twitch_mod',
   /** The home screen: { op: 'layouts', ids } (its layout buttons, each person's own) | { op: 'show', layoutId } (put one on screen) (server/engine/home.js). */
   HOME: 'home',
@@ -113,10 +119,16 @@ export const C2S = {
   DISCORD_QUESTIONS: 'discord_questions',
   /** Game requests: { op: 'settings' | 'read' | 'plan' | 'played' | 'dismiss' | 'reopen' | 'remove', … } (server/engine/game-requests.js). */
   GAME_REQUESTS: 'game_requests',
+  /** The song requests: 'add' { text }, 'remove' | 'keep' | 'first' { id }, 'block' { id, what }, 'unblock', 'clear', 'settings' (engine/song-requests.js). */
+  SONG_REQUESTS: 'song_requests',
+  /** Quotes: 'add' { text, by, game? }, 'edit' { id, … }, 'remove' | 'show' { id }, 'hide', 'settings' (engine/quotes.js). */
+  QUOTES: 'quotes',
+  /** Text-to-speech: 'skip', 'clear', 'on', 'off', 'toggle', 'remove' { id }, 'say' { text }, 'settings'; and from the page that reads, 'report' { id, state } (engine/speech.js). */
+  SPEECH: 'speech',
   /** Moderation: { op: 'settings', settings } | { op: 'act', uid, platform, action } | { op: 'log' } (server/engine/moderation.js). */
   MODERATION: 'moderation',
   STOPWATCH: 'stopwatch',
-  /** Change a count kept by hand (deaths): { name, op, value }. */
+  /** Change a count kept by hand: { name, op, value }; or the counts there are: { op: 'create' | 'edit' | 'remove', id, name, emoji, perStream }. */
   COUNTER: 'counter',
   RUN_DOCK_ACTION: 'run_dock_action',
   /** A Later step waiting its turn: { op: 'run' | 'cancel', key }. */
@@ -200,7 +212,10 @@ export const S2C = {
   PLAY_AUDIO: 'play_audio',
   /** A Play sound step: { url, volume }, to the one surface that plays sound. */
   PLAY_SOUND: 'play_sound',
+  /** Read this aloud: { id, text, voiceURI, rate, pitch, volume }. The page answers with C2S.SPEECH 'report'. */
   PLAY_TTS: 'play_tts',
+  /** Stop reading: { op: 'skip', id } the one named, or whatever is being read; { op: 'clear' } everything. */
+  SPEECH_CONTROL: 'speech_control',
 
   // Leveling
   XP_DATA: 'xp_data',

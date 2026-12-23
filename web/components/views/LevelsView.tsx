@@ -205,7 +205,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
             
             
             <div className="flex gap-2">
-                <div className="flex bg-zinc-900/50 p-1 rounded-xl border border-zinc-800">
+                <div className="flex flex-wrap bg-zinc-900/50 p-1 rounded-xl border border-zinc-800">
                     <button onClick={() => setActiveTab('leaderboard')} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'leaderboard' ? 'bg-current-accent text-white' : 'text-zinc-500 hover:text-zinc-300'}`}>
                         {t.leaderboard}
                     </button>
@@ -225,7 +225,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                 <div className="p-6 border-b border-zinc-800/50 flex justify-between items-center bg-zinc-900/20">
                     <div className="flex items-center gap-3">
                         <Trophy className="text-yellow-500" size={20} />
-                        <h3 className="text-sm font-black uppercase tracking-widest text-zinc-300">Top Users</h3>
+                        <h3 className="text-sm font-black uppercase tracking-widest text-zinc-300">{t.uiTopUsers || 'Top Users'}</h3>
                     </div>
                     <div className="text-xs text-zinc-500 font-mono">
                         Total Ranked: {leaderboard.length}
@@ -293,7 +293,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                     <div className="space-y-6">
                         <div className="flex items-center gap-3 pb-2 border-b border-zinc-800">
                             <Settings className="text-zinc-400" size={18} />
-                            <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">Rates & Limits</h3>
+                            <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">{t.uiRatesLimits || 'Rates & Limits'}</h3>
                         </div>
 
                         <div className="space-y-4">
@@ -328,7 +328,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                     <div className="space-y-6">
                         <div className="flex items-center gap-3 pb-2 border-b border-zinc-800">
                             <MessageSquare className="text-zinc-400" size={18} />
-                            <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">Announcements</h3>
+                            <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">{t.uiAnnouncements || 'Announcements'}</h3>
                         </div>
 
                         <div className="space-y-4">
@@ -357,7 +357,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
                                     disabled={!discordChannels}
                                 >
-                                    <option value="">Current Channel (Context)</option>
+                                    <option value="">{t.uiCurrentChannelContext || 'Current Channel (Context)'}</option>
                                     {discordChannels?.map((c:any) => (
                                         <option key={c.id} value={c.id}>#{c.name}</option>
                                     ))}
@@ -434,8 +434,8 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                         {t.resetXp}
                     </Button>
                     <div className="flex gap-3">
-                        <Button variant="secondary" onClick={() => setConfigForm(xpConfig)} disabled={!isDirty}>Cancel</Button>
-                        <Button onClick={saveConfig} disabled={!isDirty} icon={<Save size={16} />}>Save Configuration</Button>
+                        <Button variant="secondary" onClick={() => setConfigForm(xpConfig)} disabled={!isDirty}>{t.cancel || 'Cancel'}</Button>
+                        <Button onClick={saveConfig} disabled={!isDirty} icon={<Save size={16} />}>{t.saveConfig || 'Save Configuration'}</Button>
                     </div>
                 </div>
             </div>
@@ -457,7 +457,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                         <Gift className="text-pink-500" size={20} />
                         <h3 className="text-sm font-black uppercase tracking-widest text-zinc-300">{t.roleRewards}</h3>
                     </div>
-                    {isDirty && <Button size="sm" onClick={saveConfig} icon={<Save size={14} />}>Save Changes</Button>}
+                    {isDirty && <Button size="sm" onClick={saveConfig} icon={<Save size={14} />}>{t.uiSaveChanges || 'Save Changes'}</Button>}
                 </div>
 
                 {!discordGuildId || discordStatus !== 'connected' ? (
@@ -470,7 +470,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                         {configForm.roleRewards?.map((reward, idx) => (
                             <div key={idx} className="flex items-center gap-4 bg-zinc-900/40 border border-zinc-800 rounded-xl p-3 animate-slide-up group">
                                 <div className="flex items-center gap-2 bg-zinc-900 px-3 py-2 rounded-lg border border-zinc-800">
-                                    <span className="text-[10px] font-bold text-zinc-500 uppercase">Level</span>
+                                    <span className="text-[10px] font-bold text-zinc-500 uppercase">{t.alertsFieldLevel || 'Level'}</span>
                                     <input 
                                         type="number" 
                                         min="1" 
@@ -489,7 +489,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                                         onChange={(e) => updateReward(idx, 'roleId', e.target.value)}
                                         className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-bold text-white outline-none focus:border-current-accent appearance-none"
                                     >
-                                        <option value="">Select Role...</option>
+                                        <option value="">{t.uiSelectRole || 'Select Role...'}</option>
                                         {discordRoles?.map((r:any) => (
                                             <option key={r.id} value={r.id} style={{color: r.color ? `#${r.color.toString(16)}` : undefined}}>
                                                 {r.name}

@@ -439,7 +439,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                 onChange={(e) => handleRoleChange(mapKey, e.target.value)}
                 className="bg-zinc-950 border border-zinc-800 text-zinc-300 text-xs rounded-lg px-3 py-2 outline-none focus:border-current-accent w-40 transition-colors"
             >
-                <option value="">No Role</option>
+                <option value="">{t.uiNoRole || 'No Role'}</option>
                 {discordRoles?.map((role: any) => (
                     <option key={role.id} value={role.id}>{role.name}</option>
                 ))}
@@ -789,7 +789,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
 
                   <div className="p-6 border-t border-zinc-800 bg-zinc-950/50 flex justify-end items-center gap-3">
                       {linkError && <span className="mr-auto text-[11px] text-rose-400">{linkError}</span>}
-                      <Button variant="secondary" onClick={() => setIsManualLinkModalOpen(false)}>Cancel</Button>
+                      <Button variant="secondary" onClick={() => setIsManualLinkModalOpen(false)}>{t.cancel || 'Cancel'}</Button>
                       <Button 
                         onClick={executeManualLink} 
                         disabled={!canLink}
@@ -850,7 +850,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                   <div className="flex justify-between items-center mb-6">
                       <div className="flex items-center gap-3">
                           <div className="p-2 bg-indigo-500/10 text-indigo-500 rounded-xl"><Shield size={18} /></div>
-                          <h3 className="text-sm font-black uppercase tracking-tight">Role Synchronization</h3>
+                          <h3 className="text-sm font-black uppercase tracking-tight">{t.uiRoleSynchronization || 'Role Synchronization'}</h3>
                       </div>
                       {/* Subscriptions that ran out are only found by asking Twitch — once a day. */}
                       <span className={`ml-auto mr-3 text-[10px] ${roleSyncSubsCheck && !roleSyncSubsCheck.ok ? 'text-amber-400' : 'text-zinc-500'}`} data-subs-check>
@@ -861,7 +861,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                       <button 
                         onClick={handleRefreshRoles} 
                         className={`p-2 transition-colors bg-zinc-900/50 rounded-lg ${isRefreshing ? 'text-current-accent' : 'text-zinc-500 hover:text-white'}`}
-                        title="Refresh Discord Roles"
+                        title={t.uiRefreshDiscordRoles || 'Refresh Discord Roles'}
                         disabled={isRefreshing}
                       >
                           {isRefreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCcw size={14} />}
@@ -883,7 +883,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
 
                           {/* Subscriptions Group */}
                           <div className="space-y-2">
-                              <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Subscriptions</h4>
+                              <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiSubscriptions || 'Subscriptions'}</h4>
                               {renderMappingRow('Tier 1 Subscriber', 'subscriberTier1', SubIcon, 'bg-violet-500/10 border-violet-500/20 text-violet-500')}
                               {renderMappingRow('Tier 2 Subscriber', 'subscriberTier2', SubIcon, 'bg-purple-500/10 border-purple-500/20 text-purple-500')}
                               {renderMappingRow('Tier 3 Subscriber', 'subscriberTier3', SubIcon, 'bg-fuchsia-500/10 border-fuchsia-500/20 text-fuchsia-500')}
@@ -891,7 +891,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
 
                           {/* Specials Group */}
                           <div className="space-y-2">
-                              <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Special Roles</h4>
+                              <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiSpecialRoles || 'Special Roles'}</h4>
                               {renderMappingRow('VIP Member', 'vip', VipIcon, 'bg-pink-500/10 border-pink-500/20 text-pink-500')}
                               {renderMappingRow('Moderator', 'moderator', ModIcon, 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500')}
                           </div>
@@ -1033,7 +1033,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={14} />
                                   <input 
                                     type="text" 
-                                    placeholder="Search user or Discord name..." 
+                                    placeholder={t.uiSearchUserOrDiscordName || 'Search user or Discord name...'} 
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl py-2 pl-9 pr-4 text-xs text-white placeholder-zinc-600 focus:border-current-accent outline-none"

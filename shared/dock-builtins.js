@@ -129,11 +129,15 @@ export const DOCK_BUILTINS = [
   */
   { id: 'twitch_clip', category: 'twitch', name: 'Clip it', op: 'clip', icon: '🎬' },
   { id: 'twitch_marker', category: 'twitch', name: 'Stream marker', op: 'marker', icon: '📍' },
+  // The next ads five minutes later. Twitch lets this be done only a few times.
+  { id: 'twitch_ads_snooze', category: 'twitch', name: 'Snooze ads', op: 'ads_snooze', icon: '📺' },
   /*
     The question queue: the one on screen is answered and the next approved
     one goes up. Says so when nothing approved is left.
   */
   { id: 'question_next', category: 'questions', name: 'Next question', op: 'next', icon: '❓' },
+  // One of the quotes (engine/quotes.js), any of them, on the overlays; a second press shows another.
+  { id: 'quote_show', category: 'quotes', name: 'Show a quote', op: 'show', icon: '💬' },
   /*
     Alerts: the one on screen ended now, and new ones held until pressed
     again (engine/alert-gate.js). Skip says so when nothing is showing. Pause
@@ -142,6 +146,23 @@ export const DOCK_BUILTINS = [
   */
   { id: 'alert_skip', category: 'alerts', name: 'Skip alert', op: 'skip', icon: '⏭' },
   { id: 'alert_pause', category: 'alerts', name: 'Pause / resume alerts', op: 'toggle', icon: '⏸' },
+  /*
+    Text-to-speech (engine/speech.js): the message being read stopped and the
+    next one read, everything stopped, held and gone on with, or all reading
+    aloud off and on.
+  */
+  { id: 'speech_skip', category: 'speech', name: 'Stop this message', op: 'skip', icon: '🤐' },
+  { id: 'speech_clear', category: 'speech', name: 'Stop them all', op: 'clear', icon: '🔇' },
+  { id: 'speech_pause', category: 'speech', name: 'Pause / resume reading', op: 'pause_toggle', icon: '⏯️' },
+  { id: 'speech_toggle', category: 'speech', name: 'Text-to-speech on / off', op: 'toggle', icon: '🗣️' },
+  /*
+    OBS's recording: started and stopped, or held and gone on with, one button
+    each. The stream has none ready made: starting or ending it by a tap meant
+    for the button beside it is not a small mistake. An action with the step
+    can still be put here.
+  */
+  { id: 'obs_record_toggle', category: 'obs', name: 'Start / stop recording', op: 'toggle', icon: '⏺️' },
+  { id: 'obs_record_pause', category: 'obs', name: 'Pause / resume recording', op: 'pause_toggle', icon: '⏸' },
   /*
     DroidCam, the phone used as a camera: what its own remote page offers,
     without a one-step action around each. The light and the mic are one
@@ -179,10 +200,35 @@ function pixelActionBuiltin(id) {
   const name = String(id).slice(PIXEL_ACTION_BUILTIN.length);
   if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)) return null;
   const words = name.replace(/-/g, ' ');
-  return { id, category: 'avatar', name: words.charAt(0).toUpperCase() + words.slice(1), op: name, icon: '✨', pixel: true };
+  return { id, category: 'avatar', name: words.charAt(0).toUpperCase() + words.slice(1), op: name, icon: '✨', pixel: true, repeatable: false };
 }
 
-export const dockBuiltin = (id) => DOCK_BUILTINS.find((b) => b.id === id) || (String(id ?? '').startsWith(PIXEL_ACTION_BUILTIN) ? pixelActionBuiltin(id) : null);
+/*
+  A button for one of the streamer's own counters (engine/counters.js):
+  counter:<its id>:add, subtract or reset. Made rather than listed, as the
+  pixel avatars' are; deaths has its own above.
+*/
+export const COUNTER_BUILTIN = 'counter:';
+export const COUNTER_BUILTIN_OPS = [
+  { op: 'add', icon: '➕', suffix: ' +1' },
+  { op: 'subtract', icon: '➖', suffix: ' −1' },
+  { op: 'reset', icon: '⟲', suffix: ' → 0' },
+];
+export const counterBuiltinId = (counter, op) => (counter === 'deaths' ? `deaths_${op}` : `${COUNTER_BUILTIN}${counter}:${op}`);
+function counterBuiltin(id) {
+  const [, counter, op] = /^counter:([a-z0-9][a-z0-9-]*):([a-z]+)$/.exec(id) || [];
+  const kind = COUNTER_BUILTIN_OPS.find((k) => k.op === op);
+  if (!kind) return null;
+  const words = counter.replace(/-/g, ' ');
+  return { id, category: 'counter', counter, op, name: `${words.charAt(0).toUpperCase()}${words.slice(1)}${kind.suffix}`, icon: kind.icon, repeatable: op !== 'reset' };
+}
+
+export const dockBuiltin = (id) => {
+  const known = DOCK_BUILTINS.find((b) => b.id === id);
+  if (known) return known;
+  const made = String(id ?? '');
+  return made.startsWith(PIXEL_ACTION_BUILTIN) ? pixelActionBuiltin(made) : made.startsWith(COUNTER_BUILTIN) ? counterBuiltin(made) : null;
+};
 
 /** Ids only, for the validator that has to refuse everything else. */
 export const DOCK_BUILTIN_IDS = DOCK_BUILTINS.map((b) => b.id);

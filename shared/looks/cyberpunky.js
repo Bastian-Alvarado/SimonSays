@@ -1300,6 +1300,113 @@ const look =
 [data-board-podium="first"] [data-board="place"] { opacity: 1 !important; color: var(--neon); }`,
       },
       {
+        id: 'cyber-counter',
+        layerType: 'counter',
+        name: 'Tally readout',
+        hint: 'A hairline box with the name in pixel print and the number huge and square; the box fills for a moment when it changes.',
+        css: `:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-count="frame"] {
+  background: var(--ground) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: 'Chakra Petch', sans-serif;
+}
+[data-count="name"] { font-family: 'VT323', monospace; font-weight: 400; letter-spacing: .1em; }
+[data-count="number"] { color: var(--neon) !important; }
+[data-count-changed="true"] { background: var(--neon) !important; color: var(--on-neon) !important; }
+[data-count-changed="true"] [data-count="number"] { color: var(--on-neon) !important; }`,
+      },
+      {
+        id: 'cyber-quote',
+        layerType: 'quote',
+        name: 'Captured line',
+        hint: 'A hairline box with a cut corner, square print, and who said it as a filled chip in the main colour.',
+        css: `@keyframes cyberQuoteIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-quote="frame"] {
+  background: linear-gradient(225deg, var(--neon) 0 .5em, var(--ground) .5em) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: 'Chakra Petch', sans-serif;
+  animation: cyberQuoteIn .4s steps(12);
+}
+[data-quote="foot"] { align-items: center !important; text-transform: uppercase; letter-spacing: .04em; }
+[data-quote="by"] {
+  background: var(--neon);
+  color: var(--on-neon) !important;
+  padding: 0 .6em 0 .8em;
+  clip-path: polygon(.4em 0, 100% 0, 100% 100%, 0 100%, 0 .4em);
+}`,
+      },
+      {
+        id: 'cyber-adbreak',
+        layerType: 'adbreak',
+        name: 'Standby',
+        hint: 'A hairline box with the time as a notched chip and a solid bar in the main colour running out.',
+        css: `:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-ads="frame"] {
+  background: var(--ground) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: 'Chakra Petch', sans-serif;
+}
+[data-ads="title"] { text-transform: uppercase; letter-spacing: .04em; }
+[data-ads="time"] {
+  background: var(--neon);
+  color: var(--on-neon) !important;
+  padding: .05em .5em .05em .7em;
+  clip-path: polygon(.4em 0, 100% 0, 100% 100%, 0 100%, 0 .4em);
+}
+[data-ads="track"] { border-radius: 0 !important; }
+[data-ads="fill"] { border-radius: 0 !important; background: var(--neon) !important; }`,
+      },
+      {
+        id: 'cyber-credits',
+        layerType: 'credits',
+        name: 'Shutdown log',
+        hint: 'Names in square print between hairlines, the headings as filled chips in pixel print.',
+        css: `:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0bcc; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-credits="frame"] { background: var(--ground); box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); font-family: 'Chakra Petch', sans-serif; }
+[data-credits="title"], [data-credits="ending"] { color: var(--neon) !important; }
+[data-credits="part"] { border-top: 1px solid var(--line); padding-top: 1em; }
+[data-credits="heading"] {
+  display: inline-block;
+  background: var(--neon);
+  color: var(--on-neon) !important;
+  font-family: 'VT323', monospace;
+  font-weight: 400;
+  font-size: .9em !important;
+  letter-spacing: .1em !important;
+  padding: 0 .6em;
+}
+[data-credits="number"] { font-family: 'VT323', monospace; }`,
+      },
+      {
         id: 'cyber-giveaway',
         layerType: 'giveaway',
         name: 'Lottery',

@@ -110,6 +110,10 @@ const PREVIEW_SIZE: Record<string, { width: number; height: number }> = {
   shoutout: { width: 520, height: 150 },
   leaderboard: { width: 420, height: 360 },
   giveaway: { width: 520, height: 260 },
+  counter: { width: 420, height: 110 },
+  credits: { width: 420, height: 420 },
+  adbreak: { width: 600, height: 110 },
+  quote: { width: 700, height: 180 },
   players: { width: 540, height: 300 },
   countdown: { width: 700, height: 220 },
   stopwatch: { width: 700, height: 220 },
@@ -143,6 +147,10 @@ const LABELS: Record<string, string> = {
   shoutout: 'Shoutout',
   leaderboard: 'Leaderboard',
   giveaway: 'Giveaway',
+  counter: 'Counter',
+  credits: 'End credits',
+  adbreak: 'Ad countdown',
+  quote: 'Quote',
   countdown: 'Countdown',
   stopwatch: 'Run timer',
   shape: 'Shape',
@@ -350,7 +358,7 @@ const Preview = ({ object, system, accent, replay, height, t }: { object: any; s
           : object.layerType === 'players' ? { title: sampleWords(t.lang).impostor }
           : object.layerType === 'voice' ? { slots: 4 }
           : object.layerType === 'pngtuber' ? { frames: { idle: SAMPLE_PICTURE } }
-          : object.layerType === 'hypetrain' || object.layerType === 'shoutout' || object.layerType === 'leaderboard' || object.layerType === 'giveaway' ? { preview: true }
+          : object.layerType === 'hypetrain' || object.layerType === 'shoutout' || object.layerType === 'leaderboard' || object.layerType === 'giveaway' || object.layerType === 'counter' || object.layerType === 'credits' || object.layerType === 'adbreak' || object.layerType === 'quote' ? { preview: true }
           : {},
     }],
   }), [object.id, object.css, object.previewWith, accent, size.width, size.height, replay]) as any;

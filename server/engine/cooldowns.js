@@ -65,6 +65,14 @@ export function mark(command, user, now = Date.now()) {
   }
 }
 
+/** A run that came to nothing (a song nobody could find): they may try again in a few seconds, and it held nobody else up. */
+export function forgive(command, user, seconds = 5, now = Date.now()) {
+  const entry = entryFor(command.id);
+  const back = (cooldown) => now - Math.max(0, (cooldown ?? 0) - seconds) * 1000;
+  entry.global = Math.min(entry.global, back(command.globalCooldown));
+  entry.users.set((user.name || '').toLowerCase(), back(command.userCooldown));
+}
+
 export function reset(commandId) {
   if (commandId) state.delete(commandId);
   else state.clear();

@@ -23,10 +23,14 @@ import { says } from '../../shared/platforms.js';
 export function nowPlayingVars(track, upNext) {
   return {
     track: track?.name ?? '',
+    // The same, by the name the condition editor saves.
+    trackName: track?.name ?? '',
     artist: track?.artist ?? '',
     album: track?.album ?? '',
     coverUrl: track?.coverUrl ?? '',
     isPlaying: Boolean(track?.isPlaying),
+    // Who asked for it, when somebody did (song-requests.js).
+    requestedBy: track?.requestedBy ?? '',
 
     // Declared empty rather than absent. A queue step fills these in, but it
     // does not always run — a song request with no song name, Spotify not
@@ -37,6 +41,8 @@ export function nowPlayingVars(track, upNext) {
     queuedArtist: '',
     queuedAlbum: '',
     queuedUrl: '',
+    // How many are to play until it does: 1 is next.
+    queuedPosition: '',
 
     // What Spotify says is coming after this one. Read from its own queue, so
     // shuffle and playlist order are already accounted for; empty when there
@@ -46,6 +52,7 @@ export function nowPlayingVars(track, upNext) {
     nextAlbum: upNext?.album ?? '',
     nextCoverUrl: upNext?.coverUrl ?? '',
     nextUrl: upNext?.url ?? '',
+    nextRequestedBy: upNext?.requestedBy ?? '',
   };
 }
 

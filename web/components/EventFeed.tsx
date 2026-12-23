@@ -123,6 +123,7 @@ export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compac
   const today = new Date().toDateString();
   const when = (at: number) => {
     const d = new Date(at);
+    if (Number.isNaN(d.getTime())) return '';
     const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
     // An event from another day says which, so yesterday's raid does not pass for tonight's.
     return d.toDateString() === today ? time : `${d.toLocaleDateString(lang, { weekday: 'short', day: 'numeric' })} ${time}`;
@@ -174,7 +175,7 @@ export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compac
       )}
 
       <div className="flex flex-wrap gap-1" data-event-filters>
-        <div className="flex gap-0.5 bg-zinc-900/60 p-0.5 rounded-lg border border-zinc-800">
+        <div className="flex flex-wrap gap-0.5 bg-zinc-900/60 p-0.5 rounded-lg border border-zinc-800">
           <button onClick={() => setPlatform('all')} className={chip(platform === 'all')}>{t.allSources || 'All'}</button>
           {PLATFORM_FILTERS.map((p) => (
             <button

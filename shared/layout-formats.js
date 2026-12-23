@@ -27,6 +27,9 @@
 import { aspectRatio, fitAspect } from './aspect.js';
 import { tidyGroups, GROUP_ID, MAX_GROUPS, cleanGroupName } from './layer-groups.js';
 
+/** As many layers as one layout may hold: the server keeps no more, so the screens add no more. */
+export const MAX_LAYERS = 40;
+
 /*
   The vertical side's own groups, and its own order of layers. Until the
   groups or the order are changed on the vertical side it follows the

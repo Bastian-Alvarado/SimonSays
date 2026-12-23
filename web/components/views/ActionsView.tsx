@@ -7,9 +7,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionStep, ActionStepType, Command, StreamAction, ThemeConfig, TriggerCategory, TriggerType, SingleCondition } from '../../types';
 import { Button } from '../Button';
-import { GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Skull, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, Shield } from 'lucide-react';
+import { Copy, GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Hash, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, MessageSquareQuote, Shield, Tv } from 'lucide-react';
 import { EmojiPicker } from '../EmojiPicker';
 import { VariablePicker } from '../VariablePicker';
+import { CounterPicker, counterName, type CounterDef } from '../CounterLayer';
 import { SpotifyIcon } from '../SpotifyPlayer';
 
 /** Mirrors OPERATIONS in server/platforms/droidcam.js. */
@@ -33,6 +34,8 @@ import { useDragOrder, DragGrip, DragOrder } from '../../hooks/useDragOrder';
 import { CallPersonSelect } from '../CallPersonSelect';
 import { fill, refusalWords } from '../../words';
 import { cleanChatTrigger, patternError } from '../../../shared/chat-match.js';
+import { copyName, duplicateAction } from '../../../shared/duplicate-action.js';
+import { AD_LENGTHS } from '../../../shared/ad-breaks.js';
 
 const TwitchIcon = ({ size = 24, className = "" }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} width={size} height={size}><path d="M21 2H3v16h5v4l4-4h5l4-4V2zm-10 9V7m5 4V7" /></svg>
@@ -89,7 +92,7 @@ const TriggerGlyph = ({ category, size }: { category?: string; size: number }) =
 const OVERLAY_STEPS: { type: ActionStepType; key: string; label: string; icon: any; kind: 'field' | 'person' | 'clear' | 'plan-add' | 'plan-move' | 'text-layer' | 'goal-change' | 'deaths' | 'timer' | 'countdown' | 'layout-switch' | 'remote-on-screen' | 'question' | 'players' | 'poll' | 'giveaway' | 'avatar-face' | 'avatar-dress' | 'avatar-action' }[] = [
   { type: 'text_layer_set', key: 'textLayerStep', label: 'Text layer', icon: Type, kind: 'text-layer' },
   { type: 'goal_change', key: 'goalStepChange', label: 'Goal: change number', icon: Target, kind: 'goal-change' },
-  { type: 'deaths_change', key: 'deathsStepChange', label: 'Deaths: count one', icon: Skull, kind: 'deaths' },
+  { type: 'deaths_change', key: 'deathsStepChange', label: 'Counter: change the number', icon: Hash, kind: 'deaths' },
   { type: 'timer_control', key: 'timerStepControl', label: 'Run timer', icon: Timer, kind: 'timer' },
   { type: 'countdown_control', key: 'countdownStepControl', label: 'Countdown', icon: Hourglass, kind: 'countdown' },
   { type: 'layout_switch', key: 'layoutSwitchStep', label: 'Omnilayer: go live with a layout', icon: MonitorPlay, kind: 'layout-switch' },
@@ -139,7 +142,7 @@ type GoalSlotRef = { id: string; bar: string; name: string; source: string };
 type CountdownPresetRef = { id: string; name: string };
 
 /** The Logic menu's steps, Trigger Action aside: it chains to another action, and keeps its own plain chip. */
-const LOGIC_STEPS = new Set(['condition', 'wait', 'stop', 'repeat', 'random_pick', 'random_choice', 'later', 'web_request']);
+const LOGIC_STEPS = new Set(['condition', 'wait', 'stop', 'repeat', 'random_pick', 'random_choice', 'later', 'web_request', 'points_change']);
 
 /** A list of steps the menus add into instead of the action's own: a step holding steps, and which of its lists. */
 type AddTarget = { parentId: string; branch: 'then' | 'else' };
@@ -335,6 +338,8 @@ const SelectionDropdown = ({ id, selected, options, onSelect, colorClass, active
 };
 
 interface StepRendererProps {
+  /** The streamer's counters, for the counter step and the conditions. */
+  counters?: CounterDef[];
   /** What the pixel avatars drawn in the Pixel avatars tab can do, for the "Avatar: do something" step. */
   avatarActions?: string[];
   /** Omnibar text slots, for the slot picker on an omnibar_set step. */
@@ -342,6 +347,7 @@ interface StepRendererProps {
   /** Layouts, for the text layer step's layout and layer pickers. */
   layouts?: LayoutRef[];
   /** Every goal slot on every bar, for the goal step's picker. */
+  ownRewards?: { id: string; title: string }[];
   goalSlots?: GoalSlotRef[];
   /** The saved countdowns, for the Countdown step's picker. */
   countdownPresets?: CountdownPresetRef[];
@@ -522,9 +528,11 @@ const LayoutTarget = ({ sceneType, layoutId, types, layouts, anyLabel, set, clas
 
 const StepRenderer: React.FC<StepRendererProps> = (props) => {
   const {
+  counters = [],
   avatarActions = [],
   omnibarSlots,
   layouts,
+  ownRewards,
   goalSlots,
   countdownPresets,
   sceneTypes = [],
@@ -817,6 +825,92 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
      }
 
      /*
+       Stop what is being read aloud, or pause it: this one, all, or no more reading.
+     */
+     if (step.type === 'speech_control') {
+         return plainCard(Mic, t.stepSpeechControl || 'Text-to-speech: pause or stop', 'bg-pink-500 text-white', (
+             <>
+                 <label className={fieldLabel}>{t.stepSpeechDo || 'What to do'}</label>
+                 <select value={step.config.speechOp || 'skip'} onChange={(e) => updateActionStepConfig(step.id, 'speechOp', e.target.value)} className={fieldInput} data-step-field="speechOp">
+                     <option value="skip">{t.stepSpeechSkip || 'Stop the message being read'}</option>
+                     <option value="clear">{t.stepSpeechClear || 'Stop them all'}</option>
+                     <option value="pause">{t.stepSpeechPause || 'Pause: hold this message and the rest'}</option>
+                     <option value="resume">{t.stepSpeechResume || 'Resume'}</option>
+                     <option value="pause_toggle">{t.stepSpeechPauseToggle || 'Pause, or resume if paused'}</option>
+                     <option value="off">{t.stepSpeechOff || 'Turn reading aloud off'}</option>
+                     <option value="on">{t.stepSpeechOn || 'Turn reading aloud on'}</option>
+                     <option value="toggle">{t.stepSpeechToggle || 'Off if on, on if off'}</option>
+                 </select>
+             </>
+         ));
+     }
+
+     /*
+       A quote shown, or one kept (server/engine/quotes.js).
+     */
+     if (step.type === 'quote') {
+         const keeping = step.config.quoteOp === 'add';
+         const line = (key: 'quoteWhich' | 'quoteText' | 'quoteBy', label: string, was: string, hint: string) => (
+             <label className="block space-y-1">
+                 <span className={fieldLabel}>{label}</span>
+                 <input type="text" value={step.config[key] ?? was} onChange={(e) => updateActionStepConfig(step.id, key, e.target.value)} placeholder={hint} className={fieldInput} data-step-field={key} />
+             </label>
+         );
+         return plainCard(MessageSquareQuote, t.stepQuote, 'bg-current-accent text-white', (
+             <>
+                 <label className="block space-y-1">
+                     <span className={fieldLabel}>{t.stepSpeechDo || 'What to do'}</span>
+                     <select value={step.config.quoteOp || 'show'} onChange={(e) => updateActionStepConfig(step.id, 'quoteOp', e.target.value)} className={fieldInput} data-step-field="quoteOp">
+                         <option value="show">{t.stepQuoteShow}</option>
+                         <option value="add">{t.stepQuoteAdd}</option>
+                     </select>
+                 </label>
+                 {keeping ? <>{line('quoteText', t.quoteText, '{input}', '{input}')}{line('quoteBy', t.quoteBy, '', t.quoteByPlaceholder)}</> : line('quoteWhich', t.stepQuoteWhich, '{input}', '12')}
+                 <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-300"><input type="checkbox" checked={step.config.quoteOnStream !== false} onChange={(e) => updateActionStepConfig(step.id, 'quoteOnStream', e.target.checked)} className="accent-current-accent" data-step-field="quoteOnStream" /> {t.stepQuoteOnStream}</label>
+                 <p className="text-[9px] text-zinc-500 leading-relaxed">{keeping ? t.stepQuoteAddHint : t.stepQuoteShowHint}</p>
+             </>
+         ));
+     }
+
+     /*
+       Points given to somebody, or taken (server/engine/points-use.js).
+     */
+     if (step.type === 'points_change') {
+         const taking = step.config.pointsOp === 'take';
+         return plainCard(Coins, t.stepPoints || 'Points: give or take', 'bg-amber-500 text-white', (
+             <>
+                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                     <div>
+                         <label className={fieldLabel}>{t.stepPointsDo || 'What to do'}</label>
+                         <select value={step.config.pointsOp || 'give'} onChange={(e) => updateActionStepConfig(step.id, 'pointsOp', e.target.value)} className={fieldInput} data-step-field="pointsOp">
+                             <option value="give">{t.stepPointsGive || 'Give points'}</option>
+                             <option value="take">{t.stepPointsTake || 'Take points'}</option>
+                         </select>
+                     </div>
+                     <div>
+                         <label className={fieldLabel}>{t.stepPointsAmount || 'How many'}</label>
+                         <input type="text" value={step.config.pointsAmount ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'pointsAmount', e.target.value)} className={fieldInput} placeholder="100, {random.10-50}" data-step-field="pointsAmount" />
+                     </div>
+                 </div>
+                 <label className={fieldLabel}>{t.stepPointsWho || 'Who'}</label>
+                 <input type="text" value={step.config.pointsWho || ''} onChange={(e) => updateActionStepConfig(step.id, 'pointsWho', e.target.value)} className={fieldInput} placeholder={t.stepPointsWhoPlaceholder || 'Empty: whoever set it off'} data-step-field="pointsWho" />
+                 <p className="text-[9px] text-zinc-500 leading-relaxed">{t.stepPointsWhoHint || 'A name, or {message.words.1} for the first word after the command. Whoever can use the command decides, so keep one that names people to moderators.'}</p>
+                 {taking && (
+                     <>
+                         <label className={fieldLabel}>{t.stepPointsShort || 'If they do not have enough'}</label>
+                         <select value={step.config.pointsShort || 'stop'} onChange={(e) => updateActionStepConfig(step.id, 'pointsShort', e.target.value)} className={fieldInput} data-step-field="pointsShort">
+                             <option value="stop">{t.stepPointsShortStop || 'Tell them in chat and stop here'}</option>
+                             <option value="all">{t.stepPointsShortAll || 'Take what they have'}</option>
+                             <option value="go">{t.stepPointsShortGo || 'Take nothing and go on'}</option>
+                         </select>
+                     </>
+                 )}
+                 <p className="text-[9px] text-zinc-500 leading-relaxed">{t.stepPointsAfter || 'The steps after it can say {points.amount}, {points.who} and {points.balance}, and a condition can check {points.ok}.'}</p>
+             </>
+         ));
+     }
+
+     /*
        Ask a web address; the answer is {response} for the steps after it.
      */
      if (step.type === 'web_request') {
@@ -871,11 +965,13 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                              <span className="text-[9px] font-mono text-zinc-600 w-4 text-center">{idx + 1}</span>
                              <div className="flex-1 min-w-[120px]">
                                  <select value={cond.variable} onChange={(e) => updateCondition(cond.id, 'variable', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-1.5 text-[10px] font-bold text-zinc-300 outline-none focus:border-amber-500">
-                                     <optgroup label="User Properties"> <option value="user.isSub">User is Subscriber</option> <option value="user.isMod">User is Moderator</option> <option value="user.isVip">User is VIP</option> <option value="user.isBroadcaster">User is Owner</option> </optgroup>
-                                     <optgroup label="Stream State"> <option value="stream.isLive">{t.varStreamLive || 'Stream is Live'}</option> <option value="obs.currentScene">{t.obsCurrentScene || 'OBS Current Scene'}</option> <option value="time.hour">{t.varTimeHour || 'Time (Hour 0-23)'}</option> </optgroup>
-                                     <optgroup label="Spotify State"> <option value="spotify.isPlaying">Spotify is Playing</option> <option value="spotify.trackName">Track Name</option> <option value="spotify.artist">Artist Name</option> </optgroup>
-                                     <optgroup label="Message Content"> <option value="message.content">Message Body</option> </optgroup>
-                                     <optgroup label="Misc"> <option value="random.1-100">Random (1-100)</option> </optgroup>
+                                     <optgroup label={t.uiUserProperties || 'User Properties'}> <option value="user.isSub">{t.uiUserIsSubscriber || 'User is Subscriber'}</option> <option value="user.isMod">{t.uiUserIsModerator || 'User is Moderator'}</option> <option value="user.isVip">{t.uiUserIsVip || 'User is VIP'}</option> <option value="user.isBroadcaster">{t.uiUserIsOwner || 'User is Owner'}</option> </optgroup>
+                                     <optgroup label={t.condPoints || 'Points'}> <option value="user.points">{t.condPointsUser || 'Points they have'}</option> <option value="user.level">{t.condLevelUser || 'Level'}</option> <option value="user.rank">{t.condRankUser || 'Place among the levels'}</option> <option value="points.ok">{t.condPointsOk || 'The last points step worked'}</option> </optgroup>
+                                     {counters.length > 0 && <optgroup label={t.condCounters || 'Counters'}>{counters.map((c) => <option key={c.id} value={`counter.${c.id}`}>{counterName(c, t)}</option>)}</optgroup>}
+                                     <optgroup label={t.uiStreamState || 'Stream State'}> <option value="stream.isLive">{t.varStreamLive || 'Stream is Live'}</option> <option value="obs.isRecording">{t.condObsRecording || 'OBS is recording'}</option> <option value="obs.currentScene">{t.obsCurrentScene || 'OBS Current Scene'}</option> <option value="time.hour">{t.varTimeHour || 'Time (Hour 0-23)'}</option> </optgroup>
+                                     <optgroup label={t.uiSpotifyState || 'Spotify State'}> <option value="spotify.isPlaying">{t.uiSpotifyIsPlaying || 'Spotify is Playing'}</option> <option value="spotify.trackName">{t.uiTrackName || 'Track Name'}</option> <option value="spotify.artist">{t.uiArtistName || 'Artist Name'}</option> </optgroup>
+                                     <optgroup label={t.messageContent || 'Message Content'}> <option value="message.content">{t.messageBody || 'Message Body'}</option> </optgroup>
+                                     <optgroup label={t.uiMisc || 'Misc'}> <option value="random.1-100">{t.uiRandom || 'Random (1-100)'}</option> </optgroup>
                                  </select>
                              </div>
                              <div className="min-w-[100px]">
@@ -905,9 +1001,9 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                          <div className="flex items-center justify-between mb-3 pl-2">
                             <div className="flex items-center gap-2"> <span className="text-[10px] font-black uppercase text-green-500 bg-green-500/10 px-2 py-0.5 rounded border border-green-500/20">{t.then}</span> <ArrowRight size={12} className="text-green-500/50" /> </div>
                             <div className="flex gap-1 bg-zinc-900/80 p-1 rounded-lg border border-zinc-800">
-                                <button onClick={() => addActionStep('twitch_chat', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add Chat"><TwitchIcon size={12}/></button>
-                                <button onClick={() => addActionStep('browser_tts', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add TTS"><Mic size={12}/></button>
-                                <button onClick={() => addActionStep('obs_scene', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add Scene"><Monitor size={12}/></button>
+                                <button onClick={() => addActionStep('twitch_chat', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddChat || 'Add Chat'}><TwitchIcon size={12}/></button>
+                                <button onClick={() => addActionStep('browser_tts', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddTts || 'Add TTS'}><Mic size={12}/></button>
+                                <button onClick={() => addActionStep('obs_scene', step.id, 'then')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddScene || 'Add Scene'}><Monitor size={12}/></button>
                             </div>
                          </div>
                          {innerList(step.thenActions, thenOrder, 'then')}
@@ -917,9 +1013,9 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                          <div className="flex items-center justify-between mb-3 pl-2">
                             <div className="flex items-center gap-2"> <span className="text-[10px] font-black uppercase text-red-500 bg-red-500/10 px-2 py-0.5 rounded border border-red-500/20">{t.else}</span> <ArrowRight size={12} className="text-red-500/50" /> </div>
                             <div className="flex gap-1 bg-zinc-900/80 p-1 rounded-lg border border-zinc-800">
-                                <button onClick={() => addActionStep('twitch_chat', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add Chat"><TwitchIcon size={12}/></button>
-                                <button onClick={() => addActionStep('browser_tts', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add TTS"><Mic size={12}/></button>
-                                <button onClick={() => addActionStep('obs_scene', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title="Add Scene"><Monitor size={12}/></button>
+                                <button onClick={() => addActionStep('twitch_chat', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddChat || 'Add Chat'}><TwitchIcon size={12}/></button>
+                                <button onClick={() => addActionStep('browser_tts', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddTts || 'Add TTS'}><Mic size={12}/></button>
+                                <button onClick={() => addActionStep('obs_scene', step.id, 'else')} className="p-1.5 hover:bg-zinc-800 rounded text-zinc-400 hover:text-white" title={t.uiAddScene || 'Add Scene'}><Monitor size={12}/></button>
                             </div>
                          </div>
                          {innerList(step.elseActions, elseOrder, 'else')}
@@ -943,7 +1039,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                     {RunIcon ? <RunIcon size={14} /> : step.type === 'omnibar_set' ? <Radio size={14} /> : step.type === 'trigger_action' ? <Workflow size={14} /> : step.type.startsWith('discord_') ? <DiscordIcon size={14} /> : step.type.startsWith('youtube_') ? <YouTubeIcon size={12} /> : step.type === 'spotify_control' ? <SpotifyIcon size={14} /> : step.type === 'browser_tts' ? <Mic size={14} /> : step.type.startsWith('obs_') ? <Monitor size={14} /> : (index + 1)} 
                 </div> 
                 <span className="text-xs font-black uppercase tracking-wider text-zinc-300"> 
-                    {run ? (t[run.key] || run.label) : step.type === 'omnibar_set' ? (t.omnibarStepMenu || 'Omnibar slot') : step.type === 'trigger_action' ? t.triggerAction : step.type === 'spotify_control' ? t.spotifyControl : step.type === 'browser_tts' ? t.ttsTitle || 'Text to Speech' : step.type === 'twitch_shoutout' ? (t.twitchStepShoutoutTitle || 'Twitch: shout out') : step.type === 'twitch_clip' ? (t.twitchStepClipTitle || 'Twitch: clip') : step.type === 'twitch_marker' ? (t.twitchStepMarkerTitle || 'Twitch: stream marker') : step.type === 'twitch_moderate' ? (t.twitchStepModerateTitle || 'Twitch: moderate') : step.type === 'twitch_chat_mode' ? (t.twitchStepChatModeTitle || 'Twitch: chat mode') : step.type === 'youtube_set_title' ? (t.youtubeStepTitle || 'YouTube: set title') : step.type === 'youtube_set_description' ? (t.youtubeStepDescription || 'YouTube: set description') : step.type === 'youtube_toggle_category' ? (t.youtubeStepCategory || 'YouTube: toggle category') : step.type === 'obs_stop_stream' ? (t.obsStopStreamTitle || 'OBS: stop streaming') : step.type.replace('_', ' ')} 
+                    {run ? (t[run.key] || run.label) : step.type === 'omnibar_set' ? (t.omnibarStepMenu || 'Omnibar slot') : step.type === 'trigger_action' ? t.triggerAction : step.type === 'spotify_control' ? t.spotifyControl : step.type === 'browser_tts' ? t.ttsTitle || 'Text to Speech' : step.type === 'twitch_shoutout' ? (t.twitchStepShoutoutTitle || 'Twitch: shout out') : step.type === 'twitch_clip' ? (t.twitchStepClipTitle || 'Twitch: clip') : step.type === 'twitch_marker' ? (t.twitchStepMarkerTitle || 'Twitch: stream marker') : step.type === 'twitch_start_raid' ? (t.twitchStepRaidTitle || 'Twitch: raid') : step.type === 'twitch_ads' ? t.twitchStepAdsTitle : step.type === 'twitch_reward' ? t.twitchStepRewardTitle : step.type === 'twitch_moderate' ? (t.twitchStepModerateTitle || 'Twitch: moderate') : step.type === 'twitch_chat_mode' ? (t.twitchStepChatModeTitle || 'Twitch: chat mode') : step.type === 'youtube_set_title' ? (t.youtubeStepTitle || 'YouTube: set title') : step.type === 'youtube_set_description' ? (t.youtubeStepDescription || 'YouTube: set description') : step.type === 'youtube_toggle_category' ? (t.youtubeStepCategory || 'YouTube: toggle category') : step.type === 'obs_stop_stream' ? (t.obsStopStreamTitle || 'OBS: stop streaming') : step.type === 'obs_start_stream' ? (t.obsStartStreamTitle || 'OBS: start streaming') : step.type === 'obs_record' ? (t.obsRecordTitle || 'OBS: recording') : step.type.replace('_', ' ')} 
                 </span> 
             </div>
             <div className="pl-9">
@@ -1001,7 +1097,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                                     </>
                                 ) : (
                                     <>
-                                        <option value="">Default Browser Voice</option>
+                                        <option value="">{t.uiDefaultBrowserVoice || 'Default Browser Voice'}</option>
                                         {voices.map(v => (
                                             <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>
                                         ))}
@@ -1077,12 +1173,98 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                 </div>
             )}
 
+            {step.type === 'twitch_start_raid' && (
+                <div className="space-y-2" data-step-raid>
+                    <div className="space-y-1">
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.twitchStepModerateWhat || 'Do'}</label>
+                        <select value={step.config.raidOp ?? 'start'} onChange={(e) => updateActionStepConfig(step.id, 'raidOp', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-zinc-300 outline-none focus:border-current-accent">
+                            <option value="start">{t.twitchStepRaidStart || 'Start a raid'}</option>
+                            <option value="cancel">{t.twitchStepRaidCancel || 'Cancel the raid'}</option>
+                        </select>
+                    </div>
+                    {step.config.raidOp !== 'cancel' && (
+                        <div className="space-y-1">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.twitchStepRaidWho || 'Channel'}</label>
+                            <input type="text" value={step.config.target ?? '{input}'} onChange={(e) => updateActionStepConfig(step.id, 'target', e.target.value)} placeholder="{input}" className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-zinc-300 outline-none focus:border-current-accent" />
+                        </div>
+                    )}
+                    <p className="text-[9px] text-zinc-500 font-medium ml-1">{step.config.raidOp === 'cancel'
+                        ? (t.twitchStepRaidCancelHint || 'Calls off the raid while Twitch is still counting down.')
+                        : (t.twitchStepRaidHint || '{input} is whatever follows the command ("!raid name"), or write a channel. Twitch counts down 90 seconds, then sends everyone. Steps after this one can use {raid.name}, {raid.link} and {raid.game}; if the raid cannot start, the action ends here. To stop the stream afterwards, put a Wait of 100 seconds first. Use a command only you or your mods can run.')}</p>
+                </div>
+            )}
+
+            {/* Twitch's ads (server/engine/ad-breaks.js). */}
+            {step.type === 'twitch_ads' && (
+                <div className="space-y-2" data-step-ads>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                        <label className="space-y-1 block">
+                            <span className={runLabel}>{t.twitchStepModerateWhat || 'Do'}</span>
+                            <select value={step.config.adOp ?? 'snooze'} onChange={(e) => updateActionStepConfig(step.id, 'adOp', e.target.value)} className={runInput}>
+                                <option value="snooze">{t.twitchStepAdsSnooze}</option>
+                                <option value="run">{t.adsRun}</option>
+                            </select>
+                        </label>
+                        {step.config.adOp === 'run' && (
+                            <label className="space-y-1 block">
+                                <span className={runLabel}>{t.adsRunLength}</span>
+                                <select value={step.config.adSeconds ?? 60} onChange={(e) => updateActionStepConfig(step.id, 'adSeconds', Number(e.target.value))} className={runInput}>
+                                    {AD_LENGTHS.map((n) => <option key={n} value={n}>{n} s</option>)}
+                                </select>
+                            </label>
+                        )}
+                    </div>
+                    <p className="text-[9px] text-zinc-500 font-medium ml-1">{t.twitchStepAdsHint}</p>
+                </div>
+            )}
+
+            {/* Channel point rewards SimonSays made (server/engine/twitch-rewards.js). */}
+            {step.type === 'twitch_reward' && (() => {
+                const op = step.config.rewardOp ?? 'refund';
+                const own = (ownRewards || []) as { id: string; title: string }[];
+                return (
+                    <div className="space-y-2" data-step-reward>
+                        <label className="space-y-1 block">
+                            <span className={runLabel}>{t.twitchStepModerateWhat || 'Do'}</span>
+                            <select value={op} onChange={(e) => updateActionStepConfig(step.id, 'rewardOp', e.target.value)} className={runInput}>
+                                <option value="refund">{t.rewardStepRefund}</option>
+                                <option value="done">{t.rewardStepDone}</option>
+                                <option value="pause">{t.rewardStepPause}</option>
+                                <option value="resume">{t.rewardStepResume}</option>
+                                <option value="off">{t.rewardStepOff}</option>
+                                <option value="on">{t.rewardStepOn}</option>
+                                <option value="cost">{t.rewardStepCost}</option>
+                            </select>
+                        </label>
+                        {op !== 'refund' && op !== 'done' && (
+                            <label className="space-y-1 block">
+                                <span className={runLabel}>{t.reward}</span>
+                                <select value={step.config.rewardId ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'rewardId', e.target.value)} className={runInput}>
+                                    <option value="">{t.rewardStepChoose}</option>
+                                    {own.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+                                    {step.config.rewardId && !own.some((r) => r.id === step.config.rewardId) && <option value={step.config.rewardId}>{t.rewardStepMissing}</option>}
+                                </select>
+                                {own.length === 0 && <span className="block text-[10px] text-amber-500">{t.rewardStepNone}</span>}
+                            </label>
+                        )}
+                        {op === 'cost' && (
+                            <label className="space-y-1 block">
+                                <span className={runLabel}>{t.rewardCost}</span>
+                                <input type="text" value={step.config.rewardCost ?? ''} placeholder="500" onChange={(e) => updateActionStepConfig(step.id, 'rewardCost', e.target.value)} className={runInput} />
+                            </label>
+                        )}
+                        <p className="text-[9px] text-zinc-500 font-medium ml-1">{op === 'refund' || op === 'done' ? t.rewardStepSettleHint : t.rewardStepChangeHint}</p>
+                    </div>
+                );
+            })()}
+
             {/* Moderating, through the channel's login (server/engine/twitch-mod.js step). */}
             {step.type === 'twitch_moderate' && (
                 <div className="space-y-2" data-step-moderate>
                     <div className="space-y-1">
                         <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.twitchStepModerateWhat || 'Do'}</label>
                         <select value={step.config.what ?? 'timeout'} onChange={(e) => updateActionStepConfig(step.id, 'what', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-zinc-300 outline-none focus:border-current-accent" data-step-moderate-what>
+                            <option value="warn">{t.twitchStepModerateWarn}</option>
                             <option value="timeout">{t.twitchStepModerateTimeout || 'Time out'}</option>
                             <option value="ban">{t.twitchStepModerateBan || 'Ban'}</option>
                             <option value="unban">{t.twitchStepModerateUnban || 'Unban, or end a timeout'}</option>
@@ -1101,13 +1283,13 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                             <input type="number" min={1} max={1209600} value={step.config.seconds ?? 600} onChange={(e) => updateActionStepConfig(step.id, 'seconds', Number(e.target.value) || 600)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-zinc-300 outline-none focus:border-current-accent" />
                         </div>
                     )}
-                    {['timeout', 'ban'].includes(step.config.what ?? 'timeout') && (
+                    {['timeout', 'ban', 'warn'].includes(step.config.what ?? 'timeout') && (
                         <div className="space-y-1">
                             <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.twitchStepModerateReason || 'Reason (optional)'}</label>
                             <input type="text" value={step.config.reason ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'reason', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-zinc-300 outline-none focus:border-current-accent" />
                         </div>
                     )}
-                    <p className="text-[9px] text-zinc-500 font-medium ml-1">{t.twitchStepModerateHint || '{user} is whoever set the action off, {input} whoever they named. Done as your channel, and never to you.'}</p>
+                    <p className="text-[9px] text-zinc-500 font-medium ml-1">{t.twitchStepModerateHint || '{user} is whoever set the action off, {input} whoever they named. Done as your channel, and never to you.'}{step.config.what === 'warn' ? ` ${t.twitchStepModerateWarnHint}` : ''}</p>
                 </div>
             )}
 
@@ -1365,6 +1547,10 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
 
             {run?.kind === 'deaths' && (
                 <div className="space-y-3">
+                    <div className="space-y-1">
+                        <label className={runLabel}>{t.stepCounterWhich || 'Which counter'}</label>
+                        <CounterPicker value={step.config.counter || 'deaths'} list={counters} onChange={(id) => updateActionStepConfig(step.id, 'counter', id)} className={runInput} t={t} />
+                    </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                             <label className={runLabel}>{t.deathsStepHow || 'How'}</label>
@@ -1381,7 +1567,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                             <input type="text" value={step.config.value ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'value', e.target.value)} placeholder="{input}" className={runInput} disabled={step.config.deathsOp === 'reset'} />
                         </div>
                     </div>
-                    <p className="text-[10px] text-zinc-600">{t.deathsStepHint || '{input} is whatever comes after the command, so "!muerte" on its own adds one. Show it on an overlay with {deaths} in a text layer, and follow this with a chat step using {deaths} to say the count.'}</p>
+                    <p className="text-[10px] text-zinc-600">{fill(t.deathsStepHint || '{input} is whatever comes after the command, so "!muerte" on its own adds one. Any message or text layer can say the count with {token}.', { token: (step.config.counter || 'deaths') === 'deaths' ? '{deaths}' : `{counter.${step.config.counter}}` })}</p>
                 </div>
             )}
 
@@ -1666,8 +1852,8 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'twitch_set_title' && (
                 <div className="space-y-3">
                     <div className="space-y-1 relative">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Stream Title</label>
-                        <input type="text" value={step.config.title || ''} onChange={(e) => updateActionStepConfig(step.id, 'title', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-medium focus:border-current-accent outline-none text-white" placeholder="New Stream Title..." />
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiStreamTitle || 'Stream Title'}</label>
+                        <input type="text" value={step.config.title || ''} onChange={(e) => updateActionStepConfig(step.id, 'title', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-medium focus:border-current-accent outline-none text-white" placeholder={t.uiNewStreamTitle || 'New Stream Title...'} />
                     </div>
                 </div>
             )}
@@ -1708,14 +1894,14 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'twitch_set_category' && (
                 <div className="space-y-3">
                     <div className="space-y-1 relative">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Game / Category</label>
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiGameCategory || 'Game / Category'}</label>
                         <div className="relative">
                             <input 
                                 type="text"
                                 value={gameQuery || step.config.gameId || ''} 
                                 onChange={(e) => { setGameQuery(e.target.value); updateActionStepConfig(step.id, 'gameId', e.target.value); }}
                                 className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-medium focus:border-current-accent outline-none pr-8 text-white" 
-                                placeholder="Search Game..."
+                                placeholder={t.uiSearchGame || 'Search Game...'}
                             />
                             <button onClick={handleSearch} className="absolute top-1/2 -translate-y-1/2 right-2 text-zinc-500 hover:text-white p-1"><Search size={12} /></button>
                         </div>
@@ -1739,7 +1925,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
 
             {step.type === 'discord_webhook' && (
                 <div className="space-y-3"> 
-                    <div className="space-y-1"> <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Webhook URL</label> <input type="text" value={step.config.webhookUrl || ''} onChange={(e) => updateActionStepConfig(step.id, 'webhookUrl', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-mono text-zinc-300 focus:border-current-accent outline-none" /> </div> 
+                    <div className="space-y-1"> <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiWebhookUrl || 'Webhook URL'}</label> <input type="text" value={step.config.webhookUrl || ''} onChange={(e) => updateActionStepConfig(step.id, 'webhookUrl', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-mono text-zinc-300 focus:border-current-accent outline-none" /> </div> 
                     <div className="space-y-1"> <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.messageContent}</label> <textarea value={step.config.message || ''} onChange={(e) => updateActionStepConfig(step.id, 'message', e.target.value)} className="w-full h-16 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-medium focus:border-current-accent outline-none resize-none text-white" /> <p className="text-[9px] text-zinc-500 font-medium ml-1">{t.randomMessageHelp}</p> </div>
                 </div>
             )}
@@ -1779,20 +1965,20 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                     <div className="space-y-1">
                         <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.spotifyOp}</label>
                         <div className="grid grid-cols-2 gap-2 mb-2">
-                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'play')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'play' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <Play size={12} fill={step.config.spotifyOperation === 'play' ? 'currentColor' : 'none'} /> Play </button>
-                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'pause')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'pause' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <Pause size={12} fill={step.config.spotifyOperation === 'pause' ? 'currentColor' : 'none'} /> Pause </button>
-                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'next')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'next' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <SkipForward size={12} fill={step.config.spotifyOperation === 'next' ? 'currentColor' : 'none'} /> Next </button>
-                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'previous')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'previous' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <SkipBack size={12} fill={step.config.spotifyOperation === 'previous' ? 'currentColor' : 'none'} /> Previous </button>
+                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'play')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'play' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <Play size={12} fill={step.config.spotifyOperation === 'play' ? 'currentColor' : 'none'} /> {t.uiPlay || 'Play'} </button>
+                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'pause')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'pause' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <Pause size={12} fill={step.config.spotifyOperation === 'pause' ? 'currentColor' : 'none'} /> {t.alertsPause || 'Pause'} </button>
+                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'next')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'next' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <SkipForward size={12} fill={step.config.spotifyOperation === 'next' ? 'currentColor' : 'none'} /> {t.songsNext || 'Next'} </button>
+                            <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'previous')} className={`flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all ${step.config.spotifyOperation === 'previous' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <SkipBack size={12} fill={step.config.spotifyOperation === 'previous' ? 'currentColor' : 'none'} /> {t.uiPrevious || 'Previous'} </button>
                         </div>
-                        <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'queue')} className={`w-full flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all mb-2 ${step.config.spotifyOperation === 'queue' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <ListPlus size={12} /> Add to Queue </button>
+                        <button onClick={() => updateActionStepConfig(step.id, 'spotifyOperation', 'queue')} className={`w-full flex items-center justify-center gap-2 p-2 rounded-xl text-xs font-bold transition-all mb-2 ${step.config.spotifyOperation === 'queue' ? 'bg-[#1DB954] text-black shadow-lg shadow-[#1DB954]/20' : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'}`}> <ListPlus size={12} /> {t.uiAddToQueue || 'Add to Queue'} </button>
                         {step.config.spotifyOperation === 'queue' && (
                             <div className="animate-slide-up">
-                                <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1 block">Spotify Track URI or Variable</label>
+                                <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1 block">{t.uiSpotifyTrackUriOrVariable || 'Spotify Track URI or Variable'}</label>
                                 <div className="flex gap-2">
                                     <input type="text" value={step.config.spotifyUri || ''} onChange={(e) => updateActionStepConfig(step.id, 'spotifyUri', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-mono text-white focus:border-[#1DB954] outline-none" placeholder="spotify:track:xyz or {input}" />
-                                    <button onClick={() => updateActionStepConfig(step.id, 'spotifyUri', '{input}')} className="px-2 bg-zinc-800 rounded-xl text-[10px] text-zinc-400 hover:text-white" title="Use Input Variable">{`{input}`}</button>
+                                    <button onClick={() => updateActionStepConfig(step.id, 'spotifyUri', '{input}')} className="px-2 bg-zinc-800 rounded-xl text-[10px] text-zinc-400 hover:text-white" title={t.uiUseInputVariable || 'Use Input Variable'}>{`{input}`}</button>
                                 </div>
-                                <p className="text-[9px] text-zinc-600 mt-1">Accepts URIs, Links, or <code>{`{input}`}</code> from chat.</p>
+                                <p className="text-[9px] text-zinc-600 mt-1">{t.uiSpotifyAccepts || 'Takes a Spotify link or URI, or {input}: what they typed in chat.'}</p>
                             </div>
                         )}
                     </div>
@@ -1803,7 +1989,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                 <div className="space-y-1"> 
                     <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.scene}</label> 
                     <select value={step.config.sceneName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sceneName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                        <option value="">Select Scene...</option>
+                        <option value="">{t.uiSelectScene || 'Select Scene...'}</option>
                         {obsData.scenes.map((s: any) => (<option key={s.sceneName} value={s.sceneName}>{s.sceneName}</option>))}
                     </select>
                     {/* A transition for this switch only, such as a stinger: OBS goes back to its usual one after. */}
@@ -1860,15 +2046,15 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'obs_set_volume' && (
                 <div className="space-y-3">
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Audio Source</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiAudioSource || 'Audio Source'}</label> 
                         <select value={step.config.sourceName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sourceName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                            <option value="">Select Audio Source...</option> 
+                            <option value="">{t.uiSelectAudioSource || 'Select Audio Source...'}</option> 
                             {obsData.sources.filter((s:any) => s.inputKind?.includes('capture') || s.inputKind?.includes('source')).map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
                         </select> 
                     </div>
                     <div className="space-y-1">
                         <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex justify-between">
-                            <span>Volume (dB)</span>
+                            <span>{t.uiVolumeDb || 'Volume (dB)'}</span>
                             <span>{step.config.volumeDb !== undefined ? step.config.volumeDb : 0} dB</span>
                         </label>
                         <input type="range" min="-100" max="0" step="0.5" value={step.config.volumeDb !== undefined ? step.config.volumeDb : 0} onChange={(e) => updateActionStepConfig(step.id, 'volumeDb', parseFloat(e.target.value))} className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-current-accent" />
@@ -1879,9 +2065,9 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'obs_set_mute' && (
                 <div className="space-y-3">
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Audio Source</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiAudioSource || 'Audio Source'}</label> 
                         <select value={step.config.sourceName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sourceName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                            <option value="">Select Audio Source...</option> 
+                            <option value="">{t.uiSelectAudioSource || 'Select Audio Source...'}</option> 
                             {obsData.sources.filter((s:any) => s.inputKind?.includes('capture') || s.inputKind?.includes('source')).map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
                         </select> 
                     </div>
@@ -1895,7 +2081,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'obs_save_replay' && (
                 <div className="p-3 bg-zinc-950/50 border border-zinc-800 rounded-xl flex items-center justify-center gap-2">
                     <Save size={16} className="text-current-accent" />
-                    <span className="text-xs font-bold text-zinc-300">Triggers Replay Buffer Save</span>
+                    <span className="text-xs font-bold text-zinc-300">{t.uiTriggersReplayBufferSave || 'Triggers Replay Buffer Save'}</span>
                 </div>
             )}
 
@@ -1916,17 +2102,43 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                 </div>
             )}
 
+            {step.type === 'obs_start_stream' && (
+                <div className="p-3 bg-zinc-950/50 border border-zinc-800 rounded-xl space-y-1.5" data-step="obs-start-stream">
+                    <div className="flex items-center justify-center gap-2">
+                        <Radio size={16} className="text-green-500" />
+                        <span className="text-xs font-bold text-zinc-300">{t.obsStartStreamDoes || 'Starts the stream in OBS'}</span>
+                    </div>
+                    <p className="text-[10px] text-zinc-500 leading-snug text-center">
+                        {t.obsStartStreamHint || 'Waits until OBS is sending it, then goes on with the next step. If it will not start, the action ends there. Does nothing if you are already streaming. Put it behind a command only you or your mods can use, or a dock button.'}
+                    </p>
+                </div>
+            )}
+
+            {step.type === 'obs_record' && (
+                <div className="space-y-2" data-step="obs-record">
+                    <select value={step.config.recordOp || 'toggle'} onChange={(e) => updateActionStepConfig(step.id, 'recordOp', e.target.value)} className={fieldInput} aria-label={t.obsRecordTitle || 'OBS: recording'} data-step-field="recordOp">
+                        <option value="toggle">{t.obsRecordToggle || 'Start or stop'}</option>
+                        <option value="start">{t.obsRecordStart || 'Start'}</option>
+                        <option value="stop">{t.obsRecordStop || 'Stop'}</option>
+                        <option value="pause_toggle">{t.obsRecordPauseToggle || 'Pause or resume'}</option>
+                        <option value="pause">{t.obsRecordPause || 'Pause'}</option>
+                        <option value="resume">{t.obsRecordResume || 'Resume'}</option>
+                    </select>
+                    <p className="text-[10px] text-zinc-500 leading-snug">{t.obsRecordHint || 'Does nothing if it is already that way. OBS cannot pause a recording that uses the same encoder as the stream.'}</p>
+                </div>
+            )}
+
             {step.type === 'obs_set_browser_url' && (
                 <div className="space-y-3">
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Browser Source</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiBrowserSource || 'Browser Source'}</label> 
                         <select value={step.config.sourceName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sourceName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                            <option value="">Select Browser Source...</option> 
+                            <option value="">{t.uiSelectBrowserSource || 'Select Browser Source...'}</option> 
                             {obsData.sources.filter((s:any) => s.inputKind === 'browser_source').map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
                         </select> 
                     </div>
                     <div className="space-y-1">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">New URL</label>
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiNewUrl || 'New URL'}</label>
                         <input type="text" value={step.config.browserUrl || ''} onChange={(e) => updateActionStepConfig(step.id, 'browserUrl', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-mono text-zinc-300 focus:border-current-accent outline-none" placeholder="https://..." />
                     </div>
                 </div>
@@ -1935,28 +2147,28 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'obs_set_transform' && (
                 <div className="space-y-3">
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Source</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.obsStepSource || 'Source'}</label> 
                         <select value={step.config.sourceName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sourceName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                            <option value="">Select Source...</option> 
+                            <option value="">{t.uiSelectSource || 'Select Source...'}</option> 
                             {obsData.sources.map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
                         </select> 
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-zinc-600">Position X</label>
-                            <input type="number" value={step.config.positionX ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'positionX', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder="No Change" />
+                            <label className="text-[9px] font-bold text-zinc-600">{t.uiPositionX || 'Position X'}</label>
+                            <input type="number" value={step.config.positionX ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'positionX', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.uiNoChange || 'No Change'} />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-zinc-600">Position Y</label>
-                            <input type="number" value={step.config.positionY ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'positionY', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder="No Change" />
+                            <label className="text-[9px] font-bold text-zinc-600">{t.uiPositionY || 'Position Y'}</label>
+                            <input type="number" value={step.config.positionY ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'positionY', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.uiNoChange || 'No Change'} />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-zinc-600">Scale</label>
-                            <input type="number" step="0.1" value={step.config.scale ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'scale', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder="No Change" />
+                            <label className="text-[9px] font-bold text-zinc-600">{t.uiScale || 'Scale'}</label>
+                            <input type="number" step="0.1" value={step.config.scale ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'scale', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.uiNoChange || 'No Change'} />
                         </div>
                         <div className="space-y-1">
-                            <label className="text-[9px] font-bold text-zinc-600">Rotation</label>
-                            <input type="number" value={step.config.rotation ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'rotation', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder="No Change" />
+                            <label className="text-[9px] font-bold text-zinc-600">{t.uiRotation || 'Rotation'}</label>
+                            <input type="number" value={step.config.rotation ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'rotation', parseFloat(e.target.value))} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.uiNoChange || 'No Change'} />
                         </div>
                     </div>
                 </div>
@@ -1965,14 +2177,14 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {step.type === 'obs_text' && (
                 <div className="space-y-3">
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Text Source</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiTextSource || 'Text Source'}</label> 
                         <select value={step.config.sourceName || ''} onChange={(e) => updateActionStepConfig(step.id, 'sourceName', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"> 
-                            <option value="">Select Text Source...</option> 
-                            {obsData.sources.filter((s:any) => s.inputKind === 'text_gdiplus_v2').map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
+                            <option value="">{t.uiSelectTextSource || 'Select Text Source...'}</option> 
+                            {obsData.sources.filter((s:any) => /^text_/.test(s.inputKind || '')).map((s: any) => (<option key={s.inputName} value={s.inputName}>{s.inputName}</option>))} 
                         </select> 
                     </div>
                     <div className="space-y-1"> 
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">New Text Content</label> 
+                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiNewTextContent || 'New Text Content'}</label> 
                         <input type="text" value={step.config.textContent || ''} onChange={(e) => updateActionStepConfig(step.id, 'textContent', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-medium focus:border-current-accent outline-none" /> 
                     </div> 
                 </div>
@@ -1980,13 +2192,13 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
 
             {step.type === 'trigger_action' && (
                 <div className="space-y-1">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Select Action to Trigger</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.uiSelectActionToTrigger || 'Select Action to Trigger'}</label>
                     <select 
                         value={step.config.actionId || ''} 
                         onChange={(e) => updateActionStepConfig(step.id, 'actionId', e.target.value)} 
                         className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2 text-xs font-bold text-white outline-none focus:border-current-accent"
                     >
-                        <option value="">Select Action...</option>
+                        <option value="">{t.uiSelectAction || 'Select Action...'}</option>
                         {streamActions.filter(a => a.id !== step.id).map(a => (
                             <option key={a.id} value={a.id}>{a.name}</option>
                         ))}
@@ -2000,6 +2212,8 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
 };
 
 interface ActionsViewProps {
+  /** The streamer's counters, for the counter step, the conditions and the list of values. */
+  counters?: CounterDef[];
   /** What the pixel avatars drawn in the Pixel avatars tab can do, for the "Avatar: do something" step. */
   avatarActions?: string[];
   /** Text slots on the omnibar, so a step can target one by name. */
@@ -2027,6 +2241,8 @@ interface ActionsViewProps {
   commands: Command[];
   obsData: any;
   availableRewards: any[];
+  /** The channel point rewards SimonSays made, which are the ones a step can change. */
+  ownRewards?: { id: string; title: string }[];
   fetchTwitchRewards: () => void;
   handleSaveAction: () => void;
   handleDeleteAction: (id: string) => void;
@@ -2117,7 +2333,94 @@ const LaterWaitingList = ({ steps, control, t }: { steps: LaterStepRef[]; contro
   );
 };
 
+/** What sets an action off, by category, in the dashboard's words. */
+function triggerTypes(t: any) {
+  const types: Record<string, { value: string, label: string, icon: any, color?: string }[]> = {
+      twitch: [
+          { value: 'twitch_follow', label: t.triggerFollow, icon: Heart, color: 'text-rose-500' },
+          { value: 'twitch_sub', label: t.triggerSub, icon: Star, color: 'text-purple-500' },
+          { value: 'twitch_cheer', label: t.triggerCheer, icon: Coins, color: 'text-amber-500' },
+          { value: 'twitch_raid', label: t.triggerRaid, icon: Users, color: 'text-orange-500' },
+          { value: 'twitch_redemption', label: t.triggerRedeem, icon: Ticket, color: 'text-emerald-500' },
+          { value: 'twitch_sub_gift_bulk', label: t.triggerGiftBomb || 'Gifted subs (a bundle)', icon: Gift, color: 'text-purple-400' },
+          { value: 'twitch_hype_train_begin', label: t.triggerHypeBegin || 'Hype Train started', icon: TrainFront, color: 'text-fuchsia-400' },
+          { value: 'twitch_hype_train_level', label: t.triggerHypeLevel || 'Hype Train reached a new level', icon: TrainFront, color: 'text-fuchsia-400' },
+          { value: 'twitch_hype_train_end', label: t.triggerHypeEnd || 'Hype Train ended', icon: TrainFront, color: 'text-zinc-400' },
+          // Twitch's ads (server/engine/ad-breaks.js): only actions, never alerts.
+          { value: 'ad_soon', label: t.triggerAdSoon, icon: Tv, color: 'text-amber-500' },
+          { value: 'ad_started', label: t.triggerAdStarted, icon: Tv, color: 'text-purple-500' },
+          { value: 'ad_ended', label: t.triggerAdEnded, icon: Tv, color: 'text-zinc-400' },
+          { value: 'twitch_stream_online', label: t.triggerTwitchOnline || 'Went live on Twitch', icon: Radio, color: 'text-green-500' },
+          { value: 'twitch_stream_offline', label: t.triggerTwitchOffline || 'Stream ended on Twitch', icon: X, color: 'text-red-500' },
+      ],
+      // YouTube's own: a Super Chat or Super Sticker, a new member or a milestone, gifted memberships.
+      youtube: [
+          { value: 'youtube_cheer', label: t.triggerSuperChat || 'Super Chat or Super Sticker', icon: Coins, color: 'text-amber-500' },
+          { value: 'youtube_sub', label: t.triggerYoutubeMember || 'New member or milestone', icon: Star, color: 'text-emerald-400' },
+          { value: 'youtube_sub_gift_bulk', label: t.triggerYoutubeGifts || 'Gifted memberships', icon: Gift, color: 'text-pink-400' },
+      ],
+      // Somebody arriving: their first words this stream, and their first words ever, on any stream chat.
+      chat: [
+          { value: 'chat_message', label: t.triggerChatMessage || 'Somebody says something', icon: MessageSquareText, color: 'text-emerald-400' },
+          { value: 'chat_first_of_stream', label: t.triggerFirstOfStream || 'First message this stream', icon: Sparkles, color: 'text-emerald-400' },
+          { value: 'chat_first_ever', label: t.triggerFirstEver || 'First message ever', icon: Sparkles, color: 'text-amber-400' },
+      ],
+      tiktok: [
+          { value: 'tiktok_follow', label: t.triggerFollow, icon: Heart, color: 'text-rose-500' },
+          { value: 'tiktok_sub', label: t.triggerSub, icon: Star, color: 'text-yellow-400' },
+          { value: 'tiktok_gift', label: t.triggerGift, icon: Gift, color: 'text-pink-500' },
+          { value: 'tiktok_share', label: t.triggerShare, icon: Share2, color: 'text-blue-400' },
+      ],
+      spotify: [
+          { value: 'spotify_track_change', label: t.triggerTrackChange, icon: Music, color: 'text-[#1DB954]' },
+          { value: 'spotify_played', label: t.triggerMusicPlay, icon: Play, color: 'text-white' },
+          { value: 'spotify_paused', label: t.triggerMusicPause, icon: Pause, color: 'text-zinc-400' },
+      ],
+      obs: [
+          { value: 'obs_scene_changed', label: t.triggerSceneChange || 'Scene Active', icon: Layers, color: 'text-yellow-500' }, // NEW
+          { value: 'obs_stream_started', label: t.triggerStreamStart, icon: Radio, color: 'text-green-500' },
+          { value: 'obs_stream_stopped', label: t.triggerStreamStop, icon: X, color: 'text-red-500' },
+          { value: 'obs_recording_started', label: t.triggerRecStart, icon: Disc, color: 'text-red-500' },
+          { value: 'obs_recording_stopped', label: t.triggerRecStop, icon: Square, color: 'text-zinc-400' },
+      ],
+      // Somebody joining your Discord server, or boosting it — whether or not a welcome is posted.
+      discord: [
+          { value: 'discord_join', label: t.triggerDiscordJoin || 'Joined the Discord', icon: Users, color: 'text-[#5865F2]' },
+          { value: 'discord_boost', label: t.triggerDiscordBoost || 'Boosted the Discord', icon: Star, color: 'text-pink-400' },
+          // The call on the Voice call screen: only actions, never alerts (server/platforms/discord-voice.js).
+          { value: 'discord_call_join', label: t.triggerCallJoin || 'Joined the call', icon: Headphones, color: 'text-[#5865F2]' },
+          { value: 'discord_call_leave', label: t.triggerCallLeave || 'Left the call', icon: Headphones, color: 'text-zinc-400' },
+          { value: 'discord_call_count', label: t.triggerCallCount || 'The call reaches a number of people', icon: Users, color: 'text-[#5865F2]' },
+          { value: 'discord_call_talking', label: t.triggerCallTalking || 'Started talking in the call', icon: Mic, color: 'text-emerald-400' },
+      ],
+      // Moments the app itself decides: the countdown reaching zero, a poll opening and closing.
+      system: [
+          { value: 'countdown_finished', label: t.triggerCountdownFinished || 'Countdown finished', icon: Timer, color: 'text-sky-400' },
+          { value: 'layout_changed', label: t.triggerLayoutChanged || 'Layout went live (Omnilayer)', icon: MonitorPlay, color: 'text-sky-400' },
+          { value: 'poll_opened', label: t.triggerPollOpened || 'Poll opened', icon: BarChart3, color: 'text-sky-400' },
+          { value: 'poll_closed', label: t.triggerPollClosed || 'Poll closed', icon: BarChart3, color: 'text-sky-400' },
+          { value: 'level_up', label: t.triggerLevelUp || 'Somebody levelled up', icon: Trophy, color: 'text-amber-400' },
+          { value: 'timer_interval', label: t.triggerRepeat || 'Every few minutes', icon: Repeat, color: 'text-sky-400' },
+          { value: 'timer_schedule', label: t.triggerSchedule || 'On set days, at a set time', icon: CalendarDays, color: 'text-sky-400' },
+          // Moments of the app's own (server/engine/moments.js): only actions, never alerts.
+          { value: 'giveaway_opened', label: t.triggerGiveawayOpened, icon: Gift, color: 'text-sky-400' },
+          { value: 'question_asked', label: t.triggerQuestionAsked, icon: MessageCircleQuestion, color: 'text-emerald-400' },
+          { value: 'game_requested', label: t.triggerGameRequested, icon: Gamepad2, color: 'text-emerald-400' },
+          { value: 'plan_step_started', label: t.triggerPlanStep, icon: CalendarDays, color: 'text-sky-400' },
+          { value: 'goal_reached', label: t.triggerGoalReached, icon: Target, color: 'text-amber-400' },
+          { value: 'points_game_won', label: t.triggerGameWon, icon: Dices, color: 'text-amber-400' },
+          { value: 'heist_started', label: t.triggerHeistStarted, icon: Users, color: 'text-rose-400' },
+          { value: 'giveaway_winner', label: t.triggerGiveawayWinner || 'A giveaway winner was drawn', icon: Gift, color: 'text-amber-400' },
+          { value: 'points_redeem', label: t.triggerPointsRedeem || 'Somebody spent points in the shop', icon: Gift, color: 'text-amber-400' },
+          { value: 'badge_earned', label: t.triggerBadgeEarned || 'Somebody earned an achievement', icon: Trophy, color: 'text-amber-400' },
+          { value: 'chat_highlight', label: t.triggerChatHighlight || 'Chat went wild (a highlight)', icon: Gift, color: 'text-orange-400' },
+      ],
+  };  return types;
+}
+const triggerName = (type: string, t: any) => (type === 'command_trigger' ? t.triggerCommand : Object.values(triggerTypes(t)).flat().find((x) => x.value === type)?.label) || type.replace(/_/g, ' ');
+
 export const ActionsView: React.FC<ActionsViewProps> = ({
+  counters = [],
   avatarActions = [],
   omnibarSlots,
   layouts,
@@ -2136,6 +2439,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
   commands,
   obsData,
   availableRewards,
+  ownRewards,
   fetchTwitchRewards,
   handleSaveAction,
   handleDeleteAction,
@@ -2263,6 +2567,29 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
   const sortButton = (mode: SortMode, label: string, icon: React.ReactNode) =>
     toggleButton(sort === mode, () => setSort(mode), label, icon);
 
+  // The action a copy was made from, while that copy is being edited and nothing of it is saved.
+  const [copiedFrom, setCopiedFrom] = useState<{ id: string; name: string } | null>(null);
+  const duplicate = (action: StreamAction) => {
+    const copy = duplicateAction(action, copyName(action.name, streamActions.map((a) => a.name), t.actionCopyName || '{name} (copy)')) as StreamAction;
+    setCopiedFrom({ id: copy.id, name: action.name });
+    handleOpenActionModal(copy);
+  };
+
+  /** Try, edit, copy and delete, on a card or a row. They wait for the mouse, and a touch screen, which has none, always shows them. */
+  const rowButtons = (action: StreamAction, gap: string) => {
+    const one = (label: string, icon: React.ReactNode, onClick: () => void, hover: string) => (
+      <button onClick={onClick} title={label} aria-label={`${label}: ${action.name}`} className={`p-2 text-zinc-500 ${hover} bg-zinc-900/50 rounded-lg`}>{icon}</button>
+    );
+    return (
+      <div className={`flex items-center ${gap} flex-shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity self-end sm:self-auto`} data-action-buttons={action.id}>
+        {one(t.actionTest || 'Try it', <Play size={14} />, () => handleTestAction(action), 'hover:text-green-400')}
+        {one(t.actionEdit || 'Edit', <Edit2 size={14} />, () => handleOpenActionModal(action), 'hover:text-white')}
+        {one(t.actionDuplicate || 'Duplicate', <Copy size={14} />, () => duplicate(action), 'hover:text-white')}
+        {one(t.actionDelete || 'Delete', <Trash2 size={14} />, () => handleDeleteAction(action.id), 'hover:text-red-500')}
+      </div>
+    );
+  };
+
   const [pickerState, setPickerState] = useState<{ stepId: string, field: string, top: number, left: number } | null>(null);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null); 
@@ -2319,77 +2646,10 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
       { value: 'system', label: t.triggerSystem || 'Stream tools', icon: Timer, color: 'text-sky-400' },
   ];
 
-  const TRIGGER_TYPES: Record<string, { value: string, label: string, icon: any, color?: string }[]> = {
-      twitch: [
-          { value: 'twitch_follow', label: t.triggerFollow, icon: Heart, color: 'text-rose-500' },
-          { value: 'twitch_sub', label: t.triggerSub, icon: Star, color: 'text-purple-500' },
-          { value: 'twitch_cheer', label: t.triggerCheer, icon: Coins, color: 'text-amber-500' },
-          { value: 'twitch_raid', label: t.triggerRaid, icon: Users, color: 'text-orange-500' },
-          { value: 'twitch_redemption', label: t.triggerRedeem, icon: Ticket, color: 'text-emerald-500' },
-          { value: 'twitch_sub_gift_bulk', label: t.triggerGiftBomb || 'Gifted subs (a bundle)', icon: Gift, color: 'text-purple-400' },
-          { value: 'twitch_hype_train_begin', label: t.triggerHypeBegin || 'Hype Train started', icon: TrainFront, color: 'text-fuchsia-400' },
-          { value: 'twitch_hype_train_level', label: t.triggerHypeLevel || 'Hype Train reached a new level', icon: TrainFront, color: 'text-fuchsia-400' },
-          { value: 'twitch_hype_train_end', label: t.triggerHypeEnd || 'Hype Train ended', icon: TrainFront, color: 'text-zinc-400' },
-          { value: 'twitch_stream_online', label: t.triggerTwitchOnline || 'Went live on Twitch', icon: Radio, color: 'text-green-500' },
-          { value: 'twitch_stream_offline', label: t.triggerTwitchOffline || 'Stream ended on Twitch', icon: X, color: 'text-red-500' },
-      ],
-      // YouTube's own: a Super Chat or Super Sticker, a new member or a milestone, gifted memberships.
-      youtube: [
-          { value: 'youtube_cheer', label: t.triggerSuperChat || 'Super Chat or Super Sticker', icon: Coins, color: 'text-amber-500' },
-          { value: 'youtube_sub', label: t.triggerYoutubeMember || 'New member or milestone', icon: Star, color: 'text-emerald-400' },
-          { value: 'youtube_sub_gift_bulk', label: t.triggerYoutubeGifts || 'Gifted memberships', icon: Gift, color: 'text-pink-400' },
-      ],
-      // Somebody arriving: their first words this stream, and their first words ever, on any stream chat.
-      chat: [
-          { value: 'chat_message', label: t.triggerChatMessage || 'Somebody says something', icon: MessageSquareText, color: 'text-emerald-400' },
-          { value: 'chat_first_of_stream', label: t.triggerFirstOfStream || 'First message this stream', icon: Sparkles, color: 'text-emerald-400' },
-          { value: 'chat_first_ever', label: t.triggerFirstEver || 'First message ever', icon: Sparkles, color: 'text-amber-400' },
-      ],
-      tiktok: [
-          { value: 'tiktok_follow', label: t.triggerFollow, icon: Heart, color: 'text-rose-500' },
-          { value: 'tiktok_sub', label: t.triggerSub, icon: Star, color: 'text-yellow-400' },
-          { value: 'tiktok_gift', label: t.triggerGift, icon: Gift, color: 'text-pink-500' },
-          { value: 'tiktok_share', label: t.triggerShare, icon: Share2, color: 'text-blue-400' },
-      ],
-      spotify: [
-          { value: 'spotify_track_change', label: t.triggerTrackChange, icon: Music, color: 'text-[#1DB954]' },
-          { value: 'spotify_played', label: t.triggerMusicPlay, icon: Play, color: 'text-white' },
-          { value: 'spotify_paused', label: t.triggerMusicPause, icon: Pause, color: 'text-zinc-400' },
-      ],
-      obs: [
-          { value: 'obs_scene_changed', label: t.triggerSceneChange || 'Scene Active', icon: Layers, color: 'text-yellow-500' }, // NEW
-          { value: 'obs_stream_started', label: t.triggerStreamStart, icon: Radio, color: 'text-green-500' },
-          { value: 'obs_stream_stopped', label: t.triggerStreamStop, icon: X, color: 'text-red-500' },
-          { value: 'obs_recording_started', label: t.triggerRecStart, icon: Disc, color: 'text-red-500' },
-          { value: 'obs_recording_stopped', label: t.triggerRecStop, icon: Square, color: 'text-zinc-400' },
-      ],
-      // Somebody joining your Discord server, or boosting it — whether or not a welcome is posted.
-      discord: [
-          { value: 'discord_join', label: t.triggerDiscordJoin || 'Joined the Discord', icon: Users, color: 'text-[#5865F2]' },
-          { value: 'discord_boost', label: t.triggerDiscordBoost || 'Boosted the Discord', icon: Star, color: 'text-pink-400' },
-          // The call on the Voice call screen: only actions, never alerts (server/platforms/discord-voice.js).
-          { value: 'discord_call_join', label: t.triggerCallJoin || 'Joined the call', icon: Headphones, color: 'text-[#5865F2]' },
-          { value: 'discord_call_leave', label: t.triggerCallLeave || 'Left the call', icon: Headphones, color: 'text-zinc-400' },
-          { value: 'discord_call_count', label: t.triggerCallCount || 'The call reaches a number of people', icon: Users, color: 'text-[#5865F2]' },
-          { value: 'discord_call_talking', label: t.triggerCallTalking || 'Started talking in the call', icon: Mic, color: 'text-emerald-400' },
-      ],
-      // Moments the app itself decides: the countdown reaching zero, a poll opening and closing.
-      system: [
-          { value: 'countdown_finished', label: t.triggerCountdownFinished || 'Countdown finished', icon: Timer, color: 'text-sky-400' },
-          { value: 'layout_changed', label: t.triggerLayoutChanged || 'Layout went live (Omnilayer)', icon: MonitorPlay, color: 'text-sky-400' },
-          { value: 'poll_opened', label: t.triggerPollOpened || 'Poll opened', icon: BarChart3, color: 'text-sky-400' },
-          { value: 'poll_closed', label: t.triggerPollClosed || 'Poll closed', icon: BarChart3, color: 'text-sky-400' },
-          { value: 'level_up', label: t.triggerLevelUp || 'Somebody levelled up', icon: Trophy, color: 'text-amber-400' },
-          { value: 'timer_interval', label: t.triggerRepeat || 'Every few minutes', icon: Repeat, color: 'text-sky-400' },
-          { value: 'timer_schedule', label: t.triggerSchedule || 'On set days, at a set time', icon: CalendarDays, color: 'text-sky-400' },
-          { value: 'giveaway_winner', label: t.triggerGiveawayWinner || 'A giveaway winner was drawn', icon: Gift, color: 'text-amber-400' },
-          { value: 'points_redeem', label: t.triggerPointsRedeem || 'Somebody spent points in the shop', icon: Gift, color: 'text-amber-400' },
-          { value: 'chat_highlight', label: t.triggerChatHighlight || 'Chat went wild (a highlight)', icon: Gift, color: 'text-orange-400' },
-      ],
-  };
+
 
   const currentCategory = TRIGGER_CATEGORIES.find(c => c.value === currentAction.trigger?.category) || TRIGGER_CATEGORIES[0];
-  const currentTypeList = TRIGGER_TYPES[currentCategory.value] || [];
+  const currentTypeList = triggerTypes(t)[currentCategory.value] || [];
   const [isVariablesOpen, setIsVariablesOpen] = useState(false);
 
   const currentType = currentTypeList.find(t => t.value === currentAction.trigger?.type) || (currentTypeList.length > 0 ? currentTypeList[0] : { value: 'unknown', label: 'Unknown', icon: AlertTriangle });
@@ -2400,7 +2660,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
       {pickerState && (
           <>
             <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} />
-            <EmojiPicker 
+            <EmojiPicker t={t} 
                 style={{ top: pickerState.top, left: pickerState.left }}
                 onSelect={handleEmojiSelect}
                 onClose={() => setPickerState(null)}
@@ -2417,6 +2677,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
               onClose={() => setIsVariablesOpen(false)}
               triggerType={currentAction.trigger?.type}
               triggerLabel={currentType?.value === 'unknown' ? currentCategory?.label : currentType?.label}
+              counters={counters}
               t={t}
             />
             <div className="p-6 border-b border-zinc-800 bg-zinc-950/50 flex justify-between items-center shrink-0">
@@ -2429,6 +2690,12 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
             
             <div className="flex-1 overflow-y-auto p-6 space-y-8" ref={dropdownRef}>
               
+              {copiedFrom?.id === currentAction.id && !streamActions.some((a) => a.id === currentAction.id) && (
+                <p className="text-[11px] text-zinc-300 leading-snug bg-current-accent/10 border border-current-accent/40 rounded-xl px-4 py-3" data-action-copy>
+                  {fill(t.actionCopyNote || 'This is a copy of "{name}", and it is not saved yet. Both start with the same thing: change the trigger, or both will run.', { name: copiedFrom!.name })}
+                </p>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="md:col-span-1 space-y-4">
                    <div className="space-y-2">
@@ -2476,7 +2743,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                <div className="space-y-2">
                                   <div className="flex gap-2">
                                      <select value={selectedId} onChange={(e) => updateTriggerConfig('commandId', e.target.value)} className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-2 text-xs font-mono text-zinc-400 outline-none">
-                                        <option value="">Select Command...</option>
+                                        <option value="">{t.uiSelectCommand || 'Select Command...'}</option>
                                         {/* Triggers in the label, because that is what you search by. */}
                                         {commands.map(c => (
                                           <option key={c.id} value={c.id}>
@@ -2507,6 +2774,9 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                                  {selected.permissions?.vips && <span className="px-2 py-0.5 rounded bg-amber-500/10 text-[8px] font-black uppercase text-amber-500">{t.permVips}</span>}
                                                  {selected.permissions?.subscribers && <span className="px-2 py-0.5 rounded bg-blue-500/10 text-[8px] font-black uppercase text-blue-500">{t.permSubs}</span>}
                                                </>
+                                             )}
+                                             {(selected.cost || 0) > 0 && (
+                                               <span className="px-2 py-0.5 rounded bg-amber-500/10 text-[8px] font-black uppercase text-amber-500 flex items-center gap-1"><Coins size={8} /> {fill(t.commandCostChip || '{cost} points', { cost: selected.cost! })}</span>
                                              )}
                                              {(selected.globalCooldown || selected.userCooldown) ? (
                                                <span className="px-2 py-0.5 rounded bg-zinc-800 text-[8px] font-black uppercase text-zinc-500 flex items-center gap-1"><Clock size={8} /> {selected.globalCooldown || 0}s/{selected.userCooldown || 0}s</span>
@@ -2714,6 +2984,54 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                               </div>
                           )}
 
+                          {currentAction.trigger?.type === 'goal_reached' && (() => {
+                              // The goals on the bars, and the ones on the layouts, named by where they are.
+                              const goals = [
+                                  ...(goalSlots || []).map((g) => ({ id: g.id, name: `${g.bar} — ${g.name}` })),
+                                  ...((layouts || []) as any[]).flatMap((l) => (l.layers || []).filter((y: any) => y.type === 'goal').map((y: any) => ({ id: `${l.id}/${y.uid}`, name: `${l.name} — ${y.config?.label || y.name || t.triggerGoalReached} (${y.config?.target ?? 100})` }))),
+                              ];
+                              return (
+                                  <div className="space-y-1" data-goal-trigger>
+                                      <label className="text-[9px] font-bold text-zinc-500" htmlFor="goal-trigger-which">{t.triggerGoalWhich}</label>
+                                      <select id="goal-trigger-which" value={currentAction.trigger.config.goalId || ''} onChange={(e) => updateTriggerConfig('goalId', e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-2 text-xs font-mono text-zinc-400 outline-none">
+                                          <option value="">{t.triggerGoalAny}</option>
+                                          {goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                                      </select>
+                                      {goals.length === 0 && <p className="text-[10px] text-amber-500">{t.triggerGoalNone}</p>}
+                                      <p className="text-[9px] text-zinc-600 leading-relaxed">{t.triggerGoalHint}</p>
+                                  </div>
+                              );
+                          })()}
+
+                          {currentAction.trigger?.type === 'points_game_won' && (
+                              <div className="space-y-1" data-game-trigger>
+                                  <label className="text-[9px] font-bold text-zinc-500" htmlFor="game-trigger-which">{t.triggerGameWhich}</label>
+                                  <select id="game-trigger-which" value={currentAction.trigger.config.game || ''} onChange={(e) => updateTriggerConfig('game', e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-2 text-xs font-mono text-zinc-400 outline-none">
+                                      <option value="">{t.triggerGameAny}</option>
+                                      <option value="bet">{t.pointsGameBet}</option>
+                                      <option value="duel">{t.pointsGameDuel}</option>
+                                      <option value="heist">{t.pointsGameHeist}</option>
+                                  </select>
+                                  <p className="text-[9px] text-zinc-600 leading-relaxed">{t.triggerGameHint}</p>
+                              </div>
+                          )}
+
+                          {currentAction.trigger?.type === 'plan_step_started' && (
+                              <div className="space-y-1" data-plan-trigger>
+                                  <label className="text-[9px] font-bold text-zinc-500" htmlFor="plan-trigger-words">{t.triggerPlanStepWhich}</label>
+                                  <input id="plan-trigger-words" type="text" maxLength={120} value={currentAction.trigger.config.stepText || ''} placeholder={t.triggerPlanStepAny} onChange={(e) => updateTriggerConfig('stepText', e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-2 text-xs font-mono text-zinc-400 outline-none" />
+                                  <p className="text-[9px] text-zinc-600 leading-relaxed">{t.triggerPlanStepHint}</p>
+                              </div>
+                          )}
+
+                          {(currentAction.trigger?.type === 'question_asked' || currentAction.trigger?.type === 'game_requested') && (
+                              <p className="text-[9px] text-zinc-600 leading-relaxed" data-moment-hint>{currentAction.trigger.type === 'question_asked' ? t.triggerQuestionAskedHint : t.triggerGameRequestedHint}</p>
+                          )}
+
+                          {(currentAction.trigger?.type === 'ad_soon' || currentAction.trigger?.type === 'ad_started' || currentAction.trigger?.type === 'ad_ended') && (
+                              <p className="text-[9px] text-zinc-600 leading-relaxed" data-ads-trigger-hint>{t.triggerAdsHint}</p>
+                          )}
+
                           {currentAction.trigger?.type === 'countdown_finished' && (
                               <div className="space-y-1">
                                   <label className="text-[9px] font-bold text-zinc-500">{t.countdownTriggerWhich || 'Which timer'}</label>
@@ -2779,6 +3097,9 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                     { label: t.twitchStepShoutout || 'Shout out', onClick: () => addStep('twitch_shoutout'), icon: Megaphone },
                                     { label: t.twitchStepClip || 'Clip', onClick: () => addStep('twitch_clip'), icon: Camera },
                                     { label: t.twitchStepMarker || 'Stream marker', onClick: () => addStep('twitch_marker'), icon: Tag },
+                                    { label: t.twitchStepRaid || 'Raid', onClick: () => addStep('twitch_start_raid'), icon: Users },
+                                    { label: t.twitchStepAds, onClick: () => addStep('twitch_ads'), icon: Tv },
+                                    { label: t.twitchStepReward, onClick: () => addStep('twitch_reward'), icon: Ticket },
                                     { label: t.twitchStepModerate || 'Moderate', onClick: () => addStep('twitch_moderate'), icon: Shield },
                                     { label: t.twitchStepChatMode || 'Chat mode', onClick: () => addStep('twitch_chat_mode'), icon: Shield },
                                 ]}
@@ -2799,7 +3120,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                              />
                              <ActionCategoryDropdown
                                 id="audio" 
-                                label="Audio / TTS" 
+                                label={t.uiAudioTts || 'Audio / TTS'} 
                                 icon={Mic} 
                                 colorClass="text-pink-500"
                                 activeDropdown={activeDropdown}
@@ -2807,6 +3128,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                 scrollContainerRef={dropdownRef}
                                 items={[
                                     { label: 'Speak (TTS)', onClick: () => addStep('browser_tts'), icon: Mic },
+                                    { label: t.stepSpeechControl || 'Text-to-speech: pause or stop', onClick: () => addStep('speech_control'), icon: Mic },
                                     { label: t.stepPlaySound || 'Play a sound', onClick: () => addStep('play_sound'), icon: Volume2 },
                                     { label: 'Spotify Control', onClick: () => addStep('spotify_control'), icon: Play }
                                 ]}
@@ -2840,6 +3162,8 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                     { label: 'Set Volume', onClick: () => addStep('obs_set_volume'), icon: Volume2 },
                                     { label: 'Mute/Unmute', onClick: () => addStep('obs_set_mute'), icon: VolumeX },
                                     { label: 'Save Replay', onClick: () => addStep('obs_save_replay'), icon: Save },
+                                    { label: t.obsRecord || 'Recording', onClick: () => addStep('obs_record'), icon: Disc },
+                                    { label: t.obsStartStream || 'Start streaming', onClick: () => addStep('obs_start_stream'), icon: Radio },
                                     { label: t.obsStopStream || 'Stop streaming', onClick: () => addStep('obs_stop_stream'), icon: Square },
                                     { label: 'Browser URL', onClick: () => addStep('obs_set_browser_url'), icon: Globe },
                                     { label: 'Transform', onClick: () => addStep('obs_set_transform'), icon: Move },
@@ -2848,7 +3172,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                              />
                              <ActionCategoryDropdown 
                                 id="logic" 
-                                label="Logic" 
+                                label={t.logic || 'Logic'} 
                                 icon={Split} 
                                 colorClass="text-amber-500"
                                 activeDropdown={activeDropdown}
@@ -2862,6 +3186,8 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                     { label: t.stepRepeat || 'Repeat', onClick: () => addStep('repeat'), icon: Repeat },
                                     { label: t.stepRandom || 'Pick one at random', onClick: () => addStep('random_pick'), icon: Dices },
                                     { label: t.stepLater || 'Later', onClick: () => addStep('later'), icon: AlarmClock },
+                                    { label: t.stepQuote, onClick: () => addStep('quote'), icon: MessageSquareQuote },
+                                    { label: t.stepPoints || 'Points: give or take', onClick: () => addStep('points_change'), icon: Coins },
                                     { label: t.stepWebRequest || 'Fetch a web address', onClick: () => addStep('web_request'), icon: Globe },
                                 ]}
                              />
@@ -2896,10 +3222,12 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                            <StepRenderer 
                              order={stepOrder}
                              moveActionStep={moveActionStep}
+                             counters={counters}
                              avatarActions={avatarActions}
                              omnibarSlots={omnibarSlots}
                              layouts={layouts}
                              goalSlots={goalSlots}
+                             ownRewards={ownRewards}
                              countdownPresets={countdownPresets}
                              sceneTypes={sceneTypes}
                              seatNames={seatNames}
@@ -3000,15 +3328,15 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
       ) : layout === 'list' ? (
           <div className="flex flex-col gap-2">
              {visibleActions.map((action) => (
-                 <div key={action.id} className="glass-panel px-4 py-3 rounded-2xl border border-zinc-800 bg-zinc-900/40 hover:bg-zinc-900/60 transition-all group flex items-center gap-4">
+                 <div key={action.id} className="glass-panel px-4 py-3 rounded-2xl border border-zinc-800 bg-zinc-900/40 hover:bg-zinc-900/60 transition-all group flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2">
                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white flex-shrink-0 ${triggerTint(action.trigger?.category)}`}>
                          <TriggerGlyph category={action.trigger?.category} size={14} />
                      </div>
-                     <span className="font-black text-xs uppercase text-zinc-100 truncate w-40 sm:w-56 flex-shrink-0">{action.name}</span>
+                     <span className="font-black text-xs uppercase text-zinc-100 truncate basis-[calc(100%-3rem)] sm:basis-auto sm:w-56 flex-shrink-0">{action.name}</span>
                      <span className="text-[10px] text-zinc-500 font-mono truncate flex-1 min-w-0 flex items-center gap-1">
                          <Activity size={10} className="flex-shrink-0" />
                          {action.trigger?.type?.replace(/_/g, ' ')}
-                         {action.trigger?.config?.commandId && ` (${commands.find(c => c.id === action.trigger.config.commandId)?.name || 'Unknown'})`}
+                         {action.trigger?.config?.commandId && ` (${commands.find(c => c.id === action.trigger.config.commandId)?.name || t.uiCommandGone || 'deleted command'})`}
                          {action.trigger?.config?.targetScene && ` (${action.trigger.config.targetScene})`}
                          {action.trigger?.config?.timerId && ` (${(countdownPresets || []).find((p) => p.id === action.trigger.config.timerId)?.name || '?'})`}
                          {action.trigger?.config?.layoutId && ` (${(layouts || []).find((l) => l.id === action.trigger.config.layoutId)?.name || '?'})`}
@@ -3024,11 +3352,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                          ))}
                          {action.actions.length === 0 && <span className="text-[9px] text-zinc-600 italic whitespace-nowrap">{t.noSteps}</span>}
                      </div>
-                     <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                         <button onClick={() => handleTestAction(action)} className="p-2 text-zinc-500 hover:text-green-400 bg-zinc-900/50 rounded-lg" title="Test Action"><Play size={14} /></button>
-                         <button onClick={() => handleOpenActionModal(action)} className="p-2 text-zinc-500 hover:text-white bg-zinc-900/50 rounded-lg"><Edit2 size={14} /></button>
-                         <button onClick={() => handleDeleteAction(action.id)} className="p-2 text-zinc-500 hover:text-red-500 bg-zinc-900/50 rounded-lg"><Trash2 size={14} /></button>
-                     </div>
+                     {rowButtons(action, 'gap-1')}
                  </div>
              ))}
           </div>
@@ -3036,16 +3360,16 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
              {visibleActions.map((action) => (
                  <div key={action.id} className="glass-panel p-6 rounded-[32px] border border-zinc-800 bg-zinc-900/40 hover:bg-zinc-900/60 transition-all group flex flex-col"> 
-                     <div className="flex items-center justify-between mb-4"> 
-                         <div className="flex items-center gap-3"> 
-                             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white ${triggerTint(action.trigger.category)}`}>
+                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4"> 
+                         <div className="flex items-center gap-3 min-w-0"> 
+                             <div className={`w-12 h-12 flex-shrink-0 rounded-2xl flex items-center justify-center text-white ${triggerTint(action.trigger.category)}`}>
                                  <TriggerGlyph category={action.trigger.category} size={20} />
                              </div>
-                             <div className="flex flex-col"> 
-                                 <span className="font-black text-lg uppercase text-zinc-100">{action.name}</span> 
+                             <div className="flex flex-col min-w-0"> 
+                                 <span className="font-black text-lg uppercase text-zinc-100 break-words">{action.name}</span> 
                                  <span className="text-[10px] text-zinc-500 font-mono mt-0.5 flex items-center gap-1"> 
-                                     <Activity size={10} /> {action.trigger.type.replace(/_/g, ' ')} 
-                                     {action.trigger.config.commandId && ` (${commands.find(c => c.id === action.trigger.config.commandId)?.name || 'Unknown'})`}
+                                     <Activity size={10} /> {triggerName(action.trigger.type, t)} 
+                                     {action.trigger.config.commandId && ` (${commands.find(c => c.id === action.trigger.config.commandId)?.name || t.uiCommandGone || 'deleted command'})`}
                                      {action.trigger.config.targetScene && ` (${action.trigger.config.targetScene})`}
                                      {action.trigger.config.timerId && ` (${(countdownPresets || []).find((p) => p.id === action.trigger.config.timerId)?.name || '?'})`}
                                      {action.trigger.config.layoutId && ` (${(layouts || []).find((l) => l.id === action.trigger.config.layoutId)?.name || '?'})`}
@@ -3054,11 +3378,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                  </span> 
                              </div> 
                          </div> 
-                         <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity"> 
-                             <button onClick={() => handleTestAction(action)} className="p-2 text-zinc-500 hover:text-green-400 bg-zinc-900/50 rounded-lg" title="Test Action"><Play size={14} /></button>
-                             <button onClick={() => handleOpenActionModal(action)} className="p-2 text-zinc-500 hover:text-white bg-zinc-900/50 rounded-lg"><Edit2 size={14} /></button> 
-                             <button onClick={() => handleDeleteAction(action.id)} className="p-2 text-zinc-500 hover:text-red-500 bg-zinc-900/50 rounded-lg"><Trash2 size={14} /></button> 
-                         </div> 
+                         {rowButtons(action, 'gap-2')}
                      </div> 
                      <div className="flex flex-col gap-2 mt-auto pt-4 border-t border-zinc-800/50"> 
                          <div className="flex items-center gap-2 text-[10px] text-zinc-500 font-bold uppercase tracking-widest">

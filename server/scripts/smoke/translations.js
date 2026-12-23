@@ -51,6 +51,24 @@ test('every string the dashboard reaches for with an English fallback exists in 
   assert.equal(EN.size, ES.size, 'the two languages hold different numbers of strings');
 });
 
+test('no screen has words of its own that only exist in English', () => {
+  // Words between tags, or in a title, a placeholder or a group of choices, written straight into the page.
+  const RAW = [/(?<=[a-z"'}\]]>)\s*([A-Z][a-z]+(?: [A-Za-z/&()'-]+)+[?.!…]*)\s*(?=<\/)/g, /(?:title|placeholder|label|aria-label)="([A-Z][a-z]+(?: [A-Za-z/&()'-]+)+[?.!…]*)"/g];
+  // Names, and what a stream made in Spanish says by default.
+  const FINE = /^(Simon ?Says|Simon Systems|Super Chat|Hype Train|Press start|Dark Souls|Un juego de Steam|Resumen del directo|Top del chat)/;
+  const found = sources.filter((p) => p.endsWith('.tsx')).flatMap((p) => {
+    const text = fs.readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    return RAW.flatMap((re) => [...text.matchAll(re)].map((m) => m[1])).filter((w) => !FINE.test(w)).map((w) => `${path.basename(p)}: ${w}`);
+  });
+  assert.deepEqual([...new Set(found)], []);
+});
+
+const { OVERLAY_VARS } = await import('../../../shared/overlay-vars.js');
+const { PAGE_VARS } = await import('../../../shared/discord-pages.js');
+test('every value a text or a Discord page can show is described in both languages', () => {
+  assert.deepEqual([...OVERLAY_VARS, ...PAGE_VARS].filter((v) => !v.label || !v.es).map((v) => v.name), []);
+});
+
 test('every look and every theme in the Library has its name and description in Spanish', () => {
   const ids = new Set(ALL_PRESETS.map((p) => p.id));
   const without = ALL_PRESETS.filter((p) => !LOOKS_ES[p.id]?.name || !LOOKS_ES[p.id]?.hint).map((p) => p.id);

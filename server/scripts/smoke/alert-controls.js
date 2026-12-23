@@ -148,8 +148,8 @@ test('the state reaches every page, and the deck and the screen share the same c
 test('a page skips and clears as told, and stops reading only the skipped alert aloud', () => {
   const hook = read('../../web/hooks/useStreamSystem.ts');
   assert.ok(hook.includes('on(S2C.ALERT_CONTROL,') && hook.includes("if (p?.op === 'clear') setAlertQueue([]);"), 'pages do not hear skip or clear');
-  assert.ok(hook.includes('if (now) stopReadingAlert(now.id);') && hook.includes('speakAloud(speak, currentAlert!.id)'), 'skipping an alert keeps reading it, or stops every reading');
-  assert.ok(hook.includes('for (const e of rest) speakAloud(e.said, e.alertId);'), 'a !tts queued behind a skipped alert is lost');
+  assert.ok(hook.includes('if (now) stopReading(now.id);') && hook.includes('speakAloud({ ...speak, id: currentAlert!.id })'), 'skipping an alert keeps reading it, or stops every reading');
+  // That a message queued behind a skipped alert is still read: speech.js, against the page's own player.
   const view = read('../../web/components/views/AlertsView.tsx');
   for (const mark of ['data-alert-gate', 'data-alert-skip', 'data-alert-pause', 'data-alert-clear', 'data-alert-hold']) {
     assert.ok(view.includes(mark), `the Alerts screen has no ${mark}`);

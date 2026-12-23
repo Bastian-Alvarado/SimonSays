@@ -37,7 +37,10 @@ import { PIXEL_ID, PIXEL_NAME } from '../../shared/pixel-avatars.js';
 import { HOUSE_CHARACTER } from '../../shared/house-avatar.js';
 import { GROUP_ID, tidyGroups } from '../../shared/layer-groups.js';
 import { aspectRatio } from '../../shared/aspect.js';
-import { cleanVertical, cleanOnly } from '../../shared/layout-formats.js';
+import { cleanVertical, cleanOnly, MAX_LAYERS } from '../../shared/layout-formats.js';
+import { cleanCredits } from '../../shared/credits.js';
+import { cleanAdLayer } from '../../shared/ad-breaks.js';
+import { cleanQuoteLayer } from '../../shared/quotes.js';
 
 /**
  * The layers a layout may hold.
@@ -46,7 +49,7 @@ import { cleanVertical, cleanOnly } from '../../shared/layout-formats.js';
  * so a layout can never promise something there is no data for. Adding a new
  * overlay to the app means adding it here on purpose.
  */
-export const LAYER_TYPES = ['chat', 'alerts', 'omnibar', 'countdown', 'viewers', 'spotify', 'nameplate', 'images', 'goal', 'plan', 'question', 'text', 'shape', 'runcard', 'roster', 'stopwatch', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'source'];
+export const LAYER_TYPES = ['chat', 'alerts', 'omnibar', 'countdown', 'viewers', 'spotify', 'nameplate', 'images', 'goal', 'plan', 'question', 'text', 'shape', 'runcard', 'roster', 'stopwatch', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'source'];
 
 /**
  * How many layouts one install may keep.
@@ -92,6 +95,13 @@ const LAYER_PRESETS = {
   giveaway: { x: 560, y: 380, width: 800, height: 320 },
   // Down the right side, tall enough for five rows.
   leaderboard: { x: 1480, y: 300, width: 400, height: 380 },
+  // Top left, a line's worth.
+  counter: { x: 60, y: 60, width: 420, height: 110 },
+  // Along the top, in the middle: a line and its bar.
+  adbreak: { x: 660, y: 30, width: 600, height: 110 },
+  quote: { x: 560, y: 780, width: 800, height: 200 },
+  // Down the middle, top to bottom, where an ending screen rolls them.
+  credits: { x: 510, y: 0, width: 900, height: CANVAS.height },
   // Top left, clear of the game's middle.
   shoutout: { x: 60, y: 60, width: 640, height: 170 },
   viewers: { x: 1620, y: 40, width: 260, height: 80 },
@@ -476,6 +486,18 @@ function normaliseLeaderboardLayer(c) {
   };
 }
 
+/** Which of the streamer's counters, and how it is said. The number and the name are the server's (engine/counters.js). */
+function normaliseCounterLayer(c) {
+  const id = String(c?.counter ?? '');
+  return {
+    counter: /^[a-z0-9][a-z0-9-]{0,39}$/.test(id) ? id : 'deaths',
+    title: String(c?.title ?? '').trim().slice(0, 40),
+    showName: c?.showName !== false,
+    showEmoji: c?.showEmoji !== false,
+    shape: c?.shape === 'stack' ? 'stack' : 'row',
+  };
+}
+
 /** The giveaway's words, and how long its winner stays; the giveaway is the server's. */
 function normaliseGiveawayLayer(c) {
   const words = (v, max) => String(v ?? '').trim().slice(0, max);
@@ -775,7 +797,7 @@ const safeId = (v) => {
  * These are different: they are what somebody builds a look out of. One
  * text layer, one logo and one box is not an overlay, it is a demo of one.
  */
-const REPEATABLE = ['text', 'images', 'nameplate', 'goal', 'shape', 'runcard', 'roster', 'players', 'voice', 'avatar', 'pngtuber', 'source'];
+const REPEATABLE = ['text', 'images', 'nameplate', 'goal', 'shape', 'runcard', 'roster', 'players', 'voice', 'avatar', 'pngtuber', 'counter', 'source'];
 
 /*
   What a chat layer from before chat layers kept their own settings is
@@ -957,6 +979,10 @@ function normaliseLayer(incoming, type) {
         : type === 'shoutout' ? normaliseShoutoutLayer(incoming?.config)
         : type === 'leaderboard' ? normaliseLeaderboardLayer(incoming?.config)
         : type === 'giveaway' ? normaliseGiveawayLayer(incoming?.config)
+        : type === 'counter' ? normaliseCounterLayer(incoming?.config)
+        : type === 'credits' ? cleanCredits(incoming?.config)
+        : type === 'adbreak' ? cleanAdLayer(incoming?.config)
+        : type === 'quote' ? cleanQuoteLayer(incoming?.config)
         : type === 'source' ? normaliseSourceLayer(incoming?.config)
         : type === 'chat' ? normaliseChatLayer(incoming?.config, chatFallback())
           : (incoming?.config && typeof incoming.config === 'object' ? incoming.config : {}),
@@ -977,7 +1003,7 @@ function normaliseLayer(incoming, type) {
  * browser source, and a layout with four hundred of them would cost frames
  * on stream rather than fail in a way anybody could see.
  */
-export const MAX_LAYERS = 40;
+export { MAX_LAYERS };
 
 /**
  * How much stylesheet one layout, and each of its layers' two boxes, may

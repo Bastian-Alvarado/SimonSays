@@ -60,7 +60,7 @@ export const MOD_RECHECK_MS = 6 * 3_600_000;
  */
 export const SIGN_IN_SCOPES = [
   'user:read:moderated_channels', 'user:write:chat',
-  'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings', 'moderator:manage:automod',
+  'moderator:manage:banned_users', 'moderator:manage:chat_messages', 'moderator:manage:chat_settings', 'moderator:manage:automod', 'moderator:manage:warnings',
 ];
 
 let settings = null;

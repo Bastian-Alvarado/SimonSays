@@ -70,9 +70,10 @@ const span = (sec) => (sec >= 86_400 ? `${Math.round(sec / 86_400)} d` : sec >= 
 
 /** The mod log's entry: what happened where, every account of theirs, and buttons for the others. */
 export function logEntry({ platform, kind, user, seconds = 0, reason = '' }, person) {
-  const what = kind === 'ban' ? '🔨 Ban' : kind === 'timeout' ? `⏳ Timeout (${span(seconds)})` : '🧹 Fuera del chat';
+  const what = kind === 'ban' ? '🔨 Ban' : kind === 'timeout' ? `⏳ Timeout (${span(seconds)})` : kind === 'warn' ? '⚠️ Aviso' : '🧹 Fuera del chat';
   const lines = person.accounts.map((a) => `${a.platform === platform ? '▸' : '•'} **${NAMES[a.platform] || a.platform}** ${discord.sanitise(a.name, 60)}${a.platform === 'discord' ? ` (<@${a.id}>)` : ''}`);
-  const others = person.uid ? person.accounts.filter((a) => a.platform !== platform && CAN[a.platform]) : [];
+  // A warning is not a reason to ban them everywhere else.
+  const others = person.uid && kind !== 'warn' ? person.accounts.filter((a) => a.platform !== platform && CAN[a.platform]) : [];
   const buttons = others.flatMap((a) => [
     { type: 2, style: 4, label: `Ban en ${NAMES[a.platform]}`, custom_id: `mod:ban:${a.platform}:${person.uid}` },
     { type: 2, style: 2, label: `Timeout en ${NAMES[a.platform]}`, custom_id: `mod:timeout:${a.platform}:${person.uid}` },
@@ -84,7 +85,7 @@ export function logEntry({ platform, kind, user, seconds = 0, reason = '' }, per
       title: `${what} en ${NAMES[platform] || platform}`,
       description: [`**${discord.sanitise(user || person.accounts[0]?.name || '?', 60)}**`, reason ? `> ${discord.sanitise(reason, 200)}` : '', person.accounts.length > 1 ? `\n${lines.join('\n')}` : ''].filter(Boolean).join('\n'),
       color: kind === 'ban' ? '#ed4245' : '#faa61a',
-      footer: person.accounts.length > 1 ? 'Sus otras cuentas: un moderador puede hacer lo mismo allí' : 'Sin otras cuentas vinculadas',
+      footer: person.accounts.length > 1 ? (kind === 'warn' ? 'Sus otras cuentas' : 'Sus otras cuentas: un moderador puede hacer lo mismo allí') : 'Sin otras cuentas vinculadas',
     },
     components: rows.length ? rows : undefined,
   };

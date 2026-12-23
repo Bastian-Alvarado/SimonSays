@@ -68,7 +68,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
   const resetForm = () => {
       setNewMenuName('');
       setTargetChannel('');
-      setMessageBody('Click buttons below!');
+      setMessageBody(t.uiButtonsDefaultMessage || 'Click the buttons below!');
       setUseEmbed(false);
       setEmbedConfig({ title: 'Role Menu', description: 'Click buttons to toggle roles.', color: '#5865F2' });
       setButtons([{ id: Math.random().toString(36).substr(2, 9), label: 'Role', style: '1', roleId: '' }]);
@@ -165,7 +165,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
         {pickerState && (
             <>
                 <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} />
-                <EmojiPicker 
+                <EmojiPicker t={t} 
                     style={{ top: pickerState.top, left: pickerState.left }}
                     onSelect={handleEmojiSelect}
                     onClose={() => setPickerState(null)}
@@ -191,8 +191,8 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
         ) : isCreating ? (
             <div className={`glass-panel p-6 rounded-[40px] border ${activeTheme.borderClass} ${activeTheme.panelClass} animate-slide-up`}>
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-black uppercase tracking-tight">{editingId ? 'Edit Buttons' : 'Create Buttons'}</h3>
-                    <Button variant="secondary" size="sm" onClick={() => setIsCreating(false)}>Cancel</Button>
+                    <h3 className="text-xl font-black uppercase tracking-tight">{editingId ? t.uiEditButtons || 'Edit buttons' : t.uiCreateButtons || 'Create buttons'}</h3>
+                    <Button variant="secondary" size="sm" onClick={() => setIsCreating(false)}>{t.cancel || 'Cancel'}</Button>
                 </div>
 
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
@@ -211,7 +211,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-bold text-white outline-none focus:border-current-accent"
                                     disabled={!!editingId}
                                 >
-                                    <option value="">Select Channel...</option>
+                                    <option value="">{t.uiSelectChannel || 'Select Channel...'}</option>
                                     {discordChannels?.map((c: any) => (
                                         <option key={c.id} value={c.id}>#{c.name}</option>
                                     ))}
@@ -235,9 +235,9 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                     <div key={btn.id} {...buttonOrder.row(btn.id)} className={`bg-zinc-900/50 border border-zinc-800 rounded-xl p-3 flex gap-2 items-center animate-slide-up ${buttonOrder.held === btn.id ? 'opacity-40' : ''}`}>
                                         {buttons.length > 1 && <DragGrip grip={buttonOrder.grip(btn.id)} title={t.buttonsDrag || 'Drag to change the order of the buttons'} className="-mx-1" />}
                                         <div className="flex flex-col gap-1 w-1/4">
-                                            <input type="text" value={btn.label} onChange={e => updateButton(btn.id, 'label', e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder="Label" />
+                                            <input type="text" value={btn.label} onChange={e => updateButton(btn.id, 'label', e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.countdownLabel || 'Label'} />
                                             <div className="flex items-center gap-1">
-                                                <input type="text" value={btn.emoji || ''} onChange={e => updateButton(btn.id, 'emoji', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-400" placeholder="Emoji" />
+                                                <input type="text" value={btn.emoji || ''} onChange={e => updateButton(btn.id, 'emoji', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-400" placeholder={t.cardLayerEmoji || 'Emoji'} />
                                                 <button onClick={(e) => handlePickerOpen(`btn-${btn.id}`, e)} className="p-1 bg-zinc-800 hover:bg-zinc-700 rounded"><Smile size={10} /></button>
                                             </div>
                                         </div>
@@ -251,7 +251,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                         </div>
                                         <div className="flex-1">
                                             <select value={btn.roleId} onChange={e => updateButton(btn.id, 'roleId', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white">
-                                                <option value="">Select Role</option>
+                                                <option value="">{t.selectRole || 'Select Role'}</option>
                                                 {discordRoles?.map((r: any) => <option key={r.id} value={r.id} style={{color: r.color ? `#${r.color.toString(16)}` : undefined}}>{r.name}</option>)}
                                             </select>
                                         </div>
@@ -312,7 +312,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-zinc-800 flex justify-end">
-                    <Button onClick={handleSubmit}>{editingId ? 'Save Changes' : 'Create Menu'}</Button>
+                    <Button onClick={handleSubmit}>{editingId ? t.uiSaveChanges || 'Save Changes' : t.uiCreateMenu || 'Create menu'}</Button>
                 </div>
             </div>
         ) : (

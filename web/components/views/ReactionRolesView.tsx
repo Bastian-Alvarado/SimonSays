@@ -302,7 +302,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
       {pickerState && (
           <>
             <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} />
-            <EmojiPicker 
+            <EmojiPicker t={t} 
                 style={{ top: pickerState.top, left: pickerState.left }}
                 onSelect={handleEmojiSelect}
                 onClose={() => setPickerState(null)}
@@ -319,16 +319,16 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                       <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center text-red-500">
                           <Trash2 size={32} />
                       </div>
-                      <h3 className="text-xl font-black uppercase tracking-tight text-white">Delete Menu?</h3>
+                      <h3 className="text-xl font-black uppercase tracking-tight text-white">{t.uiDeleteMenu || 'Delete Menu?'}</h3>
                       <p className="text-sm text-zinc-400">
-                          Do you want to delete this menu from Discord as well, or just remove it from the dashboard?
+                          {t.uiDoYouWantToDelete || 'Do you want to delete this menu from Discord as well, or just remove it from the dashboard?'}
                       </p>
                       <div className="flex gap-3 w-full pt-4">
-                          <Button variant="secondary" onClick={() => setDeletingId(null)} className="flex-1">Cancel</Button>
-                          <Button variant="danger" onClick={() => { deleteReactionRole(deletingId, true); setDeletingId(null); }} className="flex-1">Delete Everywhere</Button>
+                          <Button variant="secondary" onClick={() => setDeletingId(null)} className="flex-1">{t.cancel || 'Cancel'}</Button>
+                          <Button variant="danger" onClick={() => { deleteReactionRole(deletingId, true); setDeletingId(null); }} className="flex-1">{t.uiDeleteEverywhere || 'Delete Everywhere'}</Button>
                       </div>
                       <button onClick={() => { deleteReactionRole(deletingId, false); setDeletingId(null); }} className="text-[10px] text-zinc-600 hover:text-zinc-400 hover:underline">
-                          Remove from Dashboard only
+                          {t.uiRemoveFromDashboardOnly || 'Remove from the dashboard only'}
                       </button>
                   </div>
               </div>
@@ -359,7 +359,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
           <div className={`glass-panel p-6 rounded-[32px] border ${activeTheme.borderClass} ${activeTheme.panelClass} min-h-[400px]`}>
               <div className="flex items-center gap-3 mb-6 px-2">
                   <List size={20} className="text-zinc-400" />
-                  <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">Recent Role Activity</h3>
+                  <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400">{t.uiRecentRoleActivity || 'Recent Role Activity'}</h3>
               </div>
               <div className="space-y-2">
                   {roleActivityLog.length === 0 ? (
@@ -413,7 +413,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                 className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-bold text-white outline-none focus:border-current-accent"
                                 disabled={!!editingId} 
                               >
-                                  <option value="">Select Channel...</option>
+                                  <option value="">{t.uiSelectChannel || 'Select Channel...'}</option>
                                   {discordChannels?.map((c: any) => (
                                       <option key={c.id} value={c.id}>#{c.name}</option>
                                   ))}
@@ -441,7 +441,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                           <div className="space-y-2">
                               <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.useEmbed}</label>
                               <div onClick={() => setUseEmbed(!useEmbed)} className={`w-full h-[42px] bg-zinc-900 border border-zinc-800 rounded-xl p-1 flex items-center px-3 cursor-pointer justify-between ${useEmbed ? 'border-current-accent/50' : ''}`}>
-                                  <span className={`text-xs font-bold ${useEmbed ? 'text-current-accent' : 'text-zinc-500'}`}>{useEmbed ? 'Enabled' : 'Disabled'}</span>
+                                  <span className={`text-xs font-bold ${useEmbed ? 'text-current-accent' : 'text-zinc-500'}`}>{useEmbed ? t.uiEmbedOn || 'Embed on' : t.uiEmbedOff || 'Embed off'}</span>
                                   <div className={`w-10 h-6 rounded-full p-1 transition-colors ${useEmbed ? 'bg-current-accent' : 'bg-zinc-700'}`}>
                                       <div className={`w-4 h-4 bg-white rounded-full shadow-md transform transition-transform ${useEmbed ? 'translate-x-4' : ''}`} />
                                   </div>
@@ -458,7 +458,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                           >
                               <Smile size={12} />
                           </button>
-                          <p className="text-[9px] text-zinc-600">This text appears above the embed (if enabled). Clear it to send only the embed.</p>
+                          <p className="text-[9px] text-zinc-600">{t.uiThisTextAppearsAboveThe || 'This text appears above the embed (if enabled). Clear it to send only the embed.'}</p>
                       </div>
 
                       {/* Message Content / Embed Config */}
@@ -519,7 +519,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                               
                                               <div className="flex gap-2">
                                                   <div className="flex-1 space-y-1 relative">
-                                                      <label className="text-[8px] font-bold uppercase text-zinc-500">Name</label>
+                                                      <label className="text-[8px] font-bold uppercase text-zinc-500">{t.runName || 'Name'}</label>
                                                       <input 
                                                         type="text" 
                                                         value={field.name} 
@@ -534,7 +534,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                                       </button>
                                                   </div>
                                                   <div className="w-16 space-y-1 flex flex-col items-center">
-                                                      <label className="text-[8px] font-bold uppercase text-zinc-500">Inline</label>
+                                                      <label className="text-[8px] font-bold uppercase text-zinc-500">{t.uiInline || 'Inline'}</label>
                                                       <button 
                                                         onClick={() => handleUpdateField(idx, 'inline', !field.inline)}
                                                         className={`w-10 h-6 rounded-full p-1 transition-colors ${field.inline ? 'bg-current-accent' : 'bg-zinc-800'}`}
@@ -545,7 +545,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                               </div>
                                               
                                               <div className="space-y-1 relative">
-                                                  <label className="text-[8px] font-bold uppercase text-zinc-500">Value</label>
+                                                  <label className="text-[8px] font-bold uppercase text-zinc-500">{t.droidcamValue || 'Value'}</label>
                                                   <textarea 
                                                     value={field.value} 
                                                     onChange={(e) => handleUpdateField(idx, 'value', e.target.value)} 
@@ -664,7 +664,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                           
                                           {/* Warning Icon if selected role is invalid */}
                                           {isRoleInvalid(map.roleId) && (
-                                              <div className="absolute right-8 top-1/2 -translate-y-1/2 text-amber-500" title="Bot role is too low to assign this role.">
+                                              <div className="absolute right-8 top-1/2 -translate-y-1/2 text-amber-500" title={t.uiBotRoleIsTooLow || 'Bot role is too low to assign this role.'}>
                                                   <AlertTriangle size={14} />
                                               </div>
                                           )}
@@ -752,13 +752,13 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                           </div>
                       </div>
                       <p className="text-[10px] text-zinc-500 mt-2 text-center">
-                          This preview mimics the Discord dark theme.
+                          {t.uiPreviewDiscordDark || 'This preview looks like Discord’s dark theme.'}
                       </p>
                   </div>
               </div>
 
               <div className="flex gap-3 mt-8 pt-6 border-t border-zinc-800">
-                  <Button variant="secondary" onClick={() => { setIsCreating(false); setEditingId(null); }} disabled={isSubmitting}>Cancel</Button>
+                  <Button variant="secondary" onClick={() => { setIsCreating(false); setEditingId(null); }} disabled={isSubmitting}>{t.cancel || 'Cancel'}</Button>
                   <Button onClick={handleSubmit} isLoading={isSubmitting}>{editingId ? 'Save Changes' : t.createMenu}</Button>
               </div>
           </div>
@@ -791,10 +791,10 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                   >
                                       {syncingMessageId === (config.messageId || config.id) ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
                                   </button>
-                                  <button onClick={() => handleEdit(config)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-white transition-colors" title="Edit Menu">
+                                  <button onClick={() => handleEdit(config)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-white transition-colors" title={t.uiEditMenu || 'Edit Menu'}>
                                       <Edit2 size={16} />
                                   </button>
-                                  <button onClick={() => setDeletingId(config.id)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-red-500 transition-colors" title="Delete Menu">
+                                  <button onClick={() => setDeletingId(config.id)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-red-500 transition-colors" title={t.uiDeleteMenu2 || 'Delete Menu'}>
                                       <Trash2 size={16} />
                                   </button>
                               </div>
@@ -805,7 +805,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                       <Hash size={10} />
                                       {discordChannels?.find((c:any) => c.id === config.channelId)?.name || config.channelId}
                                       {config.mode === 'unique' && (
-                                          <span className="ml-1 bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded text-[9px] font-bold">UNIQUE</span>
+                                          <span className="ml-1 bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded text-[9px] font-bold">{t.uiUnique || 'UNIQUE'}</span>
                                       )}
                                   </div>
                               </div>

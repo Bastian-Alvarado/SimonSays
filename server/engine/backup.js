@@ -71,6 +71,10 @@ export const MANIFEST = [
   { name: 'events_dock_settings' },
   // Each moderator's own dock and deck, by their Twitch account: theirs to keep across a move (engine/mod-decks.js).
   { name: 'mod_prefs' },
+  // Viewers turned away from the community page: a decision that should survive a move (engine/community-signin.js).
+  { name: 'community_blocked' },
+  // And viewers who asked to be left out of its leaderboard: theirs to decide, wherever the app moves (engine/community-board.js).
+  { name: 'community_hidden' },
   // Which layouts get a button on the home screen (engine/home.js).
   { name: 'home_settings' },
   // Whether alerts wait while nothing on stream shows them. Being paused is not kept, here or anywhere.
@@ -89,8 +93,9 @@ export const MANIFEST = [
   { name: 'droidcam_settings' },
   { name: 'countdown' },
   { name: 'stopwatch' },
-  // The deaths count: a playthrough's, carried from one night to the next.
+  // The counters: a playthrough's deaths, carried from one night to the next, and what each is called.
   { name: 'counters' },
+  { name: 'counter_list' },
   { name: 'omnilayer' },
   // The remote players' seats: who is in each, and the links regulars keep from one night to the next.
   { name: 'remote_players' },
@@ -112,7 +117,7 @@ export const MANIFEST = [
   // How giveaways are told and posted; the giveaway itself is tonight's.
   { name: 'giveaway_settings' }, { name: 'pngtuber_mic' },
   // Shoutouts for raiders and where clips are posted.
-  { name: 'twitch_extras' },
+  { name: 'twitch_extras' }, { name: 'ad_breaks' },
   { name: 'welcome_goodbye' },
   { name: 'role_mappings' },
   // Roles for showing up: so many streams, a streak, platforms, messages.
@@ -129,6 +134,10 @@ export const MANIFEST = [
   // Points people have to spend, and the shop's rewards.
   { name: 'points' },
   { name: 'profile_card' },
+  // The words !uptime and !followage answer to (engine/stream-words.js).
+  { name: 'stream_words' },
+  // What was said on stream and kept, and how chat asks for it (engine/quotes.js).
+  { name: 'quotes' },
   { name: 'highlights' },
   // Who asked to be told privately when the stream starts, and where they watch.
   { name: 'live_dms' },
@@ -136,6 +145,12 @@ export const MANIFEST = [
   { name: 'discord_questions' },
   // The game requests board: what people asked for, their votes, what was played.
   { name: 'game_requests' },
+  // How songs are asked for and which are blocked; the list itself is tonight's.
+  { name: 'song_request_settings' },
+  // The limits and blocked words of what is read aloud.
+  { name: 'speech_settings' },
+  // Who was warned in chat, and what a warning too many does (engine/chat-warnings.js).
+  { name: 'chat_warnings' },
   // Where the mod log goes, and what it said.
   { name: 'moderation' },
   { name: 'stream_sessions' },
@@ -161,6 +176,10 @@ export const MANIFEST = [
  *   spotify_tokens              — nothing but secrets
  *   youtube_tokens              — the same
  *   youtube_usage               — today's count of YouTube's allowance, by this app
+ *   stream_credits              — who did what in tonight's stream, for its
+ *                                 end credits
+ *   points_heist                — who is in the heist going on, given back their
+ *                                 points if it is cut short
  *   stream_tally                — tonight's stream so far, for its recap
  *   stream_live                 — the stream on now, until it is kept with the rest
  *   banner_text                 — which drawn banner each page block has: drawn again when missing
@@ -189,10 +208,16 @@ export const MANIFEST = [
  *                                 Twitch tokens; secrets, and this install's own
  *   first_run                   — whether this install's first-run setup was
  *                                 done: this install's own, not configuration
+ *   community_settings          — the community page's port and address, and
+ *                                 whether it is open: this computer's own
+ *   community_sessions          — who is signed in on that page: this
+ *                                 install's own, and worth nothing elsewhere
+ *   community_badges            — which achievements chat was told of: worked
+ *                                 out again from everybody's history
  *   avatar_cache                — the small copies of TikTok profile pictures
  *                                 (avatar-cache.js): rebuilt by themselves
  */
-export const EXCLUDED = ['updates', 'event_history', 'recent_chat', 'viewer_events', 'discord_cache', 'role_activity_log', 'spotify_tokens', 'youtube_tokens', 'xp_data', 'twitch_rewards', 'questions', 'poll', 'poll_history', 'event_totals', 'role_sync', 'pixel_avatar_versions', 'youtube_usage', 'stream_tally', 'stream_live', 'giveaway', 'repeat_fired', 'later_steps', 'banner_text', 'auth_settings', 'auth_secrets', 'auth_sessions', 'auth_tokens', 'mod_activity', 'surfaces_seen', 'first_run', 'avatar_cache'];
+export const EXCLUDED = ['updates', 'event_history', 'recent_chat', 'viewer_events', 'discord_cache', 'role_activity_log', 'spotify_tokens', 'youtube_tokens', 'xp_data', 'twitch_rewards', 'questions', 'poll', 'poll_history', 'event_totals', 'role_sync', 'pixel_avatar_versions', 'youtube_usage', 'points_heist', 'stream_credits', 'stream_tally', 'stream_live', 'giveaway', 'repeat_fired', 'later_steps', 'banner_text', 'community_settings', 'community_sessions', 'community_badges', 'song_requests', 'auth_settings', 'auth_secrets', 'auth_sessions', 'auth_tokens', 'mod_activity', 'surfaces_seen', 'first_run', 'avatar_cache'];
 
 /** Everything needed to stand this install up somewhere else. */
 export function buildBundle() {
@@ -205,6 +230,10 @@ export function buildBundle() {
     if (!c) { missing.push(entry.name); continue; }
 
     const value = structuredClone(c.get());
+    // Points in a heist going on are still theirs: the heist itself does not travel.
+    if (entry.name === 'points' && value?.balances) {
+      for (const [uid, x] of Object.entries(getCollection('points_heist')?.get()?.open?.in || {})) value.balances[uid] = (value.balances[uid] || 0) + x.amount;
+    }
     if (entry.strip && value && typeof value === 'object') {
       for (const field of entry.strip) {
         if (value[field]) { delete value[field]; stripped.push(`${entry.name}.${field}`); }
@@ -289,6 +318,8 @@ export function applyBundle(bundle, { healCommands, setDockButtons } = {}) {
   // Same healing the boot path applies, so a hand-edited or older file cannot
   // leave a command missing fields the engine expects.
   if (restored.includes('commands') && healCommands) healCommands();
+  // Everybody's history from another day: what they have in it is not news (community-announce.js starts over from it).
+  if (restored.includes('viewer_history')) getCollection('community_badges')?.set({ seeded: false, known: {} });
 
   log.info(`imported ${restored.length} collections`
     + (skipped.length ? `; ${skipped.length} had no home on this server` : ''));

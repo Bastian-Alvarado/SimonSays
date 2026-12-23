@@ -18,6 +18,7 @@ import { bus, EVENTS } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import * as twitch from '../platforms/twitch.js';
 import { pickLine } from '../../shared/pick-line.js';
+import * as ads from './ad-breaks.js';
 
 const log = createLogger('twitch-extras');
 
@@ -56,6 +57,14 @@ export const EXTRA_SCOPES = {
   marker: 'channel:manage:broadcast',
   // Banning and timing out from the mod log and Role Management (moderation.js).
   moderation: 'moderator:manage:banned_users',
+  // Warning somebody in chat (chat-warnings.js).
+  warn: 'moderator:manage:warnings',
+  raid: 'channel:manage:raids',
+  // Ads (ad-breaks.js) and channel point rewards (twitch-rewards.js).
+  ads: 'channel:read:ads',
+  snooze: 'channel:manage:ads',
+  runAds: 'channel:edit:commercial',
+  rewards: 'channel:manage:redemptions',
 };
 
 const SCHEDULE_EVERY_MS = 15 * 60 * 1000;
@@ -163,10 +172,10 @@ export function testHypeTrain() {
 
 // ------------------------------------------------------------- shoutouts
 
-/** A login from whatever was typed: "@Name", "twitch.tv/name", "Name". */
+/** A login from whatever was typed: "@Name", "twitch.tv/name" with or without https, "Name". */
 export function loginOf(text) {
   const word = String(text ?? '').trim().split(/\s+/)[0] || '';
-  return word.replace(/^@/, '').replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
+  return word.replace(/^@/, '').replace(/^(https?:\/\/)?((www|m)\.)?twitch\.tv\//i, '').replace(/[^a-zA-Z0-9_]/g, '').toLowerCase();
 }
 
 /**
@@ -259,6 +268,52 @@ function onRaid(event) {
     .catch((err) => log.warn(`raid shoutout failed: ${err.message}`));
 }
 
+// ------------------------------------------------------------- raiding somebody
+
+/** Why a raid did not start or was not called off, for whoever asked in chat. */
+export function whyNotRaid({ why, name = '' } = {}, said = '!raid') {
+  switch (why) {
+    case 'empty': return `falta el canal: ${said} nombre.`;
+    case 'no_channel': return `no hay ningún canal de Twitch llamado ${name}.`;
+    case 'scope': return 'falta el permiso para hacer raids: hay que volver a conectar Twitch en SimonSays.';
+    case 'pending': return 'ya hay una raid en marcha.';
+    case 'limit': return 'Twitch no deja empezar más raids por ahora; prueba en unos minutos.';
+    case 'none': return 'no hay ninguna raid que cancelar.';
+    case 'refused': return `Twitch no permite hacer raid a ${name || 'ese canal'}.`;
+    default: return 'Twitch no respondió.';
+  }
+}
+
+/** Start a raid to somebody, by name or link. Answers { ok, name, login, link, game }, or { ok: false, why, name, error }. */
+export async function raid(target) {
+  const login = loginOf(target);
+  if (!login) return { ok: false, why: 'empty', name: '', error: 'nobody to raid' };
+  let name = login;
+  try {
+    const user = await api.getUser(login);
+    if (!user) return { ok: false, why: 'no_channel', name, error: `no Twitch channel called ${login}` };
+    name = user.display_name || user.login;
+    await api.startRaid(user.id);
+    let game = '';
+    try { game = (await api.channelOf(user.id))?.game_name || ''; } catch (err) { log.debug(`could not read ${login}'s channel: ${err.message}`); }
+    log.info(`raid started to ${name}`);
+    return { ok: true, name, login: user.login, link: `twitch.tv/${user.login}`, game };
+  } catch (err) {
+    return { ok: false, why: err.why || 'failed', name, error: err.message };
+  }
+}
+
+/** Call off the raid that is counting down. None is why 'none'. */
+export async function cancelRaid() {
+  try {
+    await api.cancelRaid();
+    log.info('raid called off');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, why: err.why || 'failed', error: err.message };
+  }
+}
+
 // ------------------------------------------------------------- clips and markers
 
 /**
@@ -348,6 +403,7 @@ export async function control(payload = {}) {
     case 'marker': return marker(payload.description);
     case 'schedule': return refreshSchedule();
     case 'test_hype': return testHypeTrain();
+    case 'ads_settings': case 'ads_test': case 'ads_snooze': case 'ads_run': return ads.control(payload);
     default: return { ok: false, error: `unknown op ${payload.op}` };
   }
 }

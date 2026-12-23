@@ -62,7 +62,7 @@ export const EmojiField = ({ value, onChange, customEmojis, clearable = true, ti
       {at && createPortal(
         <>
           <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setAt(null)} />
-          <EmojiPicker style={{ top: at.top, left: at.left }} onSelect={(emoji: string) => { onChange(emoji); setAt(null); }} onClose={() => setAt(null)} customEmojis={customEmojis} />
+          <EmojiPicker t={t} style={{ top: at.top, left: at.left }} onSelect={(emoji: string) => { onChange(emoji); setAt(null); }} onClose={() => setAt(null)} customEmojis={customEmojis} />
         </>,
         document.body,
       )}

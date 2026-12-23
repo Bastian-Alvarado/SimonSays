@@ -43,6 +43,7 @@ export const { emojiKey } = await import('../../engine/discord-roles.js');
 const { mentionsFrom } = await import('../../platforms/discord.js');
 export const { bus, EVENTS, normaliseChat, normaliseEvent } = await import('../../core/bus.js');
 export const engine = await import('../../engine/index.js');
+const speech = await import('../../engine/speech.js');
 
 // ---------------------------------------------------------------- harness
 
@@ -80,6 +81,8 @@ export function test(name, fn) {
 export const settle = () => new Promise((r) => setTimeout(r, 60));
 
 bus.on(EVENTS.DEVICE, (d) => { if (d.kind === 'play_tts') spoken.push(d.text); });
+// As a page does: it says when it has read a line, and the next one goes. doubles.speechPage = false leaves it reading.
+bus.on(EVENTS.DEVICE, (d) => { if (d.id && doubles.speechPage !== false) queueMicrotask(() => speech.report({ id: d.id, state: 'end' })); });
 // Gemini speech arrives as audio for a surface to play, not as text.
 export const played = [];
 bus.on(EVENTS.DEVICE, (d) => { if (d.kind === 'play_audio') played.push(d.audioBase64); });
@@ -91,6 +94,13 @@ bus.on(EVENTS.DEVICE, (d) => { if (d.kind === 'play_audio') played.push(d.audioB
 export const doubles = {
   /** null models a failed speech synthesis, a string a working one. */
   ttsAudio: null,
+  /** A song request that goes some other way than being found and taken: what the spotify double does instead, and the queue it says it has. */
+  findSong: null,
+  addSong: null,
+  spotifyQueue: null,
+  /** Another song playing than the usual one, and a player that refuses every press. */
+  nowPlaying: null,
+  controlFails: false,
   /** Flipped by the spotify double when a skip is requested. */
   spotifySkipped: false,
   /** The category the YouTube double is in. */
@@ -187,6 +197,10 @@ engine.initEngine({
       doubles.obsStreaming = false;
       return was;
     },
+    // Starting it, and the recording: recorded, and answering as doubles say (platforms/obs.js has its own test).
+    startStream: async () => { obsCalls.push(['startStream']); if (doubles.obsNoStart) throw new Error('OBS did not start the stream'); return true; },
+    record: async (op) => { obsCalls.push(['record', op]); return doubles.obsRecord ?? 'started'; },
+    isRecording: () => doubles.obsRecording === true,
     setBrowserUrl: async () => {},
     setTransform: async () => {},
   },
@@ -198,15 +212,16 @@ engine.initEngine({
     mentionsFrom,
   },
   spotify: {
-    control: async (op) => { spotifyOps.push(op); if (op === 'next' || op === 'previous') doubles.spotifySkipped = true; },
-    queue: async (input) => (input
-      ? { name: 'Bohemian Rhapsody', artist: 'Queen', album: 'A Night at the Opera', url: 'https://open.spotify.com/track/x' }
-      : null),
+    control: async (op) => { if (doubles.controlFails) throw new Error('Spotify 403'); spotifyOps.push(op); if (op === 'next' || op === 'previous') doubles.spotifySkipped = true; },
+    find: async (input) => (doubles.findSong ? doubles.findSong(input)
+      : { id: 'x', uri: 'spotify:track:x', name: 'Bohemian Rhapsody', artist: 'Queen', artists: [{ id: 'queen', name: 'Queen' }], album: 'A Night at the Opera', durationMs: 354_000, url: 'https://open.spotify.com/track/x' }),
+    addToQueue: async (uri) => { await doubles.addSong?.(uri); },
+    getQueue: () => doubles.spotifyQueue,
     // Spotify only switches tracks a beat AFTER the skip request returns, which
     // is the whole reason settleAfterSkip exists. So getNowPlaying deliberately
     // keeps reporting the old song here — a double that switched instantly
     // could never catch the off-by-one this is guarding.
-    getNowPlaying: () => ({ name: 'Smells Like Teen Spirit', artist: 'Nirvana', album: 'Nevermind', isPlaying: true }),
+    getNowPlaying: () => (doubles.nowPlaying || { name: 'Smells Like Teen Spirit', artist: 'Nirvana', album: 'Nevermind', isPlaying: true }),
     getUpNext: () => (doubles.spotifySkipped
       ? { name: 'Fuck Your Trends', artist: 'Chetta', album: '', coverUrl: '', url: '' }
       : { name: 'Burn This City', artist: 'Chetta', album: '', coverUrl: '', url: '' }),

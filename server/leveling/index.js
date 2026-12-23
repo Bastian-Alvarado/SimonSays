@@ -229,7 +229,7 @@ export function setConfig(patch) {
  * accounts the Connections screen is logged in with, so they are known
  * before either says another word.
  */
-function ownUids() {
+export function ownUids() {
   const all = Object.values(users.get());
   const own = new Set(all.filter((u) => u.own).map((u) => u.id));
   let c = null;
@@ -273,7 +273,8 @@ export function findByName(name) {
   const wanted = String(name ?? '').replace(/^@/, '').trim().toLowerCase();
   if (!wanted) return null;
   const all = Object.values(users?.get() || {});
-  return all.filter((u) => String(u.username || '').toLowerCase() === wanted).sort((a, b) => b.xp - a.xp)[0] || null;
+  // YouTube's names may begin with an @ of their own.
+  return all.filter((u) => String(u.username || '').replace(/^@/, '').toLowerCase() === wanted).sort((a, b) => b.xp - a.xp)[0] || null;
 }
 
 /** Where somebody stands: { rank, total }, or null for the channel's own accounts. */

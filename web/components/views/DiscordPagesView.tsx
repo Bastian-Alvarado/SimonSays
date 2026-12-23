@@ -109,10 +109,10 @@ const RichText = ({ value, onChange, rows = 4, max, placeholder, emojis, channel
         <select value="" onChange={(e) => { if (e.target.value) insert(`{${e.target.value}}`); }} className="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1 text-[10px] text-zinc-400 max-w-[150px]" title={t.pageVarsHint || 'Filled in when posted, and kept up to date if the page is'} data-page-vars>
           <option value="">{t.pageInsertVar || '{ } live value'}</option>
           <optgroup label={t.pageVarsPage || 'This page'}>
-            {PAGE_VARS.map((v: any) => <option key={v.name} value={v.name}>{v.name} — {v.label}</option>)}
+            {PAGE_VARS.map((v: any) => <option key={v.name} value={v.name}>{v.name} — {(t.lang === 'es' && v.es) || v.label}</option>)}
           </optgroup>
           <optgroup label={t.pageVarsOverlay || 'Like the overlays'}>
-            {OVERLAY_VARS.map((v: any) => <option key={v.name} value={v.name}>{v.name} — {v.label}</option>)}
+            {OVERLAY_VARS.map((v: any) => <option key={v.name} value={v.name}>{v.name} — {(t.lang === 'es' && v.es) || v.label}</option>)}
           </optgroup>
         </select>
         <span className={`ml-auto text-[9px] ${value.length > max * 0.95 ? 'text-amber-400' : 'text-zinc-600'}`}>{value.length} / {max}</span>
@@ -120,7 +120,7 @@ const RichText = ({ value, onChange, rows = 4, max, placeholder, emojis, channel
       {at && createPortal(
         <>
           <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setAt(null)} />
-          <EmojiPicker style={{ top: at.top, left: at.left }} onSelect={(emoji: string) => { insert(emoji); setAt(null); }} onClose={() => setAt(null)} customEmojis={emojis} />
+          <EmojiPicker t={t} style={{ top: at.top, left: at.left }} onSelect={(emoji: string) => { insert(emoji); setAt(null); }} onClose={() => setAt(null)} customEmojis={emojis} />
         </>,
         document.body,
       )}

@@ -38,15 +38,22 @@ import * as discordPages from '../engine/discord-pages.js';
 import * as viewerHistory from '../engine/viewer-history.js';
 import * as points from '../engine/points.js';
 import * as profileCard from '../engine/profile-card.js';
+import * as streamWords from '../engine/stream-words.js';
+import * as credits from '../engine/credits.js';
 import * as highlights from '../engine/highlights.js';
 import * as liveDms from '../engine/live-dms.js';
 import * as remotePlayers from '../engine/remote-players.js';
 import * as updater from '../engine/updater.js';
 import * as install from '../engine/install.js';
 import * as firstRun from '../engine/first-run.js';
+import * as community from '../engine/community.js';
 import * as autoBackups from '../engine/auto-backups.js';
 import * as discordQuestions from '../engine/discord-questions.js';
 import * as gameRequests from '../engine/game-requests.js';
+import * as songRequests from '../engine/song-requests.js';
+import * as quotes from '../engine/quotes.js';
+import * as chatWarnings from '../engine/chat-warnings.js';
+import * as speech from '../engine/speech.js';
 import * as moderation from '../engine/moderation.js';
 import * as streamSessions from '../engine/stream-sessions.js';
 import * as subscribers from '../engine/subscribers.js';
@@ -283,6 +290,7 @@ export function initWebSocket(httpServer) {
       clients.delete(ws);
       // Re-elected lazily on the next device action.
       if (audioSink === ws) audioSink = null;
+      speech.pageGone(ws);
       log.info(`client disconnected (${clients.size} remaining)`);
       publishSurfaces();
     });
@@ -409,6 +417,7 @@ const PAGE_HIDDEN = [
   'streamActions', 'laterSteps', 'dockButtons', 'dockGrid', 'relayConfig', 'twitchScopes',
   'reactionRoleConfigs', 'discordButtonConfigs', 'welcomeGoodbyeConfig', 'roleMappings', 'roleActivityLog',
   'roleSyncLog', 'pendingLinks', 'liveDms', 'announce', 'updates', 'moderation', 'moderationLog', 'automodHeld',
+  'channelRewards', 'adSettings', 'warnSettings', 'chatWarnings',
 ];
 function forPage(type, payload) {
   if (![S2C.SNAPSHOT, S2C.CONFIG_PATCH, S2C.REPLY].includes(type) || !payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
@@ -494,6 +503,7 @@ function wireBusToClients() {
     tellPages: (p) => broadcast(S2C.ALERT_CONTROL, p),
   });
   bus.on(EVENTS.ALERT, (a) => offerAlert(a));
+  speech.connectSpeech((p) => broadcast(S2C.SPEECH_CONTROL, p));
   bus.on(EVENTS.TAGS, (t) => broadcast(S2C.TAGS, t));
   bus.on(EVENTS.STATUS, (s) => {
     broadcast(S2C.STATUS, s);
@@ -547,8 +557,10 @@ function wireBusToClients() {
     const sink = ensureAudioSink();
     if (!sink) {
       log.warn(`device action "${d.kind}" requested but no client is connected to perform it`);
+      if (d.id) speech.unheard(d.id);
       return;
     }
+    if (d.id) speech.sentTo(d.id, sink);
     // A Play sound step's file goes the same way: to the one surface that speaks, as alert sounds do.
     send(sink, d.kind === 'play_audio' ? S2C.PLAY_AUDIO : d.kind === 'play_sound' ? S2C.PLAY_SOUND : S2C.PLAY_TTS, d);
   });
@@ -603,6 +615,8 @@ function buildSnapshot() {
     ...viewerHistory.snapshot(),
     ...points.snapshot(),
     ...profileCard.snapshot(),
+    ...streamWords.snapshot(),
+    ...credits.snapshot(),
     ...highlights.snapshot(),
     ...liveDms.snapshot(),
     ...remotePlayers.snapshot(),
@@ -611,6 +625,10 @@ function buildSnapshot() {
     ...autoBackups.snapshot(),
     ...discordQuestions.snapshot(),
     ...gameRequests.snapshot(),
+    ...songRequests.snapshot(),
+    ...quotes.snapshot(),
+    ...chatWarnings.snapshot(),
+    ...speech.snapshot(),
     ...moderation.snapshot(),
     ...subscribers.snapshot(),
     stats: tags.getStats(),
@@ -656,23 +674,32 @@ const PAGE_MAY = new Set([C2S.HELLO, C2S.GET_SNAPSHOT]);
 const OWNER_ONLY = new Set([
   C2S.SET_CREDENTIALS, C2S.PLATFORM_CONNECT, C2S.PLATFORM_DISCONNECT,
   C2S.SPOTIFY_EXCHANGE_CODE, C2S.YOUTUBE_EXCHANGE_CODE, C2S.YOUTUBE_SET_SETTINGS, C2S.YOUTUBE_LOGOUT,
-  C2S.CONFIG_EXPORT, C2S.CONFIG_IMPORT, C2S.UPDATES, C2S.INSTALL, C2S.FIRST_RUN, C2S.BACKUPS, C2S.PIXEL_AVATARS,
+  C2S.CONFIG_EXPORT, C2S.CONFIG_IMPORT, C2S.UPDATES, C2S.INSTALL, C2S.FIRST_RUN, C2S.COMMUNITY, C2S.BACKUPS, C2S.PIXEL_AVATARS,
   C2S.SET_LAYOUTS, C2S.USER_THEMES, C2S.AVATAR_SOURCES, C2S.MODERATORS, C2S.DROIDCAM_SETTINGS,
   C2S.PROFILE_SWITCH, C2S.PROFILE_CREATE, C2S.PROFILE_DUPLICATE, C2S.PROFILE_RENAME, C2S.PROFILE_DELETE, C2S.PROFILE_CAPTURE, C2S.PROFILE_REVERT,
 ]);
 /** And the ops a moderator may not send in one that is otherwise theirs: signing the app in to Discord is the streamer's, like the other accounts. */
 const MOD_NOT_OPS = {
   [C2S.DISCORD]: ['exchange_code'],
+  // Twitch lets only the broadcaster run ads.
+  [C2S.TWITCH_EXTRAS]: ['ads_run'],
+  // When a warning becomes a timeout is the streamer's rule.
+  [C2S.TWITCH_MOD]: ['warn-settings'],
 };
 /** The ops a moderator may send in a message that is otherwise the streamer's settings. */
 const MOD_OPS = {
   [C2S.OMNILAYER]: ['go', 'inspect', 'canvases'],
   [C2S.MIC]: ['meter', 'face', 'dress', 'undress', 'action'],
+  // The community page's settings are the streamer's; who is signed in to it, and turning one away, are moderating.
+  [C2S.COMMUNITY]: ['viewers', 'signout', 'block', 'unblock'],
+  // Making and changing rewards is the streamer's; marking what was redeemed done, or giving it back, is moderating.
+  [C2S.TWITCH_REWARDS]: ['list', 'settle'],
 };
 export function mayAsk(who, type, payload) {
   if (!who) return false;
   if (who.role === 'owner') return true;
-  if (who.role === 'page') return PAGE_MAY.has(type);
+  // A page OBS shows is often the one that reads aloud, and says when it has.
+  if (who.role === 'page') return PAGE_MAY.has(type) || (type === C2S.SPEECH && payload?.op === 'report');
   if (who.role === 'mod') {
     if (MOD_OPS[type]) return MOD_OPS[type].includes(payload?.op);
     if (MOD_NOT_OPS[type]?.includes(payload?.op)) return false;
@@ -769,7 +796,7 @@ async function handleMessage(ws, raw) {
 
       // -------- moderating Twitch chat, as whoever pressed (engine/twitch-mod.js)
       case C2S.TWITCH_MOD:
-        return reply(await twitchMod.control(ws.who, payload));
+        return reply(await twitchMod.control(ws.who, { ...payload, login: chatterName(payload?.userId) || payload?.login }));
 
       // -------- the Moderators screen, the streamer's own
       case C2S.MODERATORS: {
@@ -886,6 +913,8 @@ async function handleMessage(ws, raw) {
       // Going live in Discord: its settings, and a test post.
       case C2S.TWITCH_EXTRAS:
         return reply(await engine.store.twitchExtras(payload));
+      case C2S.TWITCH_REWARDS:
+        return reply(await engine.store.twitchRewards(payload));
 
       case C2S.MIC:
         return reply(await engine.store.mic(payload));
@@ -904,6 +933,10 @@ async function handleMessage(ws, raw) {
       // The profile card's settings, and a preview of it.
       case C2S.PROFILE_CARD:
         return reply(await profileCard.control(payload));
+
+      // The words !uptime and !followage answer to.
+      case C2S.STREAM_WORDS:
+        return reply(streamWords.control(payload));
 
       // The moments chat goes wild: the settings, or a made-up one to the test channel.
       case C2S.HIGHLIGHTS:
@@ -931,6 +964,11 @@ async function handleMessage(ws, raw) {
         mayChangeThisComputer(ws, payload, ['network']);
         return reply(await firstRun.control(payload, { local: ws.isLocal }));
 
+      // The community page: opening it lets strangers reach a port of this computer's.
+      case C2S.COMMUNITY:
+        mayChangeThisComputer(ws, payload, ['set']);
+        return reply(await community.control(payload));
+
       // The automatic backups: listed, one taken now, one put back.
       case C2S.BACKUPS:
         mayChangeThisComputer(ws, payload, ['take', 'restore']);
@@ -943,6 +981,18 @@ async function handleMessage(ws, raw) {
       // The game requests board.
       case C2S.GAME_REQUESTS:
         return reply(await gameRequests.control(payload));
+
+      case C2S.SPEECH:
+        if (payload?.op === 'report') return reply(speech.report(payload, ws));
+        return reply(await speech.control(payload, { name: ws.who?.name || '' }));
+
+      // Song requests: a moderator's additions carry their name.
+      case C2S.SONG_REQUESTS:
+        return reply(await songRequests.control(payload, { name: ws.who?.role === 'mod' ? ws.who.name || ws.who.login || '' : '' }));
+
+      // Quotes: one saved from the screen or the dock says who saved it.
+      case C2S.QUOTES:
+        return reply(quotes.control(payload, { name: ws.who?.role === 'mod' ? ws.who.name || ws.who.login || '' : '' }));
 
       // The mod log's settings, and banning or timing out from the screen.
       case C2S.MODERATION:
@@ -1325,8 +1375,7 @@ async function handleMessage(ws, raw) {
         return reply({ ok: true });
 
       case C2S.SPOTIFY_QUEUE:
-        await spotify.queue(payload.uri);
-        return reply({ ok: true });
+        return reply(await songRequests.control({ op: 'add', text: payload.uri }));
 
       case C2S.YOUTUBE_EXCHANGE_CODE:
         await youtube.exchangeCode(payload.code, payload.redirectUri);

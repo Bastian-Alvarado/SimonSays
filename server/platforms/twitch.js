@@ -389,6 +389,26 @@ export async function listFollowers() {
 }
 
 /**
+ * When somebody followed the channel, or 0 when they do not. Without
+ * moderator:read:followers Twitch answers with nobody in it, as it does for
+ * somebody who does not follow, so an empty answer is only believed from a
+ * login that has it.
+ */
+export async function followedAt(userId) {
+  const c = creds.get();
+  if (!c.userId) throw refusal('twitch_offline', 'Twitch is not connected');
+  const res = await helix('/channels/followers', { query: { broadcaster_id: c.userId, user_id: String(userId) } });
+  const at = Date.parse(res?.data?.[0]?.followed_at || '');
+  if (at) return at;
+  const scopes = await tokenScopes();
+  if (!scopes?.includes('moderator:read:followers')) throw new Error('reconnect Twitch so it can read who follows (moderator:read:followers)');
+  return 0;
+}
+
+/** What the channel is called, as its owner writes it. */
+export const channelName = () => profile?.display_name || creds?.get().login || '';
+
+/**
  * The stream as it is right now, for a go-live announcement: live or not,
  * its title and game, the thumbnail Twitch shows, and where to watch it.
  * Null when Twitch is not connected.
@@ -435,6 +455,25 @@ export async function latestVod() {
   if (!c.userId || !c.accessToken) return null;
   const v = (await helix('/videos', { query: { user_id: c.userId, type: 'archive', first: 1 } }))?.data?.[0];
   return v ? { url: v.url, title: v.title || '', createdAt: v.created_at } : null;
+}
+
+/** Clips of the channel made between two moments, by anybody: { title, url, views, videoId, at }. */
+export async function clipsBetween(from, to) {
+  const c = creds.get();
+  if (!c.userId || !c.accessToken) throw new Error('Twitch is not connected');
+  const res = await helix('/clips', { query: { broadcaster_id: c.userId, started_at: new Date(from).toISOString(), ended_at: new Date(to).toISOString(), first: 50 } });
+  return (res?.data || []).map((x) => ({ title: x.title || '', url: x.url, views: Number(x.view_count) || 0, videoId: String(x.video_id || ''), at: Date.parse(x.created_at) || 0 }));
+}
+
+/** Whether a VOD can still be watched: false once it is deleted or expired. Throws when Twitch cannot say. */
+export async function videoIsUp(id) {
+  if (!creds.get().accessToken) throw new Error('Twitch is not connected');
+  try {
+    return (await helix('/videos', { query: { id } }))?.data?.[0]?.viewable === 'public';
+  } catch (err) {
+    if (err.status === 404) return false;
+    throw err;
+  }
 }
 
 export async function searchCategories(q) {
@@ -613,7 +652,10 @@ export async function disconnect() {
 // message tmi.js already surfaced locally. Keyed by Twitch's message id.
 const seenMessageIds = new Set();
 
-function wireChatEvents(client) {
+/** Twitch's stand-in for somebody giving subs anonymously is an account of its own: nobody to thank with points. */
+const gifterId = (tags) => (String(tags?.login || '').toLowerCase() === 'ananonymousgifter' ? undefined : tags?.['user-id'] || undefined);
+
+export function wireChatEvents(client) {
   client.on('message', (channel, tags, message, self) => {
     // `self` is true for anything from the connected account, including what
     // the streamer types in Twitch's own web chat. Dropping those (the usual
@@ -687,7 +729,8 @@ function wireChatEvents(client) {
       // channel.channel_points_custom_reward_redemption (that event is for
       // custom rewards only). Twitch flags it on the IRC message instead.
       highlighted: tags['msg-id'] === 'highlighted-message',
-      raw: tags,
+      // Said through the app rather than typed on Twitch: tmi.js's own copy, which never has the time Twitch puts on a message.
+      raw: self && !tags['tmi-sent-ts'] ? { ...tags, byApp: true } : tags,
     }));
   });
 
@@ -713,6 +756,7 @@ function wireChatEvents(client) {
   });
   client.on('ban', (channel, username, reason, tags) => {
     removeChatter(tags);
+    bus.emit('viewer:ban', { platform: 'twitch', id: String(tags?.['target-user-id'] || ''), name: username });
     bus.emit('mod:action', { platform: 'twitch', kind: 'ban', userId: String(tags?.['target-user-id'] || ''), user: username, reason: reason || '' });
   });
 
@@ -730,12 +774,12 @@ function wireChatEvents(client) {
     });
   });
 
-  client.on('raided', (channel, username, viewers) => {
+  client.on('raided', (channel, username, viewers, tags) => {
     emitTwitchEvent('irc', {
       type: 'twitch_raid',
       platform: 'twitch',
       user: username,
-      data: { amount: Number(viewers || 0), viewers: Number(viewers || 0), currency: 'VIEWERS', login: String(username || '').toLowerCase() },
+      data: { amount: Number(viewers || 0), viewers: Number(viewers || 0), currency: 'VIEWERS', login: String(username || '').toLowerCase(), userId: tags?.['user-id'] || undefined },
     });
   });
 
@@ -756,18 +800,18 @@ function wireChatEvents(client) {
    * marked as part of a bundle so the alert engine can collapse them into the
    * one announcement.
    */
-  client.on('submysterygift', (ch, username, count, methods) => {
+  client.on('submysterygift', (ch, username, count, methods, tags) => {
     const total = Number(count) || 0;
     // Keyed by gifter and given an expiry: if the individual events never
     // arrive, the entry must not sit there marking the next unrelated gift.
     bulkGifts.set(String(username).toLowerCase(), { remaining: total, expires: Date.now() + BULK_GIFT_WINDOW_MS });
     bus.emit(EVENTS.EVENT, normaliseEvent({
       type: 'twitch_sub_gift_bulk', platform: 'twitch', user: username,
-      data: { count: total, amount: total, tier: tierNumber(methods?.plan), giftedBy: username },
+      data: { count: total, amount: total, tier: tierNumber(methods?.plan), giftedBy: username, userId: gifterId(tags) },
     }));
   });
 
-  client.on('subgift', (ch, username, months, recipient, methods) => {
+  client.on('subgift', (ch, username, months, recipient, methods, tags) => {
     const key = String(username).toLowerCase();
     const bulk = bulkGifts.get(key);
     const fromBulk = Boolean(bulk && bulk.expires > Date.now() && bulk.remaining > 0);
@@ -775,9 +819,12 @@ function wireChatEvents(client) {
       bulk.remaining -= 1;
       if (bulk.remaining <= 0) bulkGifts.delete(key);
     }
-    sub(recipient, { giftedBy: username, tier: tierNumber(methods?.plan), fromBulk });
+    sub(recipient, { userId: tags?.['msg-param-recipient-id'] || undefined, giftedBy: username, giftedById: gifterId(tags), tier: tierNumber(methods?.plan), fromBulk });
   });
 }
+
+/** Twitch chat takes one command a line: a line break in a text would end it, and send the rest as a command of whoever wrote it. */
+export const oneLine = (text) => String(text ?? '').replace(/[\r\n\0\u2028\u2029]+/g, ' ');
 
 /**
  * Send a chat message.
@@ -792,7 +839,7 @@ export async function say(text, { useBot = false, fallbackToMain = true } = {}) 
     log.warn(`cannot send "${text.slice(0, 40)}" — no ${useBot ? 'bot' : 'main'} client connected`);
     return;
   }
-  await client.say(c.channel, text);
+  await client.say(c.channel, oneLine(text));
 }
 
 /*
@@ -846,7 +893,7 @@ export async function sayFromDock(text, { useBot = false } = {}) {
 
 /** A typed line made ready for Twitch, or refused with the reason Twitch would not say. */
 function dockLine(text) {
-  const line = String(text ?? '').trim();
+  const line = oneLine(text).trim();
   if (!line) return '';
   // Twitch stopped acting on /commands sent over chat in 2023: /ban, /timeout
   // and the rest now vanish without a word. /me is the only one it still takes.
@@ -990,8 +1037,19 @@ const EVENTSUB_TOPICS = [
       rewardName: e.reward?.title,
       cost: e.reward?.cost,
       input: e.user_input,
+      userId: e.user_id || undefined,
+      // Which redemption it was, and whether it waits to be done or given back (engine/twitch-rewards.js).
+      redemptionId: e.id,
+      waiting: String(e.status).toLowerCase() === 'unfulfilled',
     },
   })],
+  // One marked done or given back, here or on Twitch; and a reward made, changed or deleted there.
+  ['channel.channel_points_custom_reward_redemption.update', '1', null, (e) => bus.emit('twitch:redemption', { id: e?.id, status: String(e?.status || '').toLowerCase() })],
+  ['channel.channel_points_custom_reward.add', '1', null, () => bus.emit('twitch:rewards')],
+  ['channel.channel_points_custom_reward.update', '1', null, () => bus.emit('twitch:rewards')],
+  ['channel.channel_points_custom_reward.remove', '1', null, () => bus.emit('twitch:rewards')],
+  // Ads beginning. Twitch says nothing when they end: engine/ad-breaks.js counts them down.
+  ['channel.ad_break.begin', '1', null, (e) => bus.emit('twitch:ads', { seconds: Number(e?.duration_seconds) || 0, startedAt: Date.parse(e?.started_at) || 0, automatic: e?.is_automatic === true || e?.is_automatic === 'true' })],
   /*
     Not an event anybody watches happen — nothing is alerted and nothing lands
     in the history — so it maps to null and travels as CHANNEL instead. It
@@ -1015,6 +1073,9 @@ const EVENTSUB_TOPICS = [
     moderator:manage:automod on the channel's login, and a moderator id in
     the condition: the channel's own.
   */
+  // Warnings in chat, whoever gives them, and somebody having read theirs (engine/chat-warnings.js).
+  ['channel.warning.send', '1', null, (e) => bus.emit('twitch:warning', { kind: 'send', e })],
+  ['channel.warning.acknowledge', '1', null, (e) => bus.emit('twitch:warning', { kind: 'read', e })],
   ['automod.message.hold', ['2', '1'], null, (e) => automodListener?.('hold', e)],
   ['automod.message.update', ['2', '1'], null, (e) => automodListener?.('update', e)],
   /*
@@ -1219,7 +1280,7 @@ async function subscribeTopics(sessionId, broadcasterId) {
       : { broadcaster_user_id: broadcasterId };
 
     // channel.follow v2 additionally requires a moderator id, and AutoMod's topics do too.
-    if (type === 'channel.follow' || type.startsWith('automod.')) condition.moderator_user_id = broadcasterId;
+    if (type === 'channel.follow' || type.startsWith('automod.') || type.startsWith('channel.warning.')) condition.moderator_user_id = broadcasterId;
 
     try {
       // Newest version first; an older one only if Twitch refuses the version itself.
@@ -1297,6 +1358,86 @@ export async function sendShoutout(toBroadcasterId) {
   });
 }
 
+/** What went wrong with a raid, as `why` (engine/twitch-extras.js puts it in words). */
+function raidRefused(err, notFound) {
+  const why = { 401: 'scope', 403: 'scope', 404: notFound, 409: 'pending', 429: 'limit', 400: 'refused' }[err.status];
+  return Object.assign(new Error(why === 'scope' ? 'connect Twitch again on the Connections screen to allow raids (channel:manage:raids)' : err.message), { why: why || 'failed', status: err.status });
+}
+
+/**
+ * Begin a raid: Twitch counts down 90 seconds and sends everybody when they run
+ * out, or when the streamer presses Raid Now. Needs channel:manage:raids.
+ */
+export async function startRaid(toBroadcasterId) {
+  const c = creds.get();
+  try {
+    await helix('/raids', { method: 'POST', query: { from_broadcaster_id: c.userId, to_broadcaster_id: toBroadcasterId } });
+  } catch (err) {
+    throw err.status ? raidRefused(err, 'no_channel') : err;
+  }
+}
+
+/** Call off a raid whose countdown is still running. */
+export async function cancelRaid() {
+  const c = creds.get();
+  try {
+    await helix('/raids', { method: 'DELETE', query: { broadcaster_id: c.userId } });
+  } catch (err) {
+    throw err.status ? raidRefused(err, 'none') : err;
+  }
+}
+
+// ------------------------------------------------------------- ads
+
+/** What Twitch refused, as `why`, from the answer's status; the words are the engine's. */
+const refusedAs = (err, whys) => (err.status ? Object.assign(new Error(err.message), { why: whys[err.status] || 'failed', status: err.status }) : err);
+/** Twitch gives these in seconds since 1970, and 0 for none. A date is taken too, should it ever be one. */
+const whenOf = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) * 1000 : Date.parse(v) || 0);
+const adsOf = (d) => ({ nextAt: whenOf(d?.next_ad_at), snoozes: Number(d?.snooze_count) || 0, snoozeAt: whenOf(d?.snooze_refresh_at) });
+
+/** When the next ads are, how long, and how often they can still be put off. Needs channel:read:ads. */
+export async function adSchedule() {
+  try {
+    const d = (await helix('/channels/ads', { query: { broadcaster_id: creds.get().userId } }))?.data?.[0];
+    return { ...adsOf(d), seconds: Number(d?.duration) || 0, prerollFree: Number(d?.preroll_free_time) || 0 };
+  } catch (err) { throw refusedAs(err, { 401: 'scope', 403: 'affiliate' }); }
+}
+
+/** Put the next ads off by five minutes. Needs channel:manage:ads. */
+export async function snoozeAds() {
+  try {
+    return adsOf((await helix('/channels/ads/schedule/snooze', { method: 'POST', query: { broadcaster_id: creds.get().userId } }))?.data?.[0]);
+  } catch (err) { throw refusedAs(err, { 400: 'no_ads', 401: 'scope', 403: 'scope', 429: 'no_snoozes' }); }
+}
+
+/** Run ads now, for so many seconds. Answers how long they are and how long until more can be run. Needs channel:edit:commercial. */
+export async function runAds(seconds) {
+  try {
+    const d = (await helix('/channels/commercial', { method: 'POST', body: { broadcaster_id: creds.get().userId, length: seconds } }))?.data?.[0];
+    return { seconds: Number(d?.length) || seconds, retryAfter: Number(d?.retry_after) || 0 };
+  } catch (err) { throw refusedAs(err, { 400: 'not_live', 401: 'scope', 403: 'scope', 429: 'too_soon' }); }
+}
+
+// ------------------------------------------------------------- channel point rewards
+
+const REWARDS = '/channel_points/custom_rewards';
+/** Twitch lets an app change only the rewards that app made, and answers 403 for the others. */
+const rewardRefused = (err) => refusedAs(err, {
+  400: /duplicate/i.test(err.message) ? 'duplicate' : /maximum|limit|too many/i.test(err.message) ? 'too_many' : /automod|not allowed|inappropriate/i.test(err.message) ? 'automod' : 'refused',
+  401: 'scope', 403: /partner|affiliate/i.test(err.message) ? 'affiliate' : 'not_ours', 404: 'gone',
+});
+const asReward = async (call) => { try { return await call(); } catch (err) { throw rewardRefused(err); } };
+
+/** The rewards this app made, which are the ones it may change. */
+export const ownRewards = () => asReward(async () => (await helix(REWARDS, { query: { broadcaster_id: creds.get().userId, only_manageable_rewards: 'true' } }))?.data ?? []);
+/** Make one, or change the one with this id. Needs channel:manage:redemptions, as everything below. */
+export const saveReward = (id, body) => asReward(async () => (await helix(REWARDS, { method: id ? 'PATCH' : 'POST', query: { broadcaster_id: creds.get().userId, id: id || undefined }, body }))?.data?.[0] ?? null);
+export const deleteReward = (id) => asReward(() => helix(REWARDS, { method: 'DELETE', query: { broadcaster_id: creds.get().userId, id } }));
+/** What was redeemed of a reward and still waits: the oldest fifty. */
+export const waitingRedemptions = (rewardId) => asReward(async () => (await helix(`${REWARDS}/redemptions`, { query: { broadcaster_id: creds.get().userId, reward_id: rewardId, status: 'UNFULFILLED', sort: 'OLDEST', first: 50 } }))?.data ?? []);
+/** Mark up to fifty of one reward done, or cancel them, which gives the points back. */
+export const settleRedemptions = (rewardId, ids, done) => asReward(async () => (await helix(`${REWARDS}/redemptions`, { method: 'PATCH', query: { broadcaster_id: creds.get().userId, reward_id: rewardId, id: ids }, body: { status: done ? 'FULFILLED' : 'CANCELED' } }))?.data ?? []);
+
 /** A marker at this moment of the live stream, to find it again in the VOD. Needs channel:manage:broadcast. */
 /**
  * Ban somebody from the channel's chat, or time them out for `seconds`.
@@ -1349,9 +1490,36 @@ async function moderating(endpoint, opts, as, scope) {
   }
 }
 
+/** Twitch's own warning: they cannot write until they have read it. A reason is required. */
+export async function warnUser(userId, reason, { as = null } = {}) {
+  try {
+    await moderating('/moderation/warnings', { method: 'POST', body: { data: { user_id: String(userId), reason: String(reason).slice(0, 500) } } }, as, 'moderator:manage:warnings');
+  } catch (err) {
+    if (err.status === 409) throw refusal('warn_busy', 'Twitch: somebody else is warning them right now');
+    if (err.status === 400) throw refusal('warn_refused', `Twitch would not warn them: ${err.message}`);
+    throw err;
+  }
+  return { ok: true };
+}
+
+/** Which of these accounts are banned now, as a Set of ids. A timeout, which has an end, is not a ban. */
+export async function bannedAmong(ids) {
+  const c = creds.get();
+  if (!c.userId) throw refusal('twitch_offline', 'Twitch: not authenticated');
+  const found = new Set();
+  // Twenty at a time, a page of Twitch's: one left off the answer would look like one no longer banned.
+  for (let i = 0; i < ids.length; i += 20) {
+    const res = await helix('/moderation/banned', { query: { broadcaster_id: c.userId, user_id: ids.slice(i, i + 20), first: 100 } });
+    if (!Array.isArray(res?.data)) throw new Error('Twitch gave no list of bans');
+    for (const b of res.data) if (!b.expires_at) found.add(String(b.user_id));
+  }
+  return found;
+}
+
 /** End a ban or a timeout. */
 export async function unbanUser(userId, { as = null } = {}) {
   await moderating('/moderation/bans', { method: 'DELETE', query: { user_id: String(userId) } }, as, 'moderator:manage:banned_users');
+  bus.emit('viewer:unban', { platform: 'twitch', id: String(userId) });
   return { ok: true };
 }
 

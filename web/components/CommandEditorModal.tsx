@@ -17,7 +17,7 @@
 import React from 'react';
 import { Command, ThemeConfig } from '../types';
 import { Button } from './Button';
-import { Terminal, X, Clock, Shield } from 'lucide-react';
+import { Terminal, X, Clock, Coins, Shield } from 'lucide-react';
 
 interface CommandEditorModalProps {
   isCommandModalOpen: boolean;
@@ -74,36 +74,65 @@ export const CommandEditorModal: React.FC<CommandEditorModalProps> = ({
                 <span className="text-[11px] text-zinc-300">{t.commandWorksInDiscord || 'Works in Discord'}</span>
             </label>
 
+            {/* The community page's list of commands */}
+            <div className="space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer" data-command-page>
+                    <input type="checkbox" checked={currentCommand.page !== false} onChange={(e) => setCurrentCommand({ ...currentCommand, page: e.target.checked })} className="accent-current-accent" />
+                    <span className="text-[11px] text-zinc-300">{t.commandOnPage || 'Show on the community page'}</span>
+                </label>
+                {currentCommand.page !== false && (
+                    <label className="block space-y-2">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.commandAbout || 'What it does (for viewers)'}</span>
+                        <input type="text" maxLength={200} value={currentCommand.about || ''} onChange={(e) => setCurrentCommand({ ...currentCommand, about: e.target.value })} className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-bold focus:border-current-accent outline-none text-white" placeholder={t.commandAboutPlaceholder || 'e.g. All my social links'} data-command-about />
+                    </label>
+                )}
+            </div>
+
+            {/* What it takes in points (server/engine/points-use.js) */}
+            <div className="space-y-2 pt-2 border-t border-zinc-800/50" data-command-cost>
+                <label className="flex items-center gap-2 mb-2 text-zinc-500 text-[10px] font-black uppercase tracking-widest" htmlFor="command-cost"><Coins size={12} /> {t.commandCost || 'Cost in points'}</label>
+                <div className="flex flex-wrap items-center gap-4">
+                    <input id="command-cost" type="number" min="0" value={currentCommand.cost || 0} onChange={(e) => setCurrentCommand({ ...currentCommand, cost: Math.max(0, parseInt(e.target.value) || 0) })} className="w-32 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-mono font-bold focus:border-current-accent outline-none text-white" />
+                    {(currentCommand.cost || 0) > 0 && (
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" checked={currentCommand.costFreeMods === true} onChange={(e) => setCurrentCommand({ ...currentCommand, costFreeMods: e.target.checked })} className="accent-current-accent" data-command-cost-mods />
+                            <span className="text-[11px] text-zinc-300">{t.commandCostMods || 'Free for moderators'}</span>
+                        </label>
+                    )}
+                </div>
+                <p className="text-[9px] text-zinc-500 leading-relaxed">{t.commandCostHint || 'Taken from whoever uses it, and given back if nothing came of it: a song not found, a message not read, OBS closed. 0 is free. You never pay, and nobody does while points are off.'}</p>
+            </div>
+
             {/* Rate Limiting */}
             <div className="space-y-2 pt-2 border-t border-zinc-800/50">
                 <div className="flex items-center gap-2 mb-2 text-zinc-500">
                     <Clock size={12} />
-                    <label className="text-[10px] font-black uppercase tracking-widest">Rate Limiting</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest">{t.commandRate || 'Cooldowns'}</label>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-zinc-600">Global Cooldown (seconds)</label>
+                        <label className="text-[9px] font-bold text-zinc-600">{t.commandRateAll || 'For everyone (seconds)'}</label>
                         <input 
                             type="number" 
                             min="0"
                             value={currentCommand.globalCooldown || 0} 
-                            onChange={(e) => setCurrentCommand({ ...currentCommand, globalCooldown: Math.max(0, parseInt(e.target.value)) })} 
+                            onChange={(e) => setCurrentCommand({ ...currentCommand, globalCooldown: Math.max(0, parseInt(e.target.value) || 0) })} 
                             className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-mono font-bold focus:border-current-accent outline-none text-white" 
                             placeholder="0" 
                         />
-                        <p className="text-[8px] text-zinc-600">Time before command can be used again by anyone.</p>
+                        <p className="text-[8px] text-zinc-600">{t.commandRateAllHint || 'How long before anyone can use it again.'}</p>
                     </div>
                     <div className="space-y-1">
-                        <label className="text-[9px] font-bold text-zinc-600">User Cooldown (seconds)</label>
+                        <label className="text-[9px] font-bold text-zinc-600">{t.commandRateEach || 'Per person (seconds)'}</label>
                         <input 
                             type="number" 
                             min="0"
                             value={currentCommand.userCooldown || 0} 
-                            onChange={(e) => setCurrentCommand({ ...currentCommand, userCooldown: Math.max(0, parseInt(e.target.value)) })} 
+                            onChange={(e) => setCurrentCommand({ ...currentCommand, userCooldown: Math.max(0, parseInt(e.target.value) || 0) })} 
                             className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-mono font-bold focus:border-current-accent outline-none text-white" 
                             placeholder="0" 
                         />
-                        <p className="text-[8px] text-zinc-600">Time before specific user can use command again.</p>
+                        <p className="text-[8px] text-zinc-600">{t.commandRateEachHint || 'How long before the same person can use it again.'}</p>
                     </div>
                 </div>
             </div>

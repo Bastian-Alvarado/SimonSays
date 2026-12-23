@@ -16,6 +16,7 @@ import { CHAT_FONTS } from '../../shared/chat-style.js';
 import { useCustomFonts } from '../hooks/useCustomFonts';
 import { FontUploadButton } from './FontUploadButton';
 import { CommittedInput } from './CommittedInput';
+import { counterName } from './CounterLayer';
 
 interface Props {
   config: Record<string, any>;
@@ -65,13 +66,14 @@ export const TextLayerPanel = ({ config, patch, state, t }: Props) => {
           {t.textVars || 'Drop in a live value'}
         </span>
         <div className="flex flex-wrap gap-1">
-          {OVERLAY_VARS.map((v) => {
+          {/* And the streamer's own counters, each by its name; deaths is already in the list. */}
+          {[...OVERLAY_VARS, ...(state?.counterList || []).filter((c: any) => c.id !== 'deaths').map((c: any) => ({ name: `counter.${c.id}`, label: counterName(c, t) }))].map((v) => {
             const current = fillTemplate(`{${v.name}}`, state);
             return (
               <button
                 key={v.name}
                 onClick={() => insert(v.name)}
-                title={`${v.label} — ${current}`}
+                title={`${(t.lang === 'es' && (v as any).es) || v.label} — ${current}`}
                 className="px-1.5 py-1 rounded text-[8px] font-mono border bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-current-accent hover:text-current-accent"
               >
                 {v.name}

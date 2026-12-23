@@ -28,6 +28,8 @@ import * as chatters from './chatters.js';
 import { cleanChatTrigger, listensTo, matchChat } from '../../shared/chat-match.js';
 import * as commands from './commands.js';
 import * as cooldowns from './cooldowns.js';
+import * as pointsUse from './points-use.js';
+import { connectValues } from './run-values.js';
 import * as alerts from './alerts.js';
 import * as tags from './tags.js';
 import * as countdown from './countdown.js';
@@ -36,6 +38,9 @@ import { controlAlerts } from './alert-gate.js';
 import * as remotePlayers from './remote-players.js';
 import * as stopwatch from './stopwatch.js';
 import * as counters from './counters.js';
+import * as songRequests from './song-requests.js';
+import * as quotes from './quotes.js';
+import * as speech from './speech.js';
 import * as polls from './polls.js';
 import * as giveaway from './giveaway.js';
 import * as pngtuber from './pngtuber.js';
@@ -45,6 +50,8 @@ import { fontsVersion } from './fonts.js';
 import * as userThemes from './user-themes.js';
 import * as twitchMod from './twitch-mod.js';
 import * as twitchExtras from './twitch-extras.js';
+import * as adBreaks from './ad-breaks.js';
+import * as twitchRewards from './twitch-rewards.js';
 import * as streamPlan from './plan.js';
 import { getAnnounce } from './announce.js';
 import { DEFAULT_LAYOUTS, normaliseLayouts, looksBehind, lookColour, SETTINGS_VERSION, setChatFallback, cleanAvatarSources, newAvatarSourceId, MAX_AVATAR_SOURCES } from './layouts.js';
@@ -58,6 +65,9 @@ import { MAX_COMMENTATORS, cleanPerson, sameGame } from '../../shared/run.js';
 import * as people from './people.js';
 import * as questionsModule from './questions.js';
 import * as repeat from './repeat.js';
+import * as goals from './goals.js';
+import { runOnce } from './moments.js';
+import { current as currentStream } from './stream-sessions.js';
 import {
   isViewerEvent, withViewerEvent, emptyTotals, addToTotals, canThank, thanksFor, DEFAULT_THANKS,
 } from '../../shared/viewer-events.js';
@@ -248,6 +258,9 @@ function normaliseCommand(c) {
     },
     // Whether it runs when typed in Discord. On unless turned off on the command.
     discord: c.discord !== false,
+    // What it takes in points, and whether moderators are let off it (points-use.js).
+    cost: pointsUse.cleanCost(c.cost),
+    costFreeMods: c.costFreeMods === true,
     ignoreCooldowns: c.ignoreCooldowns ?? {
       broadcaster: true,
       moderators: true,
@@ -433,7 +446,13 @@ export function initEngine(platformServices) {
       shoutout: (target) => twitchExtras.shoutout(target),
       clip: () => twitchExtras.clip(),
       marker: (description) => twitchExtras.marker(description),
+      raid: (target) => twitchExtras.raid(target),
+      cancelRaid: () => twitchExtras.cancelRaid(),
+      whyNotRaid: (r, said) => twitchExtras.whyNotRaid(r, said),
     },
+    // Ads put off or run, and the channel's rewards, from any action.
+    twitchAds: { snooze: () => adBreaks.snooze(), run: (seconds) => adBreaks.runNow(seconds), whyNot: (why) => adBreaks.whyNotAds(why) },
+    twitchRewards: { settle: (event, done) => twitchRewards.settleOne(event, done), change: (id, what, cost) => twitchRewards.change(id, what, cost) },
     // And again for the run card, which is how a mod keeps it right from
     // chat without being handed the dashboard.
     run: {
@@ -448,6 +467,12 @@ export function initEngine(platformServices) {
     countdown: { act: (op, opts) => countdown.act(op, opts) },
     omnilayer: { goLive: (layoutId, opts) => omnilayer.goLive(layoutId, opts), goLiveType: (typeId, opts) => omnilayer.goLiveType(typeId, opts), hasType: (typeId) => omnilayer.getOmnilayer().types.some((x) => x.id === typeId) },
     counters: { change: (name, op, amount) => counters.changeCounter(name, op, amount) },
+    // Song requests: who asked for what, and why not. See song-requests.js.
+    songs: { request: songRequests.request, whyNot: songRequests.whyNot },
+    // What was said on stream and kept. See quotes.js.
+    quotes: { step: quotes.step, values: quotes.values },
+    // Reading aloud, and stopping it. See speech.js.
+    speech: { say: speech.say, control: speech.control },
     // Whose game is on screen in the Gameplay layouts, and whether the layout on stream shows the players at all.
     remotePlayers: {
       putOnScreen: (words) => remotePlayers.putOnScreen(words),
@@ -458,6 +483,7 @@ export function initEngine(platformServices) {
     // {random.user}: somebody who has been talking lately. See chatters.js.
     chatters: { pick: (exclude) => chatters.pick(exclude) },
   };
+  connectValues(services);
   // A stand-in a test hands over (webFetch, chatters) wins over the real one.
   for (const key of ['webFetch', 'chatters']) if (platformServices[key]) services[key] = platformServices[key];
 
@@ -568,6 +594,8 @@ export function initEngine(platformServices) {
   initAvatarCache();
   userThemes.initUserThemes();
   twitchExtras.initTwitchExtras();
+  adBreaks.initAdBreaks();
+  twitchRewards.initTwitchRewards();
 
   // Profiles are initialised last: it snapshots and rewrites whole
   // collections, so every one of them has to exist first. The writers are
@@ -725,6 +753,8 @@ export function initEngine(platformServices) {
     questions.js.
   */
   questionsModule.initQuestions({ twitch: services.twitch, discord: services.discord });
+  songRequests.initSongRequests({ spotify: services.spotify });
+  speech.initSpeech();
 
   bus.on(EVENTS.CHANNEL, onChannel);
 
@@ -738,6 +768,8 @@ export function initEngine(platformServices) {
     onChat(chat).catch((err) => log.warn(`command from Discord failed: ${err.message}`));
   });
   bus.on(EVENTS.EVENT, onEvent);
+  // A goal on a bar or a layout getting to its number (goals.js).
+  goals.initGoals(() => ({ bars: [db.omnibar.get(), ...(db.omnibars.get() || [])], layouts: db.layouts.get() || [], stream: currentStream() }));
   bus.on(EVENTS.TRIGGER, (event) => { runTriggered(event).catch((err) => log.warn(`${event?.type} actions failed: ${err.message}`)); });
 
   /*
@@ -1091,6 +1123,7 @@ function changeOmnibarSlot(slotId, change) {
     }
   }
   if (!next) return null;
+  goals.check();
 
   // Reaches every surface, so the bar on stream changes as it lands.
   bus.emit(EVENTS.CONFIG, { key, value: next });
@@ -1200,6 +1233,11 @@ async function onChat(chat) {
     return;
   }
 
+  const bill = pointsUse.charge(command, chat, hit.trigger);
+  if (!bill.ok) {
+    log.debug(`"${hit.trigger}" costs more points than ${chat.user} has`);
+    return;
+  }
   cooldowns.mark(command, user);
 
   const ctx = buildContext({
@@ -1220,6 +1258,10 @@ async function onChat(chat) {
   for (const action of linked) {
     await runSteps(action.actions, ctx, services, runFor(action));
   }
+  // A song request that found nothing does not cost them the wait, unless something else came of it: a sound could be played over and over.
+  if (ctx.noSong && !ctx.happened) cooldowns.forgive(command, user);
+  // Nor the points it cost, nor when their message was not read aloud or a step failed: unless something else came of it.
+  if (cameToNothing(ctx)) pointsUse.refund(bill, chat, hit.trigger, Boolean(ctx.noSongSaid || ctx.raidSaid || ctx.quoteSaid || ctx.refused === 'told'));
 }
 
 /*
@@ -1328,9 +1370,11 @@ async function runTriggered(event) {
 
   log.info(`${event.type} by ${event.user} -> ${matching.length} action(s)`);
   for (const action of matching) {
-    await runSteps(action.actions, ctx, services, runFor(action));
+    await runOnce(event.type, action, () => runSteps(action.actions, ctx, services, runFor(action)));
   }
 }
+
+const plainly = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 /** Trigger-specific narrowing, ported 1:1 from the V2 browser engine. */
 function passesFilter(action, event) {
@@ -1364,6 +1408,11 @@ function passesFilter(action, event) {
   } else if (event.type === 'layout_changed' && cfg.layoutId) {
     if (cfg.layoutId !== event.data?.layoutId) return false;
   }
+
+  // One goal rather than any; a step of the plan whose words have these in them, capitals and accents aside.
+  if (event.type === 'goal_reached' && cfg.goalId && !event.data?.goalIds?.includes(cfg.goalId)) return false;
+  if (event.type === 'points_game_won' && cfg.game && cfg.game !== event.data?.game) return false;
+  if (event.type === 'plan_step_started' && String(cfg.stepText || '').trim() && !plainly(event.data?.step).includes(plainly(cfg.stepText))) return false;
 
   if (event.type === 'countdown_finished' && cfg.timerId) {
     if (cfg.timerId !== event.data?.timer) return false;
@@ -1430,8 +1479,11 @@ export function snapshot() {
     ...pixelAvatars.snapshot(),
     ...userThemes.snapshot(),
     ...twitchExtras.snapshot(),
+    ...adBreaks.snapshot(),
+    ...twitchRewards.snapshot(),
     stopwatch: stopwatch.getState(),
     counters: counters.getCounters(),
+    counterList: counters.getList(),
     recentChat: db.recentChat.get().map(withKeptFace),
     streamTags: tags.getTags(),
     tagOutputs: tags.getOutputs(),
@@ -1457,6 +1509,8 @@ export function importConfig(bundle) {
   // leaned on the shared one — and that shared chat, restored with them, fills them out.
   if (chatBehind(db.layouts.get())) db.layouts.set(withWholeChat(db.layouts.get(), db.chat.get()));
   profiles.rewriteSaved('overlays', 'layouts', (layouts) => (chatBehind(layouts) ? withWholeChat(layouts, db.chat.get()) : layouts));
+  // The goals in it are where things stand.
+  goals.learnFrom(() => goals.check());
   return result;
 }
 
@@ -1641,6 +1695,7 @@ export const store = {
   setOmnibar(next) {
     const clean = cleanOmnibar(next);
     db.omnibar.set(clean);
+    goals.check();
     return clean;
   },
 
@@ -1719,6 +1774,7 @@ export const store = {
         return { id, name, kind, ...config };
       });
     db.omnibars.set(clean);
+    goals.check();
     return clean;
   },
 
@@ -1903,6 +1959,7 @@ export const store = {
     const before = db.layouts.get();
     const clean = normaliseLayouts(incoming);
     db.layouts.set(clean);
+    goals.check();
     // A source slot moved on the live layout: OBS follows the editor. And if
     // the live layout is gone, another takes its place before this returns.
     omnilayer.layoutsSaved(before, clean);
@@ -1959,8 +2016,9 @@ export const store = {
     return stopwatch.control(op, value);
   },
 
-  /** Change a count from the dashboard: `{ name, op, value }`, as the step does. */
+  /** Change a count from the dashboard, `{ name, op, value }` as the step does; or the counts there are: op create, edit or remove. */
   counter(payload) {
+    if (['create', 'edit', 'remove'].includes(payload?.op)) return counters.editCounters(payload.op, payload);
     const done = counters.changeCounter(payload?.name || 'deaths', payload?.op || 'add', payload?.value ?? '');
     if (!done) throw refusal('no_counter', `no count called ${payload?.name}`);
     return counters.getCounters();
@@ -1980,6 +2038,11 @@ export const store = {
   /** The Twitch extras: their settings, a shoutout, a clip, a marker, the schedule, a test Hype Train. */
   twitchExtras(payload) {
     return twitchExtras.control(payload);
+  },
+
+  /** The channel's point rewards, and what viewers redeemed of them. */
+  twitchRewards(payload) {
+    return twitchRewards.control(payload);
   },
 
   /** The PNGtuber microphone: its settings, or keep its level coming for the meter. */
@@ -2136,10 +2199,11 @@ export async function runDockBuiltin(id) {
     await services.spotify.control(builtin.op);
     return { ok: true };
   }
-  if (builtin.category === 'deaths') {
+  if (builtin.category === 'deaths' || builtin.category === 'counter') {
     // One more, one fewer or back to none. Taking one away from none says so.
-    const done = counters.changeCounter('deaths', builtin.op);
-    if (done && done.value === done.before && builtin.op !== 'reset') throw refusal('deaths_unchanged', 'the count is already at none');
+    const done = counters.changeCounter(builtin.counter || 'deaths', builtin.op);
+    if (!done) throw refusal('no_counter', `no count called ${builtin.counter}`);
+    if (done.value === done.before && builtin.op !== 'reset') throw refusal('deaths_unchanged', 'the count is already at none');
     return { ok: true };
   }
   if (builtin.category === 'countdown') {
@@ -2204,6 +2268,7 @@ export async function runDockBuiltin(id) {
   }
   if (builtin.category === 'twitch') {
     // A clip or a marker needs the stream live, and the button says when it is not.
+    if (builtin.op === 'ads_snooze') return adBreaks.control({ op: 'ads_snooze' });
     const result = builtin.op === 'clip' ? await twitchExtras.clip({ post: true }) : await twitchExtras.marker('');
     if (!result.ok) throw refusal(result.code, result.error, result.vars);
     return result;
@@ -2212,6 +2277,15 @@ export async function runDockBuiltin(id) {
     // Skip says so when nothing is on screen; pause and resume are one button.
     return controlAlerts(builtin.op);
   }
+  if (builtin.category === 'obs') {
+    // The recording. Nothing to pause is said, rather than a press that seems to have worked.
+    const did = await services.obs.record(builtin.op);
+    if (!did) throw refusal('obs_not_recording', 'OBS is not recording');
+    return { did };
+  }
+  // Any of them, on the quotes layers.
+  if (builtin.category === 'quotes') return quotes.control({ op: builtin.op });
+  if (builtin.category === 'speech') return speech.control({ op: builtin.op });
   if (builtin.category === 'droidcam') {
     // Through the same connection as the DroidCam step; a phone that does not answer says why (platforms/droidcam.js).
     if (!services.droidcam?.control) throw refusal('droidcam_no_address', 'DroidCam: no address set — add the phone on the Connections screen');
@@ -2260,9 +2334,13 @@ export async function runDockAction(actionId) {
   return { ok: true, name: action.name };
 }
 
+/** Nothing came of an action somebody paid points for: a song not found, a message not read, a step that failed or refused, and nothing else done. */
+const cameToNothing = (ctx) => Boolean((ctx.noSong || ctx.notRead || ctx.failed || ctx.refused) && !ctx.happened);
+
 /**
  * Run an action for a viewer — a points-shop reward they bought: {user} is
  * them and {message} what they typed with it, as if a command had fired it.
+ * `nothing` when nothing came of it, for their points to go back.
  */
 export async function runActionFor(actionId, { name, id, avatar, platform = 'system', isSub = false, isMod = false, input = '' } = {}) {
   const action = db.actions.get().find((a) => a.id === actionId);
@@ -2278,7 +2356,7 @@ export async function runActionFor(actionId, { name, id, avatar, platform = 'sys
   });
   log.info(`"${action.name}" for ${name}`);
   await runSteps(action.actions, ctx, services, runFor(action));
-  return { ok: true, name: action.name };
+  return { ok: true, name: action.name, nothing: cameToNothing(ctx) };
 }
 
 /** The Waiting list's two buttons: run a Later step now, or let it go. */

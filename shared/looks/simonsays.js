@@ -1095,6 +1095,88 @@ const look =
 [data-board-podium="first"] [data-board="place"] { color: var(--color); opacity: 1 !important; }`,
       },
       {
+        id: 'simonsays-counter',
+        layerType: 'counter',
+        name: 'Counter tile',
+        hint: 'Black with a hairline and the colour down the left, the name small and spaced out, the number large in the colour.',
+        css: `:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --ink: #ffffff; /* The name */
+  --line: #ffffff24; /* The hairline */
+}
+
+[data-count="frame"] {
+  background: var(--ground) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line), inset 6px 0 0 var(--color);
+}
+
+[data-count="name"] { color: var(--ink); opacity: .7; letter-spacing: .14em; }
+[data-count="number"] { color: var(--color) !important; }
+[data-count-changed="true"] { box-shadow: inset 0 0 0 2px var(--color), inset 6px 0 0 var(--color); }`,
+      },
+      {
+        id: 'simonsays-quote',
+        layerType: 'quote',
+        name: 'Quoted line',
+        hint: 'Black with a hairline and a bar of the colour down the left, the words in white and who said it small and spaced out in the colour.',
+        css: `@keyframes ssQuoteIn { from { opacity: 0; transform: translateX(-3cqw); } }
+
+:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff24; /* The hairline */
+}
+
+[data-quote="frame"] {
+  background: var(--ground) !important;
+  border-radius: 0 !important;
+  border-left: 6px solid var(--color);
+  box-shadow: inset 0 0 0 1px var(--line);
+  animation: ssQuoteIn .45s cubic-bezier(.2,.8,.2,1);
+}
+[data-quote="foot"] { text-transform: uppercase; letter-spacing: .12em; }
+[data-quote="by"] { color: var(--color) !important; }`,
+      },
+      {
+        id: 'simonsays-adbreak',
+        layerType: 'adbreak',
+        name: 'Ad countdown',
+        hint: 'Black with a hairline, the time large in the colour and a square bar under it that runs out.',
+        css: `:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff24; /* The hairline */
+}
+
+[data-ads="frame"] {
+  background: var(--ground) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+[data-ads="title"] { letter-spacing: .12em; }
+[data-ads="time"] { color: var(--color) !important; }
+[data-ads="track"] { border-radius: 0 !important; }
+[data-ads="fill"] { border-radius: 0 !important; background: var(--color) !important; }`,
+      },
+      {
+        id: 'simonsays-credits',
+        layerType: 'credits',
+        name: 'Rolling credits',
+        hint: 'Clean white names on nothing, the headings small and spaced out in the colour with a hairline under each.',
+        css: `:scope {
+  --color: var(--overlay-accent, #ffffff); /* Headings and first line */
+  --ink: #ffffff; /* The names */
+  --line: #ffffff33; /* The hairlines */
+}
+
+[data-credits="title"], [data-credits="heading"] { color: var(--color) !important; }
+[data-credits="heading"] { letter-spacing: .24em !important; padding-bottom: .7em; border-bottom: 1px solid var(--line); }
+[data-credits="name"], [data-credits="ending"] { color: var(--ink); }
+[data-credits="name"] { text-shadow: 0 2px 10px #000000b3; }`,
+      },
+      {
         id: 'simonsays-giveaway',
         layerType: 'giveaway',
         name: 'Giveaway card',

@@ -21,6 +21,7 @@ import { collection } from '../core/store.js';
 import { bus, EVENTS, normaliseEvent } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
+import { saidName } from '../core/said-name.js';
 import * as leveling from '../leveling/index.js';
 import * as discord from '../platforms/discord.js';
 import * as twitch from '../platforms/twitch.js';
@@ -29,6 +30,7 @@ import * as commands from './commands.js';
 import * as sessions from './stream-sessions.js';
 import * as history from './viewer-history.js';
 import { readMoney } from '../../shared/viewer-events.js';
+import { cleanGames, DEFAULT_GAMES } from '../../shared/points-games.js';
 
 const log = createLogger('points');
 
@@ -57,6 +59,8 @@ export const DEFAULT_POINTS = {
   /** The words chat uses, and whether YouTube is answered (each answer spends YouTube's daily allowance). */
   words: { balance: '!puntos', shop: '!tienda', redeem: '!canjear', give: '!darpuntos' },
   youtube: true,
+  /** Betting, duels and the heist (points-games.js): each off until it is turned on. */
+  games: DEFAULT_GAMES,
   shop: [],
   /** The shop's message in Discord, with a button for each reward. */
   discord: { channelId: '', messageId: '' },
@@ -110,6 +114,7 @@ export function cleanPoints(incoming, before = DEFAULT_POINTS) {
   const c = { ...before, ...(incoming && typeof incoming === 'object' ? incoming : {}) };
   const e = { ...DEFAULT_POINTS.earn, ...before.earn, ...(c.earn || {}) };
   const w = { ...DEFAULT_POINTS.words, ...before.words, ...(c.words || {}) };
+  const words = Object.fromEntries(Object.entries(DEFAULT_POINTS.words).map(([k, def]) => [k, word(w[k], def)]));
   return {
     enabled: c.enabled !== false,
     name: String(c.name ?? '').trim().slice(0, 24) || DEFAULT_POINTS.name,
@@ -127,13 +132,9 @@ export function cleanPoints(incoming, before = DEFAULT_POINTS) {
       perDiamond: num(e.perDiamond, 0, 10_000, DEFAULT_POINTS.earn.perDiamond),
       superChat: num(e.superChat, 0, 1_000_000, DEFAULT_POINTS.earn.superChat),
     },
-    words: {
-      balance: word(w.balance, DEFAULT_POINTS.words.balance),
-      shop: word(w.shop, DEFAULT_POINTS.words.shop),
-      redeem: word(w.redeem, DEFAULT_POINTS.words.redeem),
-      give: word(w.give, DEFAULT_POINTS.words.give),
-    },
+    words,
     youtube: c.youtube !== false,
+    games: cleanGames(c.games, before.games, Object.values(words)),
     shop: (Array.isArray(c.shop) ? c.shop : []).slice(0, MAX_ITEMS).map(cleanItem),
     discord: {
       channelId: /^\d{5,25}$/.test(String(c.discord?.channelId || '')) ? String(c.discord.channelId) : '',
@@ -144,7 +145,7 @@ export function cleanPoints(incoming, before = DEFAULT_POINTS) {
 
 export const getPoints = () => cleanPoints(store?.get().settings || {}, DEFAULT_POINTS);
 const balances = () => store.get().balances;
-export const balanceOf = (uid) => balances()[uid] || 0;
+export const balanceOf = (uid) => store?.get().balances[uid] || 0;
 
 function publish() {
   bus.emit(EVENTS.CONFIG, { key: 'pointsSettings', value: getPoints() });
@@ -222,7 +223,13 @@ export function pointsFor(e, cfg = getPoints()) {
 
 function onEvent(e) {
   const cfg = getPoints();
-  if (!cfg.enabled || !e?.data?.userId || e.data.fromBulk) return;
+  if (!cfg.enabled || !e?.data || e.data.fromBulk) return;
+  // One sub given on its own: the points are the giver's, as a bundle's are.
+  if (e.type === 'twitch_sub' && e.data.giftedById) {
+    add(leveling.personFor('twitch', e.data.giftedById, e.data.giftedBy, ''), cfg.earn.sub, 'twitch_sub_gift', { name: e.data.giftedBy });
+    return;
+  }
+  if (!e.data.userId) return;
   const pts = pointsFor(e, cfg);
   if (!pts) return;
   const uid = leveling.personFor(e.platform, e.data.userId, e.user, e.avatar);
@@ -254,7 +261,7 @@ export function itemSaid(cfg, words) {
  * Spend points on a reward. Answers what happened: ok with the balance left,
  * or why not — off, gone, offline (only while live), input (words wanted),
  * broke, cooldown (and how long), limit (enough for this stream), failed.
- * If the action cannot run, the points come back.
+ * If the action cannot run, or nothing comes of it, the points come back.
  */
 export async function redeem(uid, itemId, { input = '', platform = 'system', name = '', userId = '', avatar = '', isSub = false } = {}, now = Date.now()) {
   const cfg = getPoints();
@@ -276,10 +283,15 @@ export async function redeem(uid, itemId, { input = '', platform = 'system', nam
   add(uid, -item.cost, `🛒 ${item.name}`, { now: true, name: who });
   store.update((v) => ({ ...v, used: { ...(v.used || {}), [item.id]: { at: now, stream: live?.id || '', count: thisStream + 1 } } }));
   try {
-    if (item.actionId) await engine.runActionFor(item.actionId, { name: who, id: userId, avatar, platform, isSub, input: words });
+    const ran = item.actionId ? await engine.runActionFor(item.actionId, { name: who, id: userId, avatar, platform, isSub, input: words }) : null;
+    if (ran?.nothing) throw new Error('nothing came of its action');
   } catch (err) {
     add(uid, item.cost, `↩ ${item.name}`, { now: true, name: who });
-    store.update((v) => ({ ...v, used: { ...(v.used || {}), [item.id]: used } }));
+    // Somebody else may have bought it while this one ran: only this one is taken off.
+    store.update((v) => {
+      const last = v.used?.[item.id] || {};
+      return { ...v, used: { ...(v.used || {}), [item.id]: last.at === now ? used : { ...last, count: Math.max(0, (last.count || 0) - 1) } } };
+    });
     log.warn(`${item.name} for ${who} did not run: ${err.message}`);
     return { ok: false, why: 'failed', item };
   }
@@ -332,6 +344,23 @@ function reply(chat, text) {
   Promise.resolve(send(text, chat)).catch((err) => log.debug(`could not answer on ${chat.platform}: ${err.message}`));
 }
 
+const unitOf = (cfg = getPoints()) => `${cfg.emoji ? `${cfg.emoji} ` : ''}${cfg.name}`;
+/** A command, or a step, they have not enough for: said once every ten seconds to each, however often they try. */
+export function tellShort(chat, trigger, cost, balance) {
+  const key = `${chat.platform}:${chat.user}:short`;
+  if (Date.now() - (asked.get(key) || 0) < PERSON_EVERY_MS) return;
+  asked.set(key, Date.now());
+  const me = nameFor(chat.platform, chat.user);
+  reply(chat, trigger ? `${me}: ${trigger} cuesta ${fmt(cost)} ${unitOf()} y tienes ${fmt(balance)}.` : `${me}: necesitas ${fmt(cost)} ${unitOf()} y tienes ${fmt(balance)}.`);
+}
+/** Points given back for a command that came to nothing. */
+export const tellBack = (chat, trigger) => reply(chat, `${nameFor(chat.platform, chat.user)}: ${trigger} no funcionó; te devolví los ${getPoints().name}.`);
+/** A name nobody has chatted under, or none at all. */
+export const tellUnknown = (chat, name, trigger = '') => reply(chat, name
+  ? `${nameFor(chat.platform, saidName(name))} todavía no tiene ${getPoints().name}.`
+  : `${nameFor(chat.platform, chat.user)}: falta el nombre${trigger ? `: ${trigger} @nombre` : ''}.`);
+export const tellNoNumber = (chat) => reply(chat, `${nameFor(chat.platform, chat.user)}: ¿cuántos ${getPoints().name}? Tiene que ser un número entero mayor que 0.`);
+
 /** "!puntos", "!tienda", "!canjear …", and a moderator's "!darpuntos @name 100". */
 function answerChat(chat, uid) {
   const cfg = getPoints();
@@ -353,7 +382,7 @@ function answerChat(chat, uid) {
   if (which === 'balance') {
     const named = rest.join(' ');
     const other = named ? leveling.findByName(named) : null;
-    if (named && !other) return reply(chat, `${nameFor(chat.platform, named.replace(/^@/, ''))} todavía no tiene ${cfg.name}.`);
+    if (named && !other) return reply(chat, `${nameFor(chat.platform, saidName(named))} todavía no tiene ${cfg.name}.`);
     const who = other ? nameFor(chat.platform, other.username) : me;
     return reply(chat, `${who}: ${fmt(balanceOf(other?.id || uid))} ${unit}`);
   }

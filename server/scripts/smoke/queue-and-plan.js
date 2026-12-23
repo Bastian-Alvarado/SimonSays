@@ -359,7 +359,7 @@ test('the top bar is for phones, where it is the only way out', () => {
   const app = fs.readFileSync(new URL('../../web/App.tsx', SCRIPT_URL), 'utf8');
   const bar = app.slice(app.indexOf('sticky top-0 z-40 h-16') - 120, app.indexOf('sticky top-0 z-40 h-16') + 60);
   assert.ok(/md:hidden/.test(bar), 'the bar is back on desktop, costing 64px on every screen');
-  assert.ok(/aria-label="Open Menu"/.test(app), 'the phone has no way to open the menu');
+  assert.ok(/setIsMobileMenuOpen\(true\)\} className="md:hidden[^>]*aria-label=\{t\.uiOpenMenu/.test(app), 'the phone has no way to open the menu');
   // And the page below it reclaims that height only where the bar is gone.
   assert.ok(/h-\[calc\(100dvh-4rem\)\] md:h-dvh/.test(app),
     'the page still reserves room for a bar that is no longer there');

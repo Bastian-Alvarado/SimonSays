@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 AND LicenseRef-Commons-Clause-1.0
 */
 
-export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'points' | 'streams' | 'requests' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators';
+export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'counters' | 'points' | 'streams' | 'requests' | 'songs' | 'quotes' | 'speech' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators' | 'community-page';
 
 /** One button on the Dock Actions surface. */
 export interface DockButton {
@@ -63,6 +63,13 @@ export interface Command {
   userCooldown?: number;   // Seconds
   /** Runs when typed in Discord. On unless turned off. */
   discord?: boolean;
+  /** What it does, for viewers: said on the community page. */
+  about?: string;
+  /** On the community page's list of commands. On unless turned off. */
+  page?: boolean;
+  /** What it takes from whoever uses it, in points; 0 is free. And whether moderators are let off it. */
+  cost?: number;
+  costFreeMods?: boolean;
 }
 
 // --- Chat Types ---
@@ -598,6 +605,10 @@ export type TriggerType =
   | 'spotify_track_change' | 'spotify_played' | 'spotify_paused'
   // The app's own stream tools: the countdown reaching zero, a poll closing, somebody levelling up.
   | 'countdown_finished' | 'poll_closed' | 'level_up'
+  // Moments of the app's own (server/engine/moments.js): only actions, never alerts.
+  | 'giveaway_opened' | 'question_asked' | 'game_requested' | 'plan_step_started' | 'goal_reached' | 'points_game_won' | 'heist_started'
+  // Twitch's ads (server/engine/ad-breaks.js).
+  | 'ad_soon' | 'ad_started' | 'ad_ended'
   // An action that repeats every so many minutes (server/engine/repeat.js).
   | 'timer_interval'
   // An action on a calendar: set days, a set time (server/engine/repeat.js).
@@ -606,6 +617,8 @@ export type TriggerType =
   | 'giveaway_winner'
   // Somebody spending points in the shop (server/engine/points.js).
   | 'points_redeem'
+  // Somebody earning an achievement of the community page (server/engine/community-announce.js).
+  | 'badge_earned'
   // Chat going wild on every platform at once (server/engine/highlights.js): only actions.
   | 'chat_highlight'
   // The Discord call on the Voice call screen: only actions, never alerts.
@@ -651,6 +664,12 @@ export interface ActionTrigger {
     discordId?: string;
     people?: number;
     quietSeconds?: number;
+    /** A goal reached: this one rather than any ("slot id" or "layout id/layer uid"). */
+    goalId?: string;
+    /** A step of the plan started: only when its name has these words. */
+    stepText?: string;
+    /** For points_game_won: only this game (bet, duel, heist), or any when empty. */
+    game?: string;
   };
 }
 
@@ -695,6 +714,11 @@ export type ActionStepType =
   | 'twitch_chat_mode'
   | 'twitch_clip'
   | 'twitch_marker'
+  // Raiding somebody, or calling the raid off while it counts down.
+  | 'twitch_start_raid'
+  // Ads put off or run; a channel point reward settled or changed.
+  | 'twitch_ads'
+  | 'twitch_reward'
   | 'youtube_set_title'
   | 'youtube_set_description'
   | 'youtube_toggle_category'
@@ -709,6 +733,8 @@ export type ActionStepType =
   | 'obs_set_mute'
   | 'obs_save_replay'
   | 'obs_stop_stream'
+  | 'obs_start_stream'
+  | 'obs_record'
   | 'obs_set_browser_url'
   | 'obs_set_transform'
   | 'discord_webhook'
@@ -727,6 +753,12 @@ export type ActionStepType =
   // A sound file played where alert sounds play; a web address asked, its answer kept as {response}.
   | 'play_sound'
   | 'web_request'
+  // Stops what is being read aloud, or turns reading off and on (server/engine/speech.js).
+  | 'speech_control'
+  // Shows a quote, or keeps one (server/engine/quotes.js).
+  | 'quote'
+  // Gives somebody points, or takes them (server/engine/points-use.js).
+  | 'points_change'
   | 'browser_tts'; // NEW: Text to Speech
 
 export interface SingleCondition {
@@ -756,7 +788,7 @@ export interface ActionStep {
     action?: string;
     /** Avatar: dress up — an outfit or a hat, and for how many minutes. */
     // An avatar_dress step's outfit or hat; a twitch_moderate step's timeout, ban, unban or delete.
-    what?: 'outfit' | 'hat' | 'timeout' | 'ban' | 'unban' | 'delete';
+    what?: 'outfit' | 'hat' | 'warn' | 'timeout' | 'ban' | 'unban' | 'delete';
     // A twitch_moderate step's reason, and whether a twitch_chat_mode step switches its mode on.
     reason?: string;
     on?: boolean;
@@ -782,6 +814,8 @@ export interface ActionStep {
     /** goal_change: set the number, move it by the amount, or read the sign to decide. */
     goalMode?: 'auto' | 'set' | 'add' | 'subtract';
     /** The Deaths step: by what is typed, or always one way. */
+    /** Which counter a "Counter: change" step changes; deaths when it says none. */
+    counter?: string;
     deathsOp?: 'auto' | 'add' | 'subtract' | 'set' | 'reset';
     /** The Countdown step: what to do, and for start, which saved countdown (empty is the one set up now). */
     countdownOp?: 'start' | 'toggle' | 'pause' | 'resume' | 'add' | 'reset';
@@ -847,6 +881,30 @@ export interface ActionStep {
     mode?: 'after' | 'streamEnd' | 'slow' | 'emote' | 'followers' | 'subscribers';
     amount?: number;
     unit?: 'seconds' | 'minutes' | 'hours' | 'days';
+    /** twitch_start_raid: begin one, or call it off while it counts down. */
+    raidOp?: 'start' | 'cancel';
+    /** twitch_ads: put the next ones off, or run some now, for so many seconds. */
+    adOp?: 'snooze' | 'run';
+    adSeconds?: number;
+    /** twitch_reward: settle what set the action off, or change one of the rewards SimonSays made (rewardId). */
+    rewardOp?: 'done' | 'refund' | 'pause' | 'resume' | 'on' | 'off' | 'cost';
+    rewardId?: string;
+    rewardCost?: string;
+    /** speech_control: stop this one, stop them all, pause, resume, or turn reading aloud off, on, or over. */
+    speechOp?: 'skip' | 'clear' | 'pause' | 'resume' | 'pause_toggle' | 'off' | 'on' | 'toggle';
+    /** quote: show one (its number, some of its words, or nothing for any), or keep what was said and who said it; on the overlays or not. */
+    quoteOp?: 'show' | 'add';
+    quoteWhich?: string;
+    quoteText?: string;
+    quoteBy?: string;
+    quoteOnStream?: boolean;
+    /** obs_record: what to do with the recording. */
+    recordOp?: 'start' | 'stop' | 'toggle' | 'pause' | 'resume' | 'pause_toggle';
+    /** points_change: give or take, how many, whose (empty: whoever set it off), and what to do when they have not enough. */
+    pointsOp?: 'give' | 'take';
+    pointsAmount?: string;
+    pointsWho?: string;
+    pointsShort?: 'stop' | 'all' | 'go';
     /** play_sound: the file, and how loud (0-1). */
     soundUrl?: string;
     soundVolume?: number;
@@ -900,7 +958,7 @@ export type AlertType =
   | 'discord_message'
   | 'discord_join' | 'discord_boost'
   | 'spotify_track_change' | 'spotify_played' | 'spotify_paused'
-  | 'level_up' | 'giveaway_winner' | 'points_redeem';
+  | 'level_up' | 'giveaway_winner' | 'points_redeem' | 'badge_earned';
 
 /** A number an alert variation can test against the event that fired it. */
 export interface AlertCondition {

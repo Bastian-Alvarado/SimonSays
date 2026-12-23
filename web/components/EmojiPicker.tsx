@@ -20,13 +20,15 @@ interface EmojiPickerProps {
     onSelect: (emoji: string) => void;
     onClose: () => void;
     customEmojis?: any[];
+    t: any;
 }
 
 export const EmojiPicker: React.FC<EmojiPickerProps> = ({ 
     style, 
     onSelect, 
     onClose, 
-    customEmojis 
+    customEmojis,
+    t,
 }) => {
     const [category, setCategory] = useState<string>("Smileys");
 
@@ -37,7 +39,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
             onMouseDown={(e) => e.stopPropagation()} // Prevent closing when clicking inside
         >
             <div className="flex justify-between items-center pb-2 border-b border-zinc-800 shrink-0">
-                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Select Emoji</span>
+                <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">{t.uiSelectEmoji || 'Select Emoji'}</span>
                 <button onClick={onClose} className="text-zinc-500 hover:text-white"><X size={14} /></button>
             </div>
 

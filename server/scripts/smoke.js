@@ -98,9 +98,16 @@ await import('./smoke/dock-plan-add.js');
 await import('./smoke/run-screen.js');
 await import('./smoke/who-is-on.js');
 await import('./smoke/questions.js');
+await import('./smoke/song-requests.js');
+await import('./smoke/speech.js');
+await import('./smoke/points-actions.js');
+await import('./smoke/points-games.js');
+await import('./smoke/obs-outputs.js');
 await import('./smoke/refusals.js');
 await import('./smoke/polls.js');
 await import('./smoke/deaths.js');
+await import('./smoke/counters.js');
+await import('./smoke/duplicate-action.js');
 await import('./smoke/countdown-steps.js');
 await import('./smoke/omnilayer.js');
 await import('./smoke/scene-types.js');
@@ -134,6 +141,22 @@ await import('./smoke/layout-templates.js');
 await import('./smoke/layout-share.js');
 // A new install's first-run setup.
 await import('./smoke/first-run.js');
+// The community page: a program of its own, started and tried for real.
+await import('./smoke/community.js');
+// New achievements, told in chat while live.
+await import('./smoke/community-announce.js');
+// The last stream, on the community page.
+await import('./smoke/community-recap.js');
+// Moments of the app's own that set actions off.
+await import('./smoke/app-moments.js');
+await import('./smoke/bans-and-words.js');
+await import('./smoke/credits.js');
+// Twitch's ads and channel point rewards, each on a stand-in Twitch.
+await import('./smoke/ad-breaks.js');
+await import('./smoke/twitch-rewards.js');
+// Quotes; and warning somebody in chat before a timeout.
+await import('./smoke/quotes.js');
+await import('./smoke/chat-warnings.js');
 // Automatic backups, and putting one back.
 await import('./smoke/auto-backups.js');
 // Its own server and sockets, switched on and off again within the file.

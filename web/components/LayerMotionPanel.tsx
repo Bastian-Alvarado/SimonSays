@@ -83,7 +83,7 @@ export const LayerMotionPanel = ({ layer, patch, t }: Props) => {
                 value={layer.animateSpeed ?? 100}
                 onChange={(e) => patch({ animateSpeed: Number(e.target.value) })}
                 onDoubleClick={() => patch({ animateSpeed: 100 })}
-                title="Double-click to reset"
+                title={t.uiDoubleClickToReset || 'Double-click to reset'}
                 className="w-full accent-current-accent"
               />
             </label>

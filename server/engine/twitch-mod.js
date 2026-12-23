@@ -23,6 +23,7 @@ import { bus, EVENTS } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import * as twitch from '../platforms/twitch.js';
+import * as warnings from './chat-warnings.js';
 
 const log = createLogger('twitch-mod');
 
@@ -31,6 +32,7 @@ export const SCOPE = {
   ban: 'moderator:manage:banned_users',
   timeout: 'moderator:manage:banned_users',
   unban: 'moderator:manage:banned_users',
+  warn: 'moderator:manage:warnings',
   delete: 'moderator:manage:chat_messages',
   chatSettings: 'moderator:manage:chat_settings',
   automod: 'moderator:manage:automod',
@@ -77,7 +79,7 @@ export async function control(identity, payload = {}) {
   const op = payload.op;
   const userId = String(payload.userId || '');
   // Never the channel itself, which Twitch would refuse anyway, with less to say.
-  if (['ban', 'timeout', 'unban'].includes(op) && userId && userId === String(twitch.getCredentials().userId)) {
+  if (['ban', 'timeout', 'unban', 'warn'].includes(op) && userId && userId === String(twitch.getCredentials().userId)) {
     throw refusal('mod_not_streamer', 'the streamer cannot be moderated');
   }
   const by = identity?.login || '';
@@ -91,6 +93,15 @@ export async function control(identity, payload = {}) {
     case 'unban':
       if (!userId) throw refusal('unknown_request', 'nobody named');
       return twitch.unbanUser(userId, { as: asFor(identity, SCOPE.unban) });
+    case 'warn':
+      return warnings.warn({ userId, name: String(payload.login || ''), reason: payload.reason, by, as: asFor(identity, SCOPE.warn), asTimeout: asFor(identity, SCOPE.timeout) });
+    // How many somebody has had; looking is not on the record.
+    case 'warnings':
+      return { list: warnings.warningsOf(userId) };
+    case 'warn-forget':
+      return warnings.forget(userId);
+    case 'warn-settings':
+      return warnings.setSettings(payload.settings);
     case 'delete':
       return twitch.deleteChatMessage(String(payload.msgId || ''), { as: asFor(identity, SCOPE.delete) });
     case 'get-chat-settings':
@@ -132,7 +143,8 @@ export async function step(cfg, ctx) {
     await twitch.updateChatSettings(patch);
     return;
   }
-  const name = String(cfg.targetName || '').trim().replace(/^@/, '').split(/\s+/)[0];
+  const [first, ...rest] = String(cfg.targetName || '').trim().replace(/^@/, '').split(/\s+/);
+  const name = first;
   if (!name) return;
   let id = '';
   if (ctx?.user?.platform === 'twitch' && ctx.user.id && String(ctx.user.name || '').toLowerCase() === name.toLowerCase()) id = String(ctx.user.id);
@@ -140,6 +152,9 @@ export async function step(cfg, ctx) {
   if (!id) { log.warn(`moderation step: nobody called "${name}" on Twitch`); return; }
   if (id === String(twitch.getCredentials().userId)) return;
   if (what === 'unban') await twitch.unbanUser(id);
+  // Given by whoever asked for it; a step that warns whoever set it off was asked for by nobody.
+  // With no reason of its own, what was written after the name: "!aviso @ana sin spoilers".
+  else if (what === 'warn') await warnings.warn({ userId: id, name, reason: cfg.reason || rest.join(' '), by: String(ctx?.user?.name || '').toLowerCase() === name.toLowerCase() ? '' : ctx?.user?.name || '' });
   else if (what === 'ban') await twitch.banUser(id, { reason: String(cfg.reason || '').slice(0, 500) });
   else await twitch.banUser(id, { seconds: Math.min(MAX_TIMEOUT, Math.max(1, Math.round(Number(cfg.seconds) || 600))), reason: String(cfg.reason || '').slice(0, 500) });
 }

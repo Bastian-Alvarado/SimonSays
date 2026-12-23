@@ -23,6 +23,7 @@ import { AlertOverlay, ALERT_ANIMATIONS_IN, ALERT_ANIMATIONS_OUT } from '../Aler
 import { StylesheetPanel } from '../StylesheetPanel';
 import { AutoColourRow } from '../AutoSwatch';
 import { VariablePicker } from '../VariablePicker';
+import type { CounterDef } from '../CounterLayer';
 import { Button } from '../Button';
 import { refusalWords, fill } from '../../words';
 import { says } from '../../../shared/platforms.js';
@@ -105,6 +106,7 @@ const TYPE_GROUPS: { group: string; types: { type: AlertType; label: string; sam
       { type: 'level_up', label: 'Levelled up', sample: '¡{user} subió al nivel {event.level}!' },
       { type: 'giveaway_winner', label: 'Won the giveaway', sample: '¡{user} ganó {event.prize}!' },
       { type: 'points_redeem', label: 'Spent points in the shop', sample: '{user} canjeó {event.item}' },
+      { type: 'badge_earned', label: 'Earned an achievement', sample: '¡{user} consiguió un logro: {event.badge}!' },
     ],
   },
   {
@@ -213,6 +215,8 @@ const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title
 );
 
 interface AlertsViewProps {
+  /** The streamer's counters, for the list of what a caption can say. */
+  counters?: CounterDef[];
   alerts: AlertConfig[];
   saveAlert: (a: AlertConfig) => void;
   deleteAlert: (id: string) => void;
@@ -234,7 +238,7 @@ interface AlertsViewProps {
 }
 
 export const AlertsView: React.FC<AlertsViewProps> = ({
-  alerts, saveAlert, deleteAlert, testAlert, alertGate, alertControl, assets = [], uploadAsset, refreshAssets,
+  counters, alerts, saveAlert, deleteAlert, testAlert, alertGate, alertControl, assets = [], uploadAsset, refreshAssets,
   rewards = [], fetchRewards, activeTheme, t,
 }) => {
   // What the last press of Skip, Pause or Clear said, when it refused (nothing on screen to skip).
@@ -713,6 +717,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     onClose={() => setShowPicker(false)}
                     triggerType={draft.type}
                     triggerLabel={typeLabel(t, draft.type)}
+                    counters={counters}
                     t={t}
                   />
                   <button

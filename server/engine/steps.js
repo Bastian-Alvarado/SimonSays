@@ -17,6 +17,8 @@
 
 import { evaluate } from './conditions.js';
 import { interpolate, nowPlayingVars } from './variables.js';
+import { giveValues } from './run-values.js';
+import { changeStep as changePoints } from './points-use.js';
 import { createLogger } from '../core/logger.js';
 import { bus, EVENTS } from '../core/bus.js';
 import { pickLine } from '../../shared/pick-line.js';
@@ -90,6 +92,15 @@ export function stepTarget(step) {
   return parts.length ? ` (${parts.join(', ')})` : '';
 }
 
+/*
+  Steps that are not what a viewer paid points for: the ones that decide, and
+  words in chat. A command whose song was not found, whose message was not read
+  or whose step failed gives its points back only when nothing else came of it
+  (engine/index.js): a sound that played was had. The two that can come to
+  nothing without failing say so themselves.
+*/
+const NOTHING_YET = new Set(['condition', 'trigger_action', 'wait', 'stop', 'repeat', 'random_pick', 'random_choice', 'web_request', 'points_change', 'twitch_chat', 'discord_send', 'discord_webhook', 'browser_tts', 'spotify_control']);
+
 /**
  * @param {Array} steps
  * @param {object} ctx      evaluation context from buildContext()
@@ -98,6 +109,8 @@ export function stepTarget(step) {
  */
 export async function runSteps(steps, ctx, services, runState = { depth: 0, visited: new Set() }) {
   if (!Array.isArray(steps)) return;
+  // {user.points}, {user.level}, whether a stream is on, and the rest (run-values.js).
+  giveValues(ctx, services);
   // `{plan.current}` and the rest, present in every action the way the Spotify
   // ones are, so a message can say where the plan is without moving it.
   if (ctx && ctx.plan === undefined && services?.plan?.vars) ctx.plan = services.plan.vars();
@@ -110,7 +123,9 @@ export async function runSteps(steps, ctx, services, runState = { depth: 0, visi
     if (runState.stopped) return;
     try {
       await runStep(step, ctx, services, runState);
+      if (ctx && !NOTHING_YET.has(step.type)) ctx.happened = true;
     } catch (err) {
+      if (ctx) ctx.failed = true;
       log.error(`step "${step?.type}"${stepTarget(step)} failed:`, err);
     }
   }
@@ -185,8 +200,21 @@ export function chatDestination(sendTo, ctx) {
   return ['youtube', 'both'].includes(sendTo) ? sendTo : 'twitch';
 }
 
+/*
+  A song request that added nothing (no song typed, none found, too long, over
+  their limit: song-requests.js whyNot) leaves the steps after it with no song to name: "Rita asked for
+  by". A chat line that names the song says what went wrong instead, and
+  anything else that names it is not run. Lines that do not name it are as they were.
+*/
+const NAMES_THE_SONG = /\{spotify\.queued/;
+const SAYS_THE_SONG = new Set(['twitch_chat', 'discord_send', 'discord_webhook', 'browser_tts', 'omnibar_set', 'text_layer_set']);
 async function runStep(step, ctx, services, runState) {
-  const cfg = step.config || {};
+  let cfg = step.config || {};
+  if (ctx?.noSong && SAYS_THE_SONG.has(step.type) && NAMES_THE_SONG.test(JSON.stringify(cfg))) {
+    if (step.type !== 'twitch_chat') return;
+    ctx.noSongSaid = ctx.noSong;
+    cfg = { ...cfg, message: '@{user} {noSongSaid}' };
+  }
   const { twitch, obs, discord, spotify, youtube, actions, omnibar, questions, players, poll, giveaway, run, plan, layouts, timer, avatar } = services;
 
   switch (step.type) {
@@ -226,6 +254,8 @@ async function runStep(step, ctx, services, runState) {
         onWait: runState.onWait,
       };
       await runSteps(target.actions, ctx, services, nextState);
+      // A raid or a stream that would not start in there ends this one too: its next step may be the one that ends the stream.
+      if (nextState.broke) runState.stopped = runState.broke = true;
       return;
     }
 
@@ -241,6 +271,11 @@ async function runStep(step, ctx, services, runState) {
     // The rest of the action does not run. Mostly inside a Condition: not a mod, say so and stop.
     case 'stop':
       runState.stopped = true;
+      return;
+
+    // Points given to somebody or taken; with not enough to take, the action may end here (points-use.js).
+    case 'points_change':
+      if (changePoints(cfg, ctx)) runState.stopped = true;
       return;
 
     /*
@@ -453,6 +488,21 @@ async function runStep(step, ctx, services, runState) {
       if (!(await obs.stopStream())) log.info('stop streaming: OBS was not streaming');
       return;
 
+    // Goes on once OBS is sending it. One that would not start ends the action: what follows is for a stream that is on.
+    case 'obs_start_stream':
+      runState.onWait?.();
+      try {
+        if (!(await obs.startStream())) log.info('start streaming: OBS was streaming already');
+      } catch (err) {
+        runState.stopped = runState.broke = true;
+        throw err;
+      }
+      return;
+
+    case 'obs_record':
+      await obs.record(['start', 'stop', 'toggle', 'pause', 'resume', 'pause_toggle'].includes(cfg.recordOp) ? cfg.recordOp : 'toggle');
+      return;
+
     case 'obs_set_browser_url':
       await obs.setBrowserUrl(cfg.sourceName, interpolate(cfg.browserUrl, ctx));
       return;
@@ -502,22 +552,34 @@ async function runStep(step, ctx, services, runState) {
       const op = cfg.spotifyOperation;
 
       if (op === 'queue') {
-        const queued = await spotify.queue(interpolate(cfg.spotifyUri, ctx));
+        const { songs } = services;
+        const u = ctx.user || {};
+        let queued = null;
+        ctx.noSong = '';
+        try {
+          queued = await songs.request(interpolate(cfg.spotifyUri, ctx), { id: u.id, name: u.name, platform: u.platform, avatar: u.avatar }, { free: Boolean(u.isMod || u.isBroadcaster || !u.platform || u.platform === 'system') });
+        } catch (err) {
+          ctx.noSong = songs.whyNot(err, ctx.command?.trigger);
+          log.info(err.message);
+        }
         // Steps share one context, so a later chat step in the same action can
         // name what was added — the point of V2's {spotify.queuedTrack}.
         if (queued) {
+          ctx.happened = true;
           ctx.spotify = {
             ...(ctx.spotify || {}),
             queuedTrack: queued.name,
             queuedArtist: queued.artist,
             queuedAlbum: queued.album,
             queuedUrl: queued.url,
+            queuedPosition: queued.position,
           };
         }
         return;
       }
 
       await spotify.control(op);
+      ctx.happened = true;
 
       // After a skip the next step usually announces the new track, so wait for
       // Spotify to actually switch before letting it run.
@@ -649,13 +711,80 @@ async function runStep(step, ctx, services, runState) {
     }
 
     /*
+      Sending everybody to somebody else's stream ("!raid {input}"), or calling
+      it off while Twitch counts down. {raid.name}, {raid.link} and {raid.game}
+      are for the steps after. One that did not start ends the action: what
+      follows says goodbye and may well end the stream. Asked for in chat, the
+      reason is said there.
+    */
+    case 'twitch_start_raid': {
+      const off = cfg.raidOp === 'cancel';
+      const asked = off ? '' : flat(interpolate(cfg.target ?? '{input}', ctx));
+      const r = (off ? await services.twitchExtras?.cancelRaid?.() : await services.twitchExtras?.raid?.(asked)) || { ok: false, why: 'failed', error: 'Twitch is not here' };
+      ctx.raid = { ok: r.ok, name: r.name || '', link: r.link || '', game: r.game || '' };
+      if (r.ok) return;
+      // None to call off is as good as called off; any other failure has the raid still counting down.
+      if (!off || r.why !== 'none') runState.stopped = runState.broke = true;
+      if (ctx.command || ctx.chatId) {
+        ctx.raidSaid = services.twitchExtras?.whyNotRaid?.(r, ctx.command?.trigger) || '';
+        if (ctx.raidSaid) await runStep({ type: 'twitch_chat', config: { message: '@{user} {raidSaid}', sendTo: 'origin' } }, ctx, services, runState).catch((err) => log.debug(`could not say why: ${err.message}`));
+      }
+      throw new Error(r.error);
+    }
+
+    // Twitch's ads: the next ones five minutes later, or some now. Asked for in chat, why not is said there.
+    case 'twitch_ads': {
+      const r = (cfg.adOp === 'run' ? await services.twitchAds?.run?.(cfg.adSeconds) : await services.twitchAds?.snooze?.()) || { ok: false, why: 'failed', error: 'Twitch is not here' };
+      if (r.ok) return;
+      if (ctx.command || ctx.chatId) {
+        ctx.adSaid = services.twitchAds?.whyNot?.(r.why) || '';
+        if (ctx.adSaid) await runStep({ type: 'twitch_chat', config: { message: '@{user} {adSaid}', sendTo: 'origin' } }, ctx, services, runState).catch((err) => log.debug(`could not say why: ${err.message}`));
+      }
+      throw new Error(r.error);
+    }
+
+    // A quote shown or kept (quotes.js), and there for the steps after as {quote.text} and the rest.
+    case 'quote': {
+      const { quotes } = services;
+      ctx.quote = quotes.values(null);
+      try {
+        ctx.quote = quotes.values(quotes.step({
+          op: cfg.quoteOp || 'show',
+          which: flat(interpolate(cfg.quoteWhich ?? '{input}', ctx)),
+          text: flat(interpolate(cfg.quoteText ?? '{input}', ctx)),
+          by: flat(interpolate(cfg.quoteBy ?? '', ctx)),
+          onStream: cfg.quoteOnStream !== false,
+          addedBy: ctx.user?.name,
+        }));
+      } catch (err) {
+        // Asked for in chat, why not is said there.
+        ctx.quoteSaid = { no_quote: 'no encuentro esa cita.', quote_empty: 'falta lo que se dijo.', quote_limit: 'ya no caben más citas.' }[err.code] || '';
+        if (ctx.quoteSaid && (ctx.command || ctx.chatId)) await runStep({ type: 'twitch_chat', config: { message: '@{user} {quoteSaid}', sendTo: 'origin' } }, ctx, services, runState).catch((e) => log.debug(`could not say why: ${e.message}`));
+        throw err;
+      }
+      return;
+    }
+
+    /*
+      Channel point rewards SimonSays made: the redemption that set this off
+      marked done or given back, or a reward paused, hidden, or at another cost.
+    */
+    case 'twitch_reward': {
+      const what = cfg.rewardOp || 'refund';
+      if (what === 'done' || what === 'refund') { await services.twitchRewards?.settle?.(ctx.event, what === 'done'); return; }
+      if (!cfg.rewardId) throw new Error('no reward chosen');
+      await services.twitchRewards?.change?.(cfg.rewardId, what, flat(interpolate(cfg.rewardCost ?? '', ctx)).replace(/[,.\s]/g, ''));
+      return;
+    }
+
+    /*
       Moderating from an action, through the channel's login
       (engine/twitch-mod.js): time out, ban or unban somebody by name —
       "{user}" is whoever set it off, "{input}" whoever they named — delete
       the message that set it off, or switch one of the chat's modes.
     */
     case 'twitch_moderate':
-      await services.twitchMod?.step?.({ ...cfg, what: cfg.what || 'timeout', targetName: flat(interpolate(cfg.target ?? '{user}', ctx)) }, ctx);
+      await services.twitchMod?.step?.({ ...cfg, what: cfg.what || 'timeout', targetName: flat(interpolate(cfg.target ?? '{user}', ctx)), reason: flat(interpolate(cfg.reason ?? '', ctx)) }, ctx);
       return;
 
     case 'twitch_chat_mode':
@@ -797,14 +926,15 @@ async function runStep(step, ctx, services, runState) {
     }
 
     /*
-      The deaths count. {input} by default, so "!muerte" on its own is one more,
-      "!muerte -1" takes one back and "!muerte 5" sets it. Afterwards {deaths}
-      is the count, for a chat step after this one: "💀 {deaths}".
+      A counter's number; deaths for a step saved before there were others.
+      {input} by default, so "!muerte" on its own is one more, "!muerte -1"
+      takes one back and "!muerte 5" sets it. {deaths}, or {counter.<id>}, is
+      the count for a chat step after this one (run-values.js).
     */
     case 'deaths_change': {
       if (!services.counters?.change) return;
-      const done = services.counters.change('deaths', cfg.deathsOp || 'auto', interpolate(cfg.value ?? '{input}', ctx));
-      if (done) ctx.deaths = done.value;
+      const which = cfg.counter || 'deaths';
+      if (!services.counters.change(which, cfg.deathsOp || 'auto', interpolate(cfg.value ?? '{input}', ctx))) log.warn(`no counter called ${which}: it was deleted`);
       return;
     }
 
@@ -882,45 +1012,26 @@ async function runStep(step, ctx, services, runState) {
 
     // ---------- Device (browser-only capability) ----------
     case 'browser_tts': {
-      const text = interpolate(pickLine(cfg.ttsText || cfg.message), ctx);
-      if (!text) return;
-
-      // The voice name only means something to the provider that is speaking.
-      // A Gemini voice ("Puck") is not a browser voiceURI, so a fallback must
-      // drop it and let the surface use its default rather than warning about
-      // a voice it could never have.
-      const speakInBrowser = (voiceURI) => bus.emit(EVENTS.DEVICE, {
-        kind: 'play_tts',
-        text,
+      // In line behind whatever is being read, cut and checked (speech.js). A Gemini voice is made here and the page only plays it.
+      const line = pickLine(cfg.ttsText || cfg.message);
+      const became = await services.speech.say({
+        render: (c) => interpolate(line, c),
+        provider: cfg.ttsProvider,
+        voice: cfg.ttsVoice,
         rate: cfg.ttsRate ?? 1,
         pitch: cfg.ttsPitch ?? 1,
         volume: cfg.ttsVolume ?? 1,
-        voiceURI,
-      });
+        synthesise: services.tts?.synthesise,
+      }, ctx);
+      // Their own words, not read: a command that cost points gives them back (engine/index.js).
+      if (['reading', 'waiting'].includes(became)) ctx.happened = true;
+      else if (/\{(input|message|command\.args)/.test(line)) ctx.notRead = became;
+      return;
+    }
 
-      if (cfg.ttsProvider === 'gemini') {
-        // Gemini synthesis happens server-side; the browser only plays the
-        // resulting audio, so this still works with zero UI tabs open as long
-        // as one playback surface (dock/overlay) is connected.
-        const audioBase64 = await services.tts.synthesise(text, cfg.ttsVoice);
-        if (audioBase64) {
-          bus.emit(EVENTS.DEVICE, { kind: 'play_audio', audioBase64, rate: cfg.ttsRate ?? 1 });
-          return;
-        }
-
-        // Synthesis failed — no key, a quota refusal, a network blip, or the
-        // pinned model having been retired (every Gemini TTS model is a
-        // preview build, so that is a question of when).
-        //
-        // This used to return here, which meant TTS simply went silent
-        // mid-stream with one line in a log nobody is watching. Speaking in a
-        // different voice is a far better failure than not speaking at all.
-        log.warn('Gemini speech failed — falling back to the browser voice for this message');
-        speakInBrowser(undefined);
-        return;
-      }
-
-      speakInBrowser(cfg.ttsVoice);
+    case 'speech_control': {
+      const op = ['skip', 'clear', 'pause', 'resume', 'pause_toggle', 'on', 'off', 'toggle'].includes(cfg.speechOp) ? cfg.speechOp : 'skip';
+      await services.speech.control({ op });
       return;
     }
 

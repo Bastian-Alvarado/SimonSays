@@ -311,6 +311,27 @@ function onChat(chat) {
   publishSoon({ ...s, voters: { ...s.voters, [who]: { option, platform } } });
 }
 
+/**
+ * A vote from the community page, by somebody signed in: the same rules as
+ * one typed in chat, and the same person whichever way they vote. Answers
+ * { ok } or { ok: false, why }: closed, bad (no such answer), already.
+ */
+export function castVote({ platform, userId } = {}, option) {
+  const s = state.get();
+  if (s.mode !== 'open' || (s.endsAt && Date.now() >= s.endsAt)) return { ok: false, why: 'closed' };
+  if (!Number.isInteger(option) || option < 0 || option >= s.options.length) return { ok: false, why: 'bad' };
+  if (!platform || !userId) return { ok: false, why: 'closed' };
+  const who = `${platform}:${userId}`;
+  const before = s.voters[who];
+  if (before && before.option === option) return { ok: true };
+  if (before && !s.rules.change) return { ok: false, why: 'already' };
+  publishSoon({ ...s, voters: { ...s.voters, [who]: { option, platform } } });
+  return { ok: true };
+}
+
+/** Which answer somebody chose in the poll that is up, or null. */
+export const voteOf = ({ platform, userId } = {}) => (platform && userId ? state?.get().voters?.[`${platform}:${userId}`]?.option ?? null : null);
+
 /** `d.twitch.say` tells chat about the poll. Passed in, so the tests can listen. */
 export function initPolls(d = {}) {
   deps = d;

@@ -163,6 +163,7 @@ export async function disconnect() {
   clearTimeout(reconnectTimer);
   itemIdCache.clear();
   videoCache = null;
+  if (obs) outputsUnheard();
   obsState = emptyState();
   if (obs) {
     obs.removeAllListeners();
@@ -182,11 +183,60 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => connect().catch(() => {}), delay);
 }
 
+/** Whether the stream and the recording are on, as last heard: what a "stopped" is told apart by. */
+const on = { stream: false, record: false };
+/** Said to be stopping, and not yet to have stopped. */
+const stopping = { stream: false, record: false };
+
+/**
+ * What an OBS output event means. OBS sends one for every step of the way —
+ * starting, stopping, reconnecting, paused — with outputActive false on all of
+ * those, so it is its state that says: a stream about to start has not
+ * stopped, nor has one reconnecting, and a paused recording is still one.
+ * `event` is 'started' or 'stopped' the one time it is so. A start that failed
+ * ends in "stopped" with nothing ever on: that is no stream ended.
+ */
+export function outputChange({ outputActive, outputState }, was) {
+  const state = String(outputState || '').replace('OBS_WEBSOCKET_OUTPUT_', '') || (outputActive ? 'STARTED' : 'STOPPED');
+  const active = state === 'STOPPED' ? false : ['STARTED', 'RECONNECTING', 'RECONNECTED', 'PAUSED', 'RESUMED'].includes(state) || was;
+  return { state, active, event: state === 'STARTED' ? 'started' : state === 'STOPPED' && was ? 'stopped' : '' };
+}
+
+function outputChanged(kind, payload) {
+  const { state, active, event } = outputChange(payload, on[kind]);
+  on[kind] = active;
+  stopping[kind] = state === 'STOPPING';
+  obsState[kind === 'stream' ? 'streamStatus' : 'recordingStatus'] = { active };
+  bus.emit('obs:output', { kind, state });
+  bus.emit(EVENTS.STATUS, { platform: 'obs', status, error: null, ...obsState });
+  if (event) {
+    bus.emit(EVENTS.EVENT, normaliseEvent({
+      type: `obs_${kind === 'stream' ? 'stream' : 'recording'}_${event}`, platform: 'obs', user: 'OBS', data: {},
+    }));
+  }
+}
+
+/**
+ * OBS cannot be heard any more. One it had said was stopping has stopped:
+ * closing OBS while live cuts it off before it says so. Any other is not
+ * known, and is asked for again on connecting.
+ */
+function outputsUnheard() {
+  for (const kind of ['stream', 'record']) {
+    if (stopping[kind]) outputChanged(kind, { outputActive: false });
+    on[kind] = false;
+  }
+}
+
+/** For the tests: the events as OBS sends them, and the connection going. */
+export const _test = { outputChanged, outputsUnheard };
+
 function wireEvents() {
   obs.on('InputVolumeMeters', ({ inputs }) => bus.emit('obs:meters', inputs));
 
   obs.on('ConnectionClosed', () => {
     log.warn('connection closed');
+    outputsUnheard();
     setStatus('disconnected');
     itemIdCache.clear();
     videoCache = null;
@@ -202,23 +252,8 @@ function wireEvents() {
     }));
   });
 
-  obs.on('StreamStateChanged', ({ outputActive }) => {
-    obsState.streamStatus = { active: Boolean(outputActive) };
-    bus.emit(EVENTS.STATUS, { platform: 'obs', status, error: null, ...obsState });
-    bus.emit(EVENTS.EVENT, normaliseEvent({
-      type: outputActive ? 'obs_stream_started' : 'obs_stream_stopped',
-      platform: 'obs', user: 'OBS', data: {},
-    }));
-  });
-
-  obs.on('RecordStateChanged', ({ outputActive }) => {
-    obsState.recordingStatus = { active: Boolean(outputActive) };
-    bus.emit(EVENTS.STATUS, { platform: 'obs', status, error: null, ...obsState });
-    bus.emit(EVENTS.EVENT, normaliseEvent({
-      type: outputActive ? 'obs_recording_started' : 'obs_recording_stopped',
-      platform: 'obs', user: 'OBS', data: {},
-    }));
-  });
+  obs.on('StreamStateChanged', (payload) => outputChanged('stream', payload));
+  obs.on('RecordStateChanged', (payload) => outputChanged('record', payload));
 
   // A transition finishing, and a media source reaching its end: what a switch with a stinger waits for.
   obs.on('SceneTransitionEnded', ({ transitionName }) => bus.emit('obs:transition-ended', transitionName));
@@ -268,6 +303,10 @@ async function refreshState() {
   for (const r of results) {
     if (r.status === 'rejected') log.debug('OBS state query failed:', r.reason?.message);
   }
+
+  // On, if OBS says so; off is for its "stopped" to say, or that would have nothing to have stopped.
+  on.stream ||= next.streamStatus.active;
+  on.record ||= next.recordingStatus.active;
 
   obsState = next;
   bus.emit(EVENTS.STATUS, { platform: 'obs', status, error: null, ...obsState });
@@ -466,6 +505,65 @@ export async function stopStream() {
   if (!outputActive) return false;
   await o.call('StopStream');
   return true;
+}
+
+/** How long OBS has to say it has done it. */
+export const OUTPUT_WAIT = { streamMs: 20_000, recordMs: 8_000, pauseMs: 3_000 };
+
+/** Ask OBS for something, and whether it then said one of `good` happened: false if it said one of `bad`, or nothing. */
+async function askOutput(kind, ask, good, bad, ms) {
+  let state = '';
+  const told = heard('obs:output', (e) => {
+    if (e.kind !== kind || !(good.includes(e.state) || bad.includes(e.state))) return false;
+    state = e.state;
+    return true;
+  }, ms);
+  await ask();
+  await told;
+  return good.includes(state);
+}
+
+/**
+ * Start the stream, unless one is going. Answers whether it started one, once
+ * OBS is sending it: OBS says yes to the request before it has tried, and what
+ * comes after in the action is for a stream that is on.
+ */
+export async function startStream(o = ensure()) {
+  const { outputActive } = await o.call('GetStreamStatus');
+  if (outputActive) return false;
+  if (!(await askOutput('stream', () => o.call('StartStream'), ['STARTED'], ['STOPPED'], OUTPUT_WAIT.streamMs))) {
+    throw refusal('obs_stream_no_start', 'OBS did not start the stream: it may be asking something, or have no stream key');
+  }
+  return true;
+}
+
+/**
+ * The recording: 'start', 'stop', 'toggle' (one or the other), 'pause',
+ * 'resume' or 'pause_toggle'. Asked of OBS as it stands now. Answers what it
+ * did — 'started', 'stopped', 'paused', 'resumed' — or '' when there was
+ * nothing to do. Starting one that is paused goes on with it.
+ */
+export async function record(op, o = ensure()) {
+  const { outputActive, outputPaused } = await o.call('GetRecordStatus');
+  const does = op === 'toggle' ? (outputActive ? 'stop' : 'start') : op === 'pause_toggle' ? (outputPaused ? 'resume' : 'pause') : op;
+  if (does === 'stop') {
+    if (!outputActive) return '';
+    if (!(await askOutput('record', () => o.call('StopRecord'), ['STOPPED'], [], OUTPUT_WAIT.recordMs))) throw refusal('obs_record_no_stop', 'OBS did not say the recording stopped');
+    return 'stopped';
+  }
+  if (does === 'pause') {
+    if (!outputActive || outputPaused) return '';
+    // OBS says yes, and does nothing, when the recording shares the stream's encoder.
+    if (!(await askOutput('record', () => o.call('PauseRecord'), ['PAUSED'], ['STOPPED'], OUTPUT_WAIT.pauseMs))) throw refusal('obs_record_no_pause', 'OBS did not pause: it cannot when the recording uses the same encoder as the stream');
+    return 'paused';
+  }
+  if (outputActive && outputPaused) {
+    if (!(await askOutput('record', () => o.call('ResumeRecord'), ['RESUMED'], ['STOPPED'], OUTPUT_WAIT.pauseMs))) throw refusal('obs_record_no_resume', 'OBS did not resume the recording');
+    return 'resumed';
+  }
+  if (does !== 'start' || outputActive) return '';
+  if (!(await askOutput('record', () => o.call('StartRecord'), ['STARTED'], ['STOPPED'], OUTPUT_WAIT.recordMs))) throw refusal('obs_record_no_start', 'OBS did not start recording: check the recording folder and the free space');
+  return 'started';
 }
 
 /**
@@ -687,11 +785,12 @@ export const service = {
   // A stinger that lives in OBS, for Omnilayer: played from the top, and its end.
   playMedia, mediaEnded,
   toggleSourceVisible, toggleFilter, toggleMuted,
-  setVolumeDb, setMuted, saveReplayBuffer, stopStream, setBrowserUrl, setTransform, setMetersWanted,
+  setVolumeDb, setMuted, saveReplayBuffer, stopStream, startStream, record, setBrowserUrl, setTransform, setMetersWanted,
   placeSource, videoSize, sceneSources, currentScene, isConnected,
   // The vertical canvas, for Omnilayer: which canvases there are, their scenes, and hiding inside one.
   canvases, canvasScenes, setSourceVisibleIn,
   setBrowserSettings, ensureBrowserSource, inputMuted, reloadBrowser,
   // Whether OBS is sending the stream: what a repeating action waits for when Twitch cannot say.
   isStreaming: () => Boolean(obsState.streamStatus?.active),
+  isRecording: () => Boolean(obsState.recordingStatus?.active),
 };

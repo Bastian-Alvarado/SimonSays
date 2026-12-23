@@ -25,36 +25,38 @@
  */
 export const OVERLAY_VARS = [
   // --- counts ---------------------------------------------------------------
-  { name: 'followers', label: 'Follower count', get: (s) => s.stats?.twitchFollowers },
-  { name: 'subs', label: 'Subscriber count', get: (s) => s.stats?.twitchSubs },
-  { name: 'viewers', label: 'Viewers now', get: (s) => s.stats?.twitchViewers },
-  { name: 'youtubeViewers', label: 'YouTube viewers now', get: (s) => (s.stats?.youtubeLive ? s.stats?.youtubeViewers : undefined) },
-  { name: 'tiktokLikes', label: 'TikTok likes', get: (s) => s.stats?.tiktokLikes },
+  { name: 'followers', label: 'Follower count', es: 'Cantidad de seguidores', get: (s) => s.stats?.twitchFollowers },
+  { name: 'subs', label: 'Subscriber count', es: 'Cantidad de suscriptores', get: (s) => s.stats?.twitchSubs },
+  { name: 'viewers', label: 'Viewers now', es: 'Espectadores ahora', get: (s) => s.stats?.twitchViewers },
+  { name: 'youtubeViewers', label: 'YouTube viewers now', es: 'Espectadores en YouTube ahora', get: (s) => (s.stats?.youtubeLive ? s.stats?.youtubeViewers : undefined) },
+  { name: 'tiktokLikes', label: 'TikTok likes', es: 'Likes de TikTok', get: (s) => s.stats?.tiktokLikes },
 
   // --- who did what last ----------------------------------------------------
-  { name: 'latestFollower', label: 'Latest follower', get: (s) => s.streamTags?.latestFollower?.user },
-  { name: 'latestSubscriber', label: 'Latest subscriber', get: (s) => s.streamTags?.latestSubscriber?.user },
-  { name: 'latestDonation', label: 'Latest donation (who)', get: (s) => s.streamTags?.latestDonation?.user },
-  { name: 'latestDonationAmount', label: 'Latest donation (how much)', get: (s) => s.streamTags?.latestDonation?.amount },
-  { name: 'topDonation', label: 'Biggest donation (who)', get: (s) => s.streamTags?.topDonation?.user },
-  { name: 'topDonationAmount', label: 'Biggest donation (how much)', get: (s) => s.streamTags?.topDonation?.amount },
-  { name: 'latestRaid', label: 'Latest raid', get: (s) => s.streamTags?.latestRaid?.user },
+  { name: 'latestFollower', label: 'Latest follower', es: 'Último seguidor', get: (s) => s.streamTags?.latestFollower?.user },
+  { name: 'latestSubscriber', label: 'Latest subscriber', es: 'Último suscriptor', get: (s) => s.streamTags?.latestSubscriber?.user },
+  { name: 'latestDonation', label: 'Latest donation (who)', es: 'Última donación (quién)', get: (s) => s.streamTags?.latestDonation?.user },
+  { name: 'latestDonationAmount', label: 'Latest donation (how much)', es: 'Última donación (cuánto)', get: (s) => s.streamTags?.latestDonation?.amount },
+  { name: 'topDonation', label: 'Biggest donation (who)', es: 'Donación más grande (quién)', get: (s) => s.streamTags?.topDonation?.user },
+  { name: 'topDonationAmount', label: 'Biggest donation (how much)', es: 'Donación más grande (cuánto)', get: (s) => s.streamTags?.topDonation?.amount },
+  { name: 'latestRaid', label: 'Latest raid', es: 'Última raid', get: (s) => s.streamTags?.latestRaid?.user },
 
   // --- what is playing ------------------------------------------------------
-  { name: 'nowPlaying', label: 'Song playing', get: (s) => s.spotifyTrack?.name },
-  { name: 'nowPlayingArtist', label: 'Song artist', get: (s) => s.spotifyTrack?.artist },
+  { name: 'nowPlaying', label: 'Song playing', es: 'Canción que suena', get: (s) => s.spotifyTrack?.name },
+  { name: 'nowPlayingArtist', label: 'Song artist', es: 'Artista de la canción', get: (s) => s.spotifyTrack?.artist },
+  // Empty for a song nobody asked for (engine/song-requests.js).
+  { name: 'songRequestedBy', label: 'Who asked for the song', es: 'Quién pidió la canción', get: (s) => s.spotifyTrack?.requestedBy },
 
   // --- what is being played -------------------------------------------------
-  { name: 'game', label: 'Game', get: (s) => s.run?.game },
-  { name: 'platform', label: 'Platform', get: (s) => s.run?.platform },
-  { name: 'gameYear', label: 'Year the game came out', get: (s) => s.run?.year },
-  { name: 'category', label: 'Category', get: (s) => s.run?.category },
-  { name: 'estimate', label: 'Estimate', get: (s) => s.run?.estimate },
-  { name: 'runner', label: 'Who is playing', get: (s) => s.run?.runner?.name },
-  { name: 'host', label: 'Who is hosting', get: (s) => s.run?.host?.name },
+  { name: 'game', label: 'Game', es: 'Juego', get: (s) => s.run?.game },
+  { name: 'platform', label: 'Platform', es: 'Plataforma', get: (s) => s.run?.platform },
+  { name: 'gameYear', label: 'Year the game came out', es: 'Año en que salió el juego', get: (s) => s.run?.year },
+  { name: 'category', label: 'Category', es: 'Categoría', get: (s) => s.run?.category },
+  { name: 'estimate', label: 'Estimate', es: 'Estimado', get: (s) => s.run?.estimate },
+  { name: 'runner', label: 'Who is playing', es: 'Quién juega', get: (s) => s.run?.runner?.name },
+  { name: 'host', label: 'Who is hosting', es: 'Quién presenta', get: (s) => s.run?.host?.name },
   {
     name: 'commentators',
-    label: 'Who is commentating',
+    label: 'Who is commentating', es: 'Quién comenta',
     // Joined here rather than offered as four variables: a line that reads
     // "con Ana, Bo y Cy" is the thing people write, and building it out of
     // {commentator1}{commentator2} means writing the commas by hand and
@@ -70,12 +72,12 @@ export const OVERLAY_VARS = [
   // --- what the stream is doing ---------------------------------------------
   {
     name: 'planNow',
-    label: 'Plan: happening now',
+    label: 'Plan: happening now', es: 'Plan: lo de ahora',
     get: (s) => (s.plan?.items || []).find((i) => i.id === s.plan?.currentId)?.text,
   },
   {
     name: 'planNext',
-    label: 'Plan: up next',
+    label: 'Plan: up next', es: 'Plan: a continuación',
     get: (s) => {
       const items = s.plan?.items || [];
       const at = items.findIndex((i) => i.id === s.plan?.currentId);
@@ -88,18 +90,18 @@ export const OVERLAY_VARS = [
     From the Players list: "7/15 crewmates" in a lobby, "4 left" in a game.
     Still in is everyone not out, ejected or dead.
   */
-  { name: 'playersIn', label: 'Players still in', get: (s) => (s.players?.items ? s.players.items.filter((p) => p.state === 'in').length : undefined) },
-  { name: 'playersTotal', label: 'Players on the list', get: (s) => (s.players?.items ? s.players.items.length : undefined) },
+  { name: 'playersIn', label: 'Players still in', es: 'Jugadores que siguen dentro', get: (s) => (s.players?.items ? s.players.items.filter((p) => p.state === 'in').length : undefined) },
+  { name: 'playersTotal', label: 'Players on the list', es: 'Jugadores en la lista', get: (s) => (s.players?.items ? s.players.items.length : undefined) },
 
   // --- the poll -------------------------------------------------------------
-  { name: 'pollQuestion', label: 'The poll question', get: (s) => (s.poll && s.poll.mode !== 'idle' ? s.poll.question : undefined) },
-  { name: 'pollVotes', label: 'Votes in the poll', get: (s) => (s.poll && s.poll.mode !== 'idle' ? s.poll.total : undefined) },
+  { name: 'pollQuestion', label: 'The poll question', es: 'La pregunta de la encuesta', get: (s) => (s.poll && s.poll.mode !== 'idle' ? s.poll.question : undefined) },
+  { name: 'pollVotes', label: 'Votes in the poll', es: 'Votos en la encuesta', get: (s) => (s.poll && s.poll.mode !== 'idle' ? s.poll.total : undefined) },
   /* A tie names every answer in it. */
-  { name: 'pollLeader', label: 'The answer winning the poll', get: (s) => (s.poll?.leaders?.length ? s.poll.leaders.map((i) => s.poll.options[i]).join(' / ') : undefined) },
+  { name: 'pollLeader', label: 'The answer winning the poll', es: 'La respuesta que va ganando la encuesta', get: (s) => (s.poll?.leaders?.length ? s.poll.leaders.map((i) => s.poll.options[i]).join(' / ') : undefined) },
 
   // --- the Discord call -----------------------------------------------------
-  { name: 'voiceCount', label: 'People in the Discord call', get: (s) => (s.voice?.channelId ? (s.voice.members || []).length : undefined) },
-  { name: 'voiceTalking', label: 'Who is talking in the Discord call', get: (s) => ((s.voice?.members || []).filter((m) => m.speaking).map((m) => m.name).join(', ') || undefined) },
+  { name: 'voiceCount', label: 'People in the Discord call', es: 'Personas en la llamada de Discord', get: (s) => (s.voice?.channelId ? (s.voice.members || []).length : undefined) },
+  { name: 'voiceTalking', label: 'Who is talking in the Discord call', es: 'Quién habla en la llamada de Discord', get: (s) => ((s.voice?.members || []).filter((m) => m.speaking).map((m) => m.name).join(', ') || undefined) },
 
   // --- the next stream, from the Twitch schedule ---------------------------
   /*
@@ -107,20 +109,20 @@ export const OVERLAY_VARS = [
     {time}. Empty while there is nothing on the schedule, so a line reading
     "Próximo stream: {nextStream}" shows its dash rather than a wrong date.
   */
-  { name: 'nextStream', label: 'Next stream: day and time', get: (s) => nextAt(s, (d) => d.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) },
-  { name: 'nextStreamDay', label: 'Next stream: the day', get: (s) => nextAt(s, (d) => d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })) },
-  { name: 'nextStreamTime', label: 'Next stream: the time', get: (s) => nextAt(s, (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) },
-  { name: 'nextStreamIn', label: 'Next stream: how long until', get: (s) => nextAt(s, (d) => untilWords(d)) },
-  { name: 'nextStreamTitle', label: 'Next stream: its title', get: (s) => s.twitchSchedule?.next?.title || undefined },
-  { name: 'nextStreamGame', label: 'Next stream: its game', get: (s) => s.twitchSchedule?.next?.category || undefined },
+  { name: 'nextStream', label: 'Next stream: day and time', es: 'Próximo stream: día y hora', get: (s) => nextAt(s, (d) => d.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) },
+  { name: 'nextStreamDay', label: 'Next stream: the day', es: 'Próximo stream: el día', get: (s) => nextAt(s, (d) => d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })) },
+  { name: 'nextStreamTime', label: 'Next stream: the time', es: 'Próximo stream: la hora', get: (s) => nextAt(s, (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) },
+  { name: 'nextStreamIn', label: 'Next stream: how long until', es: 'Próximo stream: cuánto falta', get: (s) => nextAt(s, (d) => untilWords(d)) },
+  { name: 'nextStreamTitle', label: 'Next stream: its title', es: 'Próximo stream: su título', get: (s) => s.twitchSchedule?.next?.title || undefined },
+  { name: 'nextStreamGame', label: 'Next stream: its game', es: 'Próximo stream: su juego', get: (s) => s.twitchSchedule?.next?.category || undefined },
 
   // --- counted by hand -------------------------------------------------------
-  // "MUERTES: {deaths}". Changed by the Deaths step, the deck's buttons or the Game screen.
-  { name: 'deaths', label: 'Deaths', get: (s) => s.counters?.deaths ?? 0 },
+  // "MUERTES: {deaths}". The streamer's other counters are {counter.<id>}, which fillTemplate reads itself.
+  { name: 'deaths', label: 'Deaths', es: 'Muertes', get: (s) => s.counters?.deaths ?? 0 },
 
   // --- the clock ------------------------------------------------------------
-  { name: 'time', label: 'Time now', get: () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
-  { name: 'date', label: "Today's date", get: () => new Date().toLocaleDateString() },
+  { name: 'time', label: 'Time now', es: 'Hora actual', get: () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+  { name: 'date', label: "Today's date", es: 'Fecha de hoy', get: () => new Date().toLocaleDateString() },
 ];
 
 /** The next stream's start as a Date, put into words by `say`, or nothing when there is none. */
@@ -155,7 +157,11 @@ const BY_NAME = new Map(OVERLAY_VARS.map((v) => [v.name, v]));
  * mistake, and an overlay reading "undefined" is worse than one reading "—".
  */
 export function fillTemplate(template, state, fallback = '—') {
-  return String(template ?? '').replace(/\{([a-zA-Z]+)\}/g, (whole, name) => {
+  return String(template ?? '').replace(/\{(counter\.[a-z0-9-]+|[a-zA-Z]+)\}/g, (whole, name) => {
+    if (name.startsWith('counter.')) {
+      const which = name.slice(8);
+      return Object.hasOwn(state?.counters || {}, which) ? Number(state.counters[which]).toLocaleString() : whole;
+    }
     const entry = BY_NAME.get(name);
     if (!entry) return whole;
     let value;

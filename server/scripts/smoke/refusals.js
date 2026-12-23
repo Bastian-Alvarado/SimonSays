@@ -32,7 +32,7 @@ const questions = await import('../../engine/questions.js');
 // ------------------------------------------------------------ every code has words
 
 test('every refusal the server can send has words in both languages', () => {
-  const sources = ['plan.js', 'people.js', 'questions.js', 'index.js', 'twitch-extras.js', 'pixel-avatars.js', 'welcome.js', 'announce.js', 'schedule-events.js', 'giveaway.js', 'discord-pages.js', 'viewer-history.js', 'points.js', 'highlights.js', 'live-dms.js', 'remote-players.js', 'game-requests.js', 'moderation.js', 'banner-text.js', 'discord-roles.js', 'role-sync.js', 'backup.js', 'updater.js'].map((f) => read(`../engine/${f}`)).join('\n')
+  const sources = ['plan.js', 'people.js', 'questions.js', 'index.js', 'twitch-extras.js', 'pixel-avatars.js', 'welcome.js', 'announce.js', 'schedule-events.js', 'giveaway.js', 'counters.js', 'discord-pages.js', 'viewer-history.js', 'points.js', 'highlights.js', 'live-dms.js', 'remote-players.js', 'game-requests.js', 'song-requests.js', 'speech.js', 'moderation.js', 'banner-text.js', 'discord-roles.js', 'role-sync.js', 'backup.js', 'updater.js', 'ad-breaks.js', 'twitch-rewards.js', 'quotes.js', 'chat-warnings.js'].map((f) => read(`../engine/${f}`)).join('\n')
     // And outside the engine: DroidCam, OBS, and the socket's own (secrets and imports from this computer only).
     + ['../platforms/droidcam.js', '../platforms/obs.js', '../api/ws.js'].map((f) => read(f)).join('\n');
   const codes = new Set([
@@ -48,6 +48,9 @@ test('every refusal the server can send has words in both languages', () => {
   // YouTube's, from posting in its chat: the dock's box says them.
   const youtubeSrc = read('../platforms/youtube.js');
   for (const m of youtubeSrc.matchAll(/refusal\('([a-z_]+)'/g)) codes.add(m[1]);
+  // Ads and rewards keep theirs by what Twitch refused.
+  for (const f of ['ad-breaks.js', 'twitch-rewards.js']) for (const m of read(`../engine/${f}`).match(/const REFUSED = \{([^}]*)\}/)[1].matchAll(/: '([a-z_]+)'/g)) codes.add(m[1]);
+  codes.add('twitch_failed');
   assert.ok(codes.size >= 25, `only ${codes.size} codes found — has the way they are written changed?`);
   for (const code of codes) assert.ok(bothLanguages(refusalKey(code)), `"${code}" (${refusalKey(code)}) is not in both languages`);
   // Nothing left in these that says no without a code.

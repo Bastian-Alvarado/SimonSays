@@ -531,7 +531,7 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                                      className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-medium text-white outline-none"
                                      disabled={!discordGuildId}
                                  >
-                                     <option value="">Select Channel...</option>
+                                     <option value="">{t.uiSelectChannel || 'Select Channel...'}</option>
                                      {channels.map(c => <option key={c.id} value={c.id}>#{c.name}</option>)}
                                  </select>
                              </div>

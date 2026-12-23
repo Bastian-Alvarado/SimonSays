@@ -37,6 +37,7 @@ import { formatLength, liveLength } from '../../shared/plan-format.js';
 import { sameGame } from '../../shared/run.js';
 import * as commands from './commands.js';
 import { refusal } from '../core/refusal.js';
+import { tell } from './moments.js';
 import { pickLine } from '../../shared/pick-line.js';
 
 const log = createLogger('plan');
@@ -379,6 +380,8 @@ function write(clean) {
     stepStarted(item, next).catch((err) => log.warn(`plan: ${err.message}`));
     // For whatever waits on a step: a game request is played when its step starts (game-requests.js).
     bus.emit('plan:step_started', item);
+    const at = next.items.indexOf(item);
+    if (item) tell('plan_step_started', { user: item.text, data: { step: item.text, note: item.note || '', number: at + 1, count: next.items.length, next: next.items[at + 1]?.text || '' } });
   }
   return next;
 }

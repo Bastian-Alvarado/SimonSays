@@ -38,14 +38,14 @@ export const PAGE_BLOCK_TYPES = ['banner', 'card', 'text', 'gap', 'links'];
  * counting by themselves.
  */
 export const PAGE_VARS = [
-  { name: 'live', label: 'Live or not, as a line' },
-  { name: 'liveSince', label: 'How long it has been on (Discord counts it up)' },
-  { name: 'streamTitle', label: "The stream's title, while live" },
-  { name: 'streamGame', label: "The stream's game, while live" },
-  { name: 'viewersAll', label: 'Viewers on every platform together, while live' },
-  { name: 'nextStreamAt', label: "Next stream, in each reader's own time" },
-  { name: 'nextStreamRelative', label: 'Next stream, as "in 2 days"' },
-  { name: 'twitchLink', label: 'Your Twitch link' },
+  { name: 'live', label: 'Live or not, as a line', es: 'En vivo o no, en una línea' },
+  { name: 'liveSince', label: 'How long it has been on (Discord counts it up)', es: 'Cuánto lleva en vivo (Discord lo va contando)' },
+  { name: 'streamTitle', label: "The stream's title, while live", es: 'Título del stream, mientras está en vivo' },
+  { name: 'streamGame', label: "The stream's game, while live", es: 'Juego del stream, mientras está en vivo' },
+  { name: 'viewersAll', label: 'Viewers on every platform together, while live', es: 'Espectadores de todas las plataformas juntas, en vivo' },
+  { name: 'nextStreamAt', label: "Next stream, in each reader's own time", es: 'Próximo stream, en la hora de cada quien' },
+  { name: 'nextStreamRelative', label: 'Next stream, as "in 2 days"', es: 'Próximo stream, como "en 2 días"' },
+  { name: 'twitchLink', label: 'Your Twitch link', es: 'Tu enlace de Twitch' },
 ];
 /** Every {name} a page fills in. */
 export const PAGE_VAR_NAMES = new Set([...OVERLAY_VARS.map((v) => v.name), ...PAGE_VARS.map((v) => v.name)]);
@@ -60,10 +60,10 @@ export function fillWords(text, state, values = {}) {
   return String(text ?? '').split('\n').map((line) => {
     let named = 0;
     let empty = 0;
-    const out = line.replace(/\{([a-zA-Z]+)\}/g, (whole, name) => {
+    const out = line.replace(/\{(counter\.[a-z0-9-]+|[a-zA-Z]+)\}/g, (whole, name) => {
       let value;
       if (Object.prototype.hasOwnProperty.call(values, name)) value = values[name];
-      else if (PAGE_VAR_NAMES.has(name)) value = fillTemplate(whole, state, '');
+      else if (PAGE_VAR_NAMES.has(name) || Object.hasOwn(state?.counters || {}, name.replace(/^counter\./, '') )) value = fillTemplate(whole, state, '');
       else return whole;
       named += 1;
       if (value === '' || value === null || value === undefined) { empty += 1; return ''; }

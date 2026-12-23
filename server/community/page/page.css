@@ -1,0 +1,145 @@
+/* Simon Systems look: flat zinc, cream windows, hard shadows, Chakra Petch. Fonts served with the page (SIL OFL, fonts/). */
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url(/fonts/chakra-petch.woff2) format("woff2"); }
+@font-face { font-family: "Montserrat"; font-weight: 500 900; font-display: swap; src: url(/fonts/montserrat.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400 600; font-display: swap; src: url(/fonts/jetbrains-mono.woff2) format("woff2"); }
+:root {
+  --zinc: #292929; --well: #1D1C1C; --cream: #F2EEE9; --stone: #B5AEA6; --void: #050505; --rose: #F43F5E; --mari: #F8B82A; --soft: #4a4643; --dim: #6f6863;
+  --body: "Montserrat", "Segoe UI", system-ui, sans-serif; --head: "Chakra Petch", "Montserrat", sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: var(--zinc); color: var(--cream); font: 500 16px/1.5 var(--body); -webkit-font-smoothing: antialiased;
+  background-image: radial-gradient(rgba(242, 238, 233, .07) 1px, transparent 1.2px); background-size: 16px 16px; }
+:focus-visible { outline: 3px solid var(--mari); outline-offset: 3px; }
+::selection { background: var(--rose); color: var(--cream); }
+p, h1, h2, ul, ol, dl, dd { margin: 0; }
+.page { width: 100%; max-width: 520px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
+.tag { font: 700 11px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--stone); }
+.tag::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; background: var(--rose); }
+.live { padding: 4px 7px 3px; background: #EB0400; color: #fff; font: 800 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; animation: live 1.2s steps(2, end) infinite; }
+.live::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; background: #fff; vertical-align: 1px; }
+@keyframes live { 50% { opacity: .6; } }
+h1 { margin-top: 18px; font: 700 clamp(28px, 9vw, 40px)/1.05 var(--head); text-transform: uppercase; overflow-wrap: anywhere; }
+.home { margin-left: auto; padding: 10px 0; color: var(--cream); font: 700 12px/1 var(--mono); text-decoration-color: var(--rose); text-underline-offset: 4px; }
+.note { margin-top: 8px; color: var(--stone); }
+
+.card { margin-top: 22px; background: var(--cream); color: var(--well); border: 2px solid var(--void); box-shadow: 6px 6px 0 var(--void); }
+.titlebar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--void); color: var(--cream); font: 600 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 10px; height: 10px; background: var(--stone); }
+.dots i:first-child { background: var(--rose); }
+.body { display: grid; gap: 14px; padding: 18px 18px 20px; }
+h2 { font: 700 24px/1.1 var(--head); text-transform: uppercase; overflow-wrap: anywhere; }
+h2:focus { outline: none; }
+.small { font: 500 12px/1.5 var(--mono); color: var(--dim); }
+.warn { padding-left: 10px; border-left: 4px solid var(--rose); font-size: 13.5px; color: var(--soft); }
+.problem { margin-top: 16px; color: #fda4af; font-weight: 600; }
+.problem:empty { display: none; }
+
+button { font: inherit; cursor: pointer; }
+.way { min-height: 50px; padding: 12px 16px; background: var(--void); color: var(--cream); border: 2px solid var(--void); box-shadow: 4px 4px 0 var(--brand, var(--rose));
+  font: 700 17px/1.1 var(--head); text-transform: uppercase; letter-spacing: .02em; transition: transform .12s steps(2, end), box-shadow .12s steps(2, end); }
+a.way { display: grid; place-items: center; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+#video { text-transform: none; }
+.way[data-brand] { background: var(--brand); color: #fff; box-shadow: 4px 4px 0 var(--void); }
+.way:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--brand, var(--rose)); }
+.way[data-brand]:hover { box-shadow: 6px 6px 0 var(--void); }
+.way:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--void); }
+.quiet-button { justify-self: center; min-height: 44px; padding: 8px 14px; background: transparent; color: var(--soft); border: 2px solid var(--soft); font-weight: 700; }
+.quiet-button:hover { color: var(--void); border-color: var(--void); }
+button:disabled { opacity: .6; cursor: default; transform: none; }
+[data-brand="twitch"] { --brand: #7c3aed; } [data-brand="discord"] { --brand: #4752c4; } [data-brand="youtube"] { --brand: #d90429; } [data-brand="tiktok"] { --brand: #111; }
+
+#line { padding: 14px 12px; border: 2px dashed var(--void); background: #fff; text-align: center; font: 600 22px/1.3 var(--mono); user-select: all; overflow-wrap: anywhere; }
+.who { font: 700 22px/1.2 var(--head); overflow-wrap: anywhere; }
+
+.chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { padding: 4px 8px; border: 2px solid var(--void); border-left: 6px solid var(--brand, var(--void)); background: #fff; font: 600 12.5px/1.3 var(--body); overflow-wrap: anywhere; }
+.level { display: grid; gap: 6px; }
+.big { display: flex; align-items: baseline; gap: 10px; font: 700 44px/1 var(--head); }
+.label { font: 700 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.bar { height: 14px; border: 2px solid var(--void); background: #fff; }
+.bar i { display: block; height: 100%; width: 0; background: var(--rose); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tiles div { padding: 10px 12px; border: 2px solid var(--void); background: #fff; }
+.tiles dt { font: 600 10.5px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.tiles dd { margin-top: 4px; font: 700 24px/1.1 var(--head); overflow-wrap: anywhere; }
+
+.streams { list-style: none; padding: 0; display: grid; gap: 10px; }
+.streams li { display: grid; gap: 2px; padding-left: 10px; border-left: 4px solid #7c3aed; }
+.when { font: 700 15px/1.3 var(--body); }
+.what { font-size: 13.5px; color: var(--soft); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } .way { transition: none; } }
+
+/* What is going on: the poll, the giveaway, the shop, questions, requests. */
+#now { display: contents; }
+.answers, .items { list-style: none; padding: 0; display: grid; gap: 8px; }
+.answer { position: relative; display: block; width: 100%; min-height: 48px; padding: 10px 12px; overflow: hidden; border: 2px solid var(--void); background: #fff; color: var(--well); text-align: left; font: 600 15px/1.3 var(--body); }
+button.answer:hover { box-shadow: 3px 3px 0 var(--void); }
+.answer.chosen { box-shadow: 4px 4px 0 var(--rose); }
+.answer-bar { position: absolute; inset: 0 auto 0 0; background: #fde2e7; }
+.answer-row { position: relative; display: flex; justify-content: space-between; gap: 10px; }
+.answer-text { overflow-wrap: anywhere; }
+.answer-share { font: 600 13px/1.3 var(--mono); }
+.answer-mine { position: relative; display: block; margin-top: 2px; font: 600 10.5px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--rose); }
+.item { display: grid; gap: 6px; padding: 12px; border: 2px solid var(--void); background: #fff; }
+.item-name { font: 700 18px/1.2 var(--head); text-transform: uppercase; overflow-wrap: anywhere; }
+.item-cost { font: 600 12.5px/1.3 var(--mono); color: var(--dim); }
+input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 2px solid var(--void); background: #fff; color: var(--well); font: 500 15px/1.4 var(--body); }
+textarea { resize: vertical; }
+/* A game request: its vote button beside it. */
+.requests li { grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; }
+.requests li .when, .requests li .what { grid-column: 1; }
+.vote-for { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; padding: 8px 14px; border: 2px solid var(--void); background: #fff; color: var(--well); font: 700 13px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.vote-for:hover:not(:disabled) { box-shadow: 3px 3px 0 var(--void); }
+.vote-for.chosen { background: var(--void); color: var(--cream); }
+
+/* Their other accounts, joined to this one. */
+.more { display: grid; gap: 10px; padding-top: 14px; border-top: 2px dashed var(--soft); }
+.more h3 { margin: 0; font: 700 18px/1.2 var(--head); text-transform: uppercase; }
+.linked-note { padding-left: 10px; border-left: 4px solid #23a55a; font-weight: 700; font-size: 14.5px; overflow-wrap: anywhere; }
+.linked-note:empty { display: none; }
+
+/* What the page keeps about whoever is signed in: folded away until asked. */
+.kept { border-top: 2px dashed var(--soft); padding-top: 12px; display: grid; gap: 8px; }
+.kept summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.kept[open] { gap: 10px; }
+.kept-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+
+/* The leaderboard and the commands. */
+#more-now { display: contents; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { flex: 1 1 0; min-height: 44px; padding: 8px 10px; border: 2px solid var(--void); background: #fff; color: var(--well); font: 700 13px/1.1 var(--mono); text-transform: uppercase; letter-spacing: .04em; overflow-wrap: anywhere; }
+.tab[aria-pressed="true"] { background: var(--void); color: var(--cream); box-shadow: 3px 3px 0 var(--rose); }
+.board { list-style: none; padding: 0; display: grid; gap: 6px; }
+.board li { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 9px 12px; border: 2px solid var(--void); background: #fff; }
+.board .place { font: 700 17px/1.2 var(--head); }
+.board .name { font-weight: 700; overflow-wrap: anywhere; }
+.board .n { font: 600 13px/1.3 var(--mono); text-align: right; }
+.board .you { box-shadow: 4px 4px 0 var(--rose); }
+.board .apart { margin-top: 8px; }
+.badge { display: inline-block; margin-left: 8px; padding: 2px 6px; background: var(--rose); color: var(--void); font: 700 10.5px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.commands { list-style: none; padding: 0; display: grid; gap: 12px; }
+.commands li { display: grid; gap: 4px; padding-left: 10px; border-left: 4px solid var(--rose); }
+.words { display: flex; flex-wrap: wrap; gap: 6px; }
+.words code { padding: 2px 6px; border: 2px solid var(--void); background: #fff; font: 600 14px/1.4 var(--mono); overflow-wrap: anywhere; }
+
+/* Achievements: a stamped number for each one they have, an empty one for each still to get. */
+.badges { list-style: none; padding: 0; display: grid; gap: 8px; }
+.badges li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; align-items: center; }
+.medal { display: grid; place-items: center; min-height: 48px; padding: 4px; border: 2px solid var(--void); background: var(--mari); box-shadow: 3px 3px 0 var(--void); font: 700 17px/1 var(--head); }
+.badges .all .medal { background: var(--rose); }
+.badges .locked .medal { background: transparent; border-style: dashed; border-color: var(--dim); box-shadow: none; color: var(--dim); }
+.badge-text { display: grid; gap: 2px; }
+.badge-name { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.locked .badge-name { color: var(--soft); }
+
+/* The last stream. */
+.clips { list-style: none; padding: 0; display: grid; gap: 8px; }
+.clips a { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 2px solid var(--void); border-left: 6px solid #7c3aed; background: #fff; color: var(--well); font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.clips a:hover { box-shadow: 3px 3px 0 var(--void); }
+.songs { border-top: 2px dashed var(--soft); padding-top: 12px; }
+.songs summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.song-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }

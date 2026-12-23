@@ -8,6 +8,7 @@ import { Play, Pause, SkipBack, SkipForward, Music, AlertCircle } from 'lucide-r
 import { SpotifyState } from '../types';
 
 interface SpotifyPlayerProps {
+  t: any;
   spotify: {
     state: SpotifyState;
     controls: {
@@ -34,7 +35,7 @@ export const SpotifyIcon = ({ size = 24, className = "" }: { size?: number, clas
   </svg>
 );
 
-export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({ spotify, config }) => {
+export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({ spotify, config, t }) => {
   const { state, controls } = spotify;
   
   const showProgress = config?.showProgress !== false;
@@ -62,7 +63,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({ spotify, config })
         <div className="flex items-center justify-between text-[#1DB954]">
           <SpotifyIcon size={24} />
           <span className="text-[10px] font-black uppercase tracking-widest bg-[#1DB954]/10 px-2 py-1 rounded-full">
-            {state.track ? 'Now Playing' : 'Spotify Connected'}
+            {state.track ? t.uiNowPlaying || 'Now playing' : t.uiSpotifyConnected || 'Spotify connected'}
           </span>
         </div>
 
@@ -118,12 +119,12 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({ spotify, config })
           <div className="flex flex-col items-center justify-center py-8 text-zinc-500 gap-2">
             <AlertCircle size={32} className="opacity-50" />
             <div className="text-center">
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">No Active Playback</p>
-                <p className="text-[10px] text-zinc-600 mt-1">Play something on Spotify to see it here.</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">{t.uiNothingPlaying || 'Nothing playing'}</p>
+                <p className="text-[10px] text-zinc-600 mt-1">{t.uiPlaySomething || 'Play something on Spotify to see it here.'}</p>
             </div>
             {showControls && (
                 <button onClick={controls.refresh} className="mt-2 text-[10px] text-[#1DB954] hover:underline">
-                    Refresh Status
+                    {t.uiRefreshStatus || 'Refresh'}
                 </button>
             )}
           </div>

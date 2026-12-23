@@ -53,6 +53,10 @@ export const LOOKS_ES = {
   'simonsays-shoutout': { name: 'Placa de shoutout', hint: 'Negro con una línea fina, una imagen cuadrada con borde del color, el nombre grande y el resto pequeño.' },
   'simonsays-giveaway': { name: 'Tarjeta de sorteo', hint: 'Negro con una línea fina, el título como chip en el color y el ganador grande en el color.' },
   'simonsays-leaderboard': { name: 'Tabla de posiciones', hint: 'Negro con una línea fina, imágenes cuadradas, el nivel como chip en el color y una barra fina y cuadrada. El primer puesto lleva borde del color.' },
+  'simonsays-counter': { name: 'Ficha de contador', hint: 'Negro con una línea fina y el color por la izquierda, el nombre pequeño y espaciado, y el número grande en el color.' },
+  'simonsays-quote': { name: 'Frase citada', hint: 'Negro con una línea fina y una barra del color a la izquierda, las palabras en blanco y quién lo dijo pequeño y espaciado en el color.' },
+  'simonsays-adbreak': { name: 'Cuenta de anuncios', hint: 'Negro con una línea fina, el tiempo grande en el color y debajo una barra cuadrada que se va vaciando.' },
+  'simonsays-credits': { name: 'Créditos en movimiento', hint: 'Nombres blancos y limpios sobre nada, los encabezados pequeños y espaciados en el color, con una línea fina debajo de cada uno.' },
 
   // ------------------------------------------------------------ Inspirado en Games Done Quick
   'cyber-omnibar': { name: 'Barra de terminal', hint: 'Una barra negra bajo una línea fina, la etiqueta como chip con muesca en el color principal y rayado de peligro al final.' },
@@ -96,6 +100,10 @@ export const LOOKS_ES = {
   'cyber-hypetrain': { name: 'Sobrecarga', hint: 'El Hype Train como un medidor de sobrecarga: una caja de línea fina, el nivel como chip con muesca, una barra sólida en el color principal y el tiempo en letra de píxel.' },
   'cyber-shoutout': { name: 'Contacto', hint: 'Un shoutout como una tarjeta de contacto: una caja de línea fina con un cuadrado en cada esquina, la imagen cuadrada, el título como chip con muesca, el nombre en mayúsculas cuadradas y el juego en letra de píxel.' },
   'cyber-leaderboard': { name: 'Ranking', hint: 'La clasificación como una lectura de ranking: filas de línea fina, los puestos en letra de píxel, una barra sólida en el color principal y el primer puesto enmarcado en él.' },
+  'cyber-counter': { name: 'Lectura de conteo', hint: 'Una caja de línea fina con el nombre en letra de píxel y el número enorme y cuadrado; la caja se rellena un momento cuando cambia.' },
+  'cyber-quote': { name: 'Frase capturada', hint: 'Una caja de línea fina con una esquina cortada, letra cuadrada y quién lo dijo en un chip relleno del color principal.' },
+  'cyber-adbreak': { name: 'En espera', hint: 'Una caja de línea fina con el tiempo como chip con muesca y una barra sólida en el color principal que se vacía.' },
+  'cyber-credits': { name: 'Registro de apagado', hint: 'Nombres en letra cuadrada entre líneas finas, los encabezados como chips rellenos en letra de píxel.' },
   'cyber-giveaway': { name: 'Lotería', hint: 'Un sorteo como una terminal de lotería: una caja de línea fina con un cuadrado en cada esquina, el título como chip con muesca y los nombres pasando en letra de píxel grande.' },
 };
 

@@ -14,11 +14,14 @@
  * boots — through scripts/smoke.js, never on its own. After history-and-streams.js.
  */
 
-import { assert, bus, engine, EVENTS, normaliseChat, normaliseEvent, said, test } from './harness.js';
+import { EventEmitter } from 'node:events';
+import { SCRIPT_URL, assert, bus, engine, EVENTS, fs, normaliseChat, normaliseEvent, said, test } from './harness.js';
 
 const points = await import('../../engine/points.js');
 const sessions = await import('../../engine/stream-sessions.js');
 const leveling = await import('../../leveling/index.js');
+const history = await import('../../engine/viewer-history.js');
+const { wireChatEvents, oneLine } = await import('../../platforms/twitch.js');
 const { config } = await import('../../config.js');
 points.initPoints({ engine });
 
@@ -54,6 +57,41 @@ const afterBits = points.balanceOf(uidOf('twitch:p-ana'));
 const gifted = points.pointsFor({ type: 'twitch_sub', data: { giftedBy: 'x' } });
 const bulk = points.pointsFor({ type: 'twitch_sub_gift_bulk', data: { count: 3 } });
 const diamonds = points.pointsFor({ type: 'tiktok_gift', data: { diamonds: 10, count: 2 } });
+
+// Subs given on Twitch, as its chat says them: the giver earns, whoever gets one does not.
+const irc = new EventEmitter();
+wireChatEvents(irc);
+const plan = { plan: '1000' };
+const giver = (id, login) => ({ 'user-id': id, login });
+irc.emit('submysterygift', '#c', 'Generosa', 2, plan, giver('p-gen', 'generosa'));
+for (const lucky of ['Uno', 'Dos']) irc.emit('subgift', '#c', 'Generosa', 0, lucky, plan, giver('p-gen', 'generosa'));
+const afterBundle = points.balanceOf(uidOf('twitch:p-gen'));
+irc.emit('subgift', '#c', 'Generosa', 0, 'Tres', plan, giver('p-gen', 'generosa'));
+const afterOne = points.balanceOf(uidOf('twitch:p-gen'));
+irc.emit('submysterygift', '#c', 'AnAnonymousGifter', 5, plan, giver('274598607', 'ananonymousgifter'));
+const givenBy = history.historyOf(uidOf('twitch:p-gen'))?.support?.gifted;
+
+// What Twitch chat is sent is one line, and what the app says is told apart from what is typed there.
+const heardSelf = [];
+const hearSelf = (c) => { if (c.platform === 'twitch' && /^propia/.test(c.msg)) heardSelf.push([Boolean(c.raw?.byApp), c.isBroadcaster]); };
+bus.on(EVENTS.CHAT, hearSelf);
+irc.emit('message', '#c', { username: 'dueno', 'display-name': 'Dueno' }, 'propia de la app', true);
+irc.emit('message', '#c', { username: 'dueno', 'display-name': 'Dueno', 'user-id': '1', id: 'self-typed', 'tmi-sent-ts': '1' }, 'propia escrita', true);
+bus.off(EVENTS.CHAT, hearSelf);
+test('a line break never reaches Twitch as a second command, and a line the app says is marked as its own', () => {
+  assert.equal(oneLine('hola\r\nPRIVMSG #otro :spam\u2028x\0'), 'hola PRIVMSG #otro :spam x ');
+  const src = fs.readFileSync(new URL('../platforms/twitch.js', SCRIPT_URL), 'utf8');
+  assert.deepEqual(src.match(/client\.say\(.*\);/g), ['client.say(c.channel, oneLine(text));', 'client.say(creds.get().channel, line);'], 'something else is sent to Twitch chat: it needs oneLine too');
+  assert.match(src, /const line = oneLine\(text\)\.trim\(\);/);
+  assert.deepEqual(heardSelf, [[true, true], [false, true]]);
+});
+
+test('whoever gives subs on Twitch earns for each, in a bundle or one by one, and it is in their history', () => {
+  assert.equal(afterBundle, 600);
+  assert.equal(afterOne, 900);
+  assert.equal(givenBy, 3);
+  assert.equal(uidOf('twitch:274598607'), undefined, 'an anonymous gift made a viewer of nobody');
+});
 
 test('points are earned apart from XP: talking (not every message), coming to the stream, and giving', () => {
   assert.equal(afterTalking, 55, 'talking twice in a minute paid twice, or coming to the stream paid nothing');

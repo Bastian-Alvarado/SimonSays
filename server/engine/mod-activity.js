@@ -41,6 +41,12 @@ const LOOKING_OPS = new Set([
   'get', 'list', 'read', 'log', 'meter', 'inspect', 'canvases', 'search', 'check', 'preview', 'status', 'get-chat-settings',
   // Discord's screens, asking what the server has; the history's numbers; the points board.
   'get_guilds', 'get_channels', 'get_roles', 'get_emojis', 'get_member_me', 'get_message', 'search_members', 'server_members', 'stats', 'board',
+  // The page that reads aloud, saying when it has.
+  'report',
+  // How many warnings somebody has had, asked when the dock's menu on them is opened.
+  'warnings',
+  // The community page screen, asking who is signed in every few seconds.
+  'viewers',
 ]);
 
 export const isLooking = (type, payload) => LOOKING_TYPES.has(type) || LOOKING_OPS.has(payload?.op);

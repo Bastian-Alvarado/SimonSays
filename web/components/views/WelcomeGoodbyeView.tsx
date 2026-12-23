@@ -445,11 +445,11 @@ const WelcomeScreen = ({ activeTheme, t, system }: WelcomeGoodbyeViewProps) => {
               <div className={`p-3 rounded-2xl text-white shadow-lg ${k.tone}`}>{k.icon}</div>
               <div className="min-w-0">
                 <h3 className="text-lg font-black uppercase tracking-tight">{k.title}</h3>
-                <p className="text-[10px] font-bold text-zinc-500">{k.hint}</p>
               </div>
             </div>
             <Switch on={Boolean(data.enabled)} set={(v) => update(kind, 'enabled', v)} />
           </div>
+          <p className="-mt-2 mb-4 text-xs text-zinc-500">{k.hint}</p>
 
           <div className={`space-y-6 transition-all ${data.enabled ? '' : 'opacity-50'}`}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -614,7 +614,7 @@ const WelcomeScreen = ({ activeTheme, t, system }: WelcomeGoodbyeViewProps) => {
       {picker && (
         <>
           <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPicker(null)} />
-          <EmojiPicker
+          <EmojiPicker t={t}
             style={{ top: picker.top, left: picker.left }}
             onSelect={(emoji: string) => { insert(picker.kind, picker.field, emoji); if (picker.field === 'react') setPicker(null); }}
             onClose={() => setPicker(null)}

@@ -111,7 +111,7 @@ export const ChatDockView: React.FC<ChatDockViewProps> = ({
       {pickerState && (
           <>
             <div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} />
-            <EmojiPicker 
+            <EmojiPicker t={t} 
                 style={{ top: pickerState.top, left: pickerState.left }}
                 onSelect={handleEmojiSelect}
                 onClose={() => setPickerState(null)}

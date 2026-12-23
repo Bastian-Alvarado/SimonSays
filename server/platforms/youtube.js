@@ -63,6 +63,9 @@ const canEdit = () => {
   return EDIT_SCOPES.some((scope) => granted.includes(scope));
 };
 
+/** Comments are read with the full scope only; linked before that was asked for, they are not. */
+export const canReadComments = () => isAuthorised() && String(tokens?.get().scope || '').split(/\s+/).includes(SCOPES);
+
 let tokens = null;
 let settings = null;
 let usage = null;
@@ -434,6 +437,7 @@ export async function exchangeCode(code, redirectUri) {
   }
   // Signed in afresh: whatever was wrong with the old sign-in is behind it.
   authBroken = null;
+  uploads = '';
   tokens.set({
     accessToken: json.access_token,
     refreshToken: json.refresh_token,
@@ -450,6 +454,7 @@ export function logout() {
   authBroken = null;
   stop();
   channel = null;
+  uploads = '';
   health = { state: 'off' };
   tokens.set({ accessToken: '', refreshToken: '', expiresAt: 0 });
 }
@@ -836,6 +841,13 @@ export function handleMessage(item) {
   };
 
   switch (snippet.type) {
+    // Somebody was banned by a moderator (the author here). A timeout says the same, with an end.
+    case 'userBannedEvent': {
+      const b = snippet.userBannedDetails || {};
+      const id = b.bannedUserDetails?.channelId;
+      if (id && String(b.banType).toLowerCase() === 'permanent') bus.emit('viewer:ban', { platform: 'youtube', id: String(id), name: b.bannedUserDetails.displayName || '' });
+      return;
+    }
     case 'textMessageEvent':
       // YouTube's own emojis come as codes in the text; marked, they are drawn as pictures (shared/youtube-emojis.js).
       bus.emit(EVENTS.CHAT, normaliseChat({ ...common, msg: snippet.displayMessage || '', emotes: youtubeEmotes(snippet.displayMessage) }));
@@ -952,6 +964,39 @@ export async function findChannel(query) {
   return c ? { id: c.id, name: c.snippet?.title || c.id, avatar: c.snippet?.thumbnails?.default?.url || '' } : null;
 }
 
+/** Where YouTube keeps this channel's uploads: the same for as long as it is the same channel. */
+let uploads = '';
+
+/**
+ * The newest video anybody can watch and comment on: { id, title }, or null.
+ * Not one that is live or still to be: those have a chat. Two units of the
+ * day's allowance, and one more the first time.
+ */
+export async function latestVideo() {
+  if (!uploads) uploads = (await api('/channels?part=contentDetails&mine=true'))?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads || '';
+  if (!uploads) return null;
+  const list = await api(`/playlistItems?part=contentDetails&maxResults=25&playlistId=${encodeURIComponent(uploads)}`);
+  const ids = (list?.items || []).map((i) => i.contentDetails?.videoId).filter(Boolean);
+  if (!ids.length) return null;
+  const found = await api(`/videos?part=snippet,status,statistics&id=${ids.map(encodeURIComponent).join(',')}`);
+  // The owner's own list has their private and unlisted videos too. One with comments off has no count of them.
+  const open = (found?.items || []).filter((v) => /^[\w-]{11}$/.test(v.id) && v.status?.privacyStatus === 'public'
+    && (v.snippet?.liveBroadcastContent || 'none') === 'none' && v.statistics?.commentCount !== undefined)
+    .sort((a, b) => Date.parse(b.snippet?.publishedAt) - Date.parse(a.snippet?.publishedAt));
+  return open[0] ? { id: open[0].id, title: String(open[0].snippet?.title || '') } : null;
+}
+
+/**
+ * The newest comments on a video of this channel's, or with `held` those
+ * waiting for its review: [{ channelId, name, text, at }], `at` being when it
+ * came to say that. One unit of the day's allowance.
+ */
+export async function commentsOn(id, { held = false } = {}) {
+  const said = await api(`/commentThreads?part=snippet&order=time&maxResults=100&textFormat=plainText&videoId=${encodeURIComponent(id)}${held ? '&moderationStatus=heldForReview' : ''}`);
+  return (said?.items || []).map((i) => i.snippet?.topLevelComment?.snippet).filter((c) => c?.authorChannelId?.value)
+    .map((c) => ({ channelId: String(c.authorChannelId.value), name: String(c.authorDisplayName || ''), text: String(c.textDisplay || ''), at: Date.parse(c.updatedAt || c.publishedAt) || 0 }));
+}
+
 /**
  * Ban somebody from the live chat for good, or for `seconds`. Only while there
  * is a live chat, and it costs 200 units of the day's allowance.
@@ -969,6 +1014,7 @@ export async function ban(channelId, { seconds = 0 } = {}) {
   } finally {
     announceUsage(true);
   }
+  if (!seconds) bus.emit('viewer:ban', { platform: 'youtube', id: String(channelId) });
   return { ok: true };
 }
 
@@ -1009,7 +1055,7 @@ export async function say(text, { sentToBoth = false, cut = false, quiet = false
     isBroadcaster: true,
     color: defaultNameColour(name),
     msg: line,
-    raw: sentToBoth ? { sentToBoth: true } : null,
+    raw: { byApp: true, ...(sentToBoth ? { sentToBoth: true } : {}) },
   }));
   return sent;
 }

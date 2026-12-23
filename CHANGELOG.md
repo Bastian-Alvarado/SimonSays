@@ -2,6 +2,35 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [4.0.0] — 2026-12-23
+
+- **Log out of Twitch and back in once** on the Connections screen after updating: raids, ads, channel point rewards and warnings need it. So do moderators who want their warnings under their own name.
+- The community page: a page of your own for viewers, a separate program on a port of its own, off until you switch it on (Community → Community page, with the setup steps). They sign in with Twitch or Discord, or with a code typed in chat on any platform.
+- Signed in, viewers see their level, points, rank, streak and achievements, vote in polls, enter giveaways, spend points in the shop, ask questions, and request games or vote for them on the same board as Discord's.
+- The page also shows your schedule, a top 10, your commands and the last stream (games, clips, songs, VOD). Each has its own switch, and anybody can hide themselves from the top 10.
+- Viewers link their other accounts on the page, and their levels and points are added together. With no stream on, YouTube viewers leave the code as a comment on your latest public video.
+- You and your moderators can sign a viewer out or turn them away. A ban in Twitch, YouTube or Discord chat closes the page to them too, on every account they linked.
+- Achievements for streams, streaks, messages, level, linked platforms, giveaways and more, none of them for money. New ones are announced in chat while you are live, and an alert or an action can answer them.
+- Song requests: a screen and a dock tab with who asked for each song, to add, move, take off, skip or block. Set the longest song, how many each person may have waiting, and whether explicit songs are taken.
+- Songs are found by name alone, or with the artist before or after it. A request that finds nothing says so.
+- Text-to-speech can be paused, skipped and stopped, from the dock, the deck or an action. Its new screen shows what waits and sets the limits, links are left out, and blocked words are caught however they are spelled.
+- Messages read with a Gemini voice are heard again, and wait their turn.
+- Points in actions: a step gives or takes them, texts and conditions can use them, and a command can cost points, given back when nothing came of it.
+- Points games in chat, each off until you turn it on: a bet against the app, a duel, and a group heist.
+- Quotes: !cita says one, !nuevacita saves one, also as a reply to the message. They have a screen, a step, a dock button and an overlay layer.
+- Counters of your own beside deaths, up to 20, changed from chat, actions or the dock, with an overlay layer.
+- End credits: a layer that rolls everybody who was part of the stream, with the parts, headings and speed you choose.
+- Twitch ads: how long until the next ones, on the Twitch screen, the dock and an overlay layer, with a snooze button, an action step, and a word to chat before and after (off at first).
+- Channel point rewards made, changed, paused and deleted from SimonSays. What viewers redeem waits in the dock until it is marked done or its points are given back.
+- Warn somebody on Twitch from the dock before timing them out, with the reason and how many they have had. After as many as you choose, the next can be a timeout by itself (off at first).
+- Actions can start a raid or cancel it, start the stream in OBS, start, stop, pause or resume the recording, and be duplicated.
+- New things set an action off: a giveaway opened, a question, a game requested, a step of the plan, a goal reached, a points game won, a heist started, ads and achievements.
+- !uptime and !followage are built in. Turn each off or give it another word on the Commands screen.
+- "Stream stopped" and "Recording stopped" come only when they did stop, so the stream plan and questions are no longer cleared early.
+- Four checks a condition offered never worked and now do: whether the stream is live, the scene in OBS, the hour and the song's name.
+- Whoever gives subs on Twitch gets the points the Points screen promises. Nobody got them before.
+- About 100 texts that were only in English are in Spanish too, more screens fit a phone, an overlay that holds its 40 layers says it is full, and a stream that changes games keeps the one it began with.
+
 ## [3.6.1] — 2026-12-17
 
 - Discord cards draw again when an uploaded font is a variable font (Oswald, for example) or cannot be read. One such font left every welcome and goodbye card out of its post.

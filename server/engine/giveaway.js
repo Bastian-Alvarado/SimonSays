@@ -24,6 +24,7 @@ import { collection } from '../core/store.js';
 import { bus, EVENTS, normaliseEvent } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
+import { tell } from './moments.js';
 import * as commands from './commands.js';
 import * as discord from '../platforms/discord.js';
 import * as leveling from '../leveling/index.js';
@@ -246,6 +247,9 @@ export function enter(person, now = Date.now()) {
   return { ok: true, tickets };
 }
 
+/** Whether somebody is in the giveaway that is up, and with how many tickets: 0 for not. */
+export const ticketsOf = ({ platform, userId } = {}) => (platform && userId ? state?.get().entrants?.[`${platform}:${userId}`]?.tickets || 0 : 0);
+
 function onChat(chat) {
   const s = state?.get();
   if (!s || s.mode !== 'open' || !chat?.msg || chat.isBot || chat.isBroadcaster) return;
@@ -411,6 +415,7 @@ export async function control(op, value) {
       scheduleClose(opened);
       log.info(`giveaway opened: "${d.prize}", ${d.keyword}`);
       say(openLine(opened));
+      tell('giveaway_opened', { user: d.prize, data: { prize: d.prize, keyword: opened.keyword, seconds: Math.round(d.durationMs / 1000) || 0 } });
       const post = await postOpen(opened);
       if (post) publish({ ...state.get(), post });
       return getState();

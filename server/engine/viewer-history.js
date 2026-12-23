@@ -5,7 +5,8 @@
  * What each person has done, across every platform they are on: when they
  * were first and last seen, how many messages on each platform, which
  * streams they took part in (and so their streak), what they gave — bits,
- * subs, gifts, Super Chats — and the giveaways they won. Kept per person (a
+ * subs, gifts, Super Chats — the giveaways they won, how many of their game
+ * requests were played and how much they bought in the shop. Kept per person (a
  * person is every account linked together, server/leveling), so a viewer
  * who talks on Twitch and TikTok has one history.
  *
@@ -49,7 +50,7 @@ const keepers = [];
 
 // Nobody yet, before the module has started (a role sync or a profile may ask that early).
 const people = () => store?.get().people || {};
-const blank = () => ({ first: 0, last: 0, msgs: {}, attended: [], best: 0, support: emptyTotals(null), wins: 0 });
+const blank = () => ({ first: 0, last: 0, msgs: {}, attended: [], best: 0, support: emptyTotals(null), wins: 0, requested: 0, bought: 0 });
 
 function touch(uid, fn) {
   store.updateQuietly((v) => {
@@ -75,8 +76,8 @@ export function streaks(attended, latest) {
   return { best, current };
 }
 
-/** Somebody's history, as anything that wants it reads it. Null for nobody known. */
-export function historyOf(uid) {
+/** Somebody's record with its counts added up, without looking for their accounts: cheap enough for everybody at once. Null for nobody known. */
+export function countsOf(uid) {
   const rec = people()[uid];
   if (!rec) return null;
   const latest = sessions.current()?.n || sessions.finished().at(-1)?.n || 0;
@@ -87,8 +88,26 @@ export function historyOf(uid) {
     streak: current,
     bestStreak: Math.max(best, rec.best || 0),
     messages: Object.values(rec.msgs).reduce((a, b) => a + b, 0),
-    platforms: leveling.accountsOf(uid).map((k) => k.split(':')[0]),
   };
+}
+
+/** Somebody's history, as anything that wants it reads it. Null for nobody known. */
+export function historyOf(uid) {
+  const counts = countsOf(uid);
+  return counts && { ...counts, platforms: leveling.accountsOf(uid).map((k) => k.split(':')[0]) };
+}
+
+/** Who is on a streak of at least this many, longest first: [uid, streams in a row]. Only those at the latest stream are looked at closely. */
+export function currentStreaks(least = 2) {
+  const latest = sessions.current()?.n || sessions.finished().at(-1)?.n || 0;
+  if (!latest) return [];
+  const from = latest - (sessions.current() ? 1 : 0);
+  return Object.entries(people())
+    .filter(([, r]) => r.attended?.some((n) => n >= from))
+    .map(([uid, r]) => [uid, streaks(r.attended, latest).current, new Set(r.attended).size])
+    .filter(([, n]) => n >= least)
+    .sort((a, b) => b[1] - a[1] || b[2] - a[2])
+    .map(([uid, n]) => [uid, n]);
 }
 
 /** When somebody was last seen talking, on any platform: 0 for never. On its own, for sorting thousands of people. */
@@ -174,12 +193,20 @@ function stampArrival(chat) {
   if (a) Object.assign(chat, a);
 }
 
+/** One more of something for somebody, who may have only been on the community page until now; `least` when more than that are known of by now. */
+function countOne(platform, id, name, what, least = 0) {
+  touch(leveling.personFor(platform, id, name), (r) => ({ ...r, [what]: Math.max((r[what] || 0) + 1, least) }));
+}
+
 function onEvent(e) {
+  // One sub given on its own is the giver's to have given; one of a bundle is counted with it.
+  if (e?.type === 'twitch_sub' && e.data?.giftedById && !e.data.fromBulk) {
+    touch(leveling.personFor('twitch', e.data.giftedById, e.data.giftedBy, ''), (r) => ({ ...r, first: r.first || Date.now(), support: addToTotals(r.support, e) }));
+    return;
+  }
   if (!isViewerEvent(e) || !e.data?.userId) {
-    if (e?.type === 'giveaway_winner' && e.data?.userId && e.platform) {
-      const uid = leveling.getAccounts()[`${e.platform}:${e.data.userId}`];
-      if (uid) touch(uid, (r) => ({ ...r, wins: (r.wins || 0) + 1 }));
-    }
+    const counts = { giveaway_winner: 'wins', points_redeem: 'bought' }[e?.type];
+    if (counts && e.data?.userId && e.platform) countOne(e.platform, e.data.userId, e.user, counts);
     return;
   }
   // A sub somebody else gave is not one this person bought or gave.
@@ -211,6 +238,8 @@ function onMerged({ into, from }) {
       best: Math.max(x.best || 0, b.best || 0, streaks([...x.attended, ...b.attended]).best),
       support: { ...sum(x.support, b.support), startedAt: null },
       wins: (x.wins || 0) + (b.wins || 0),
+      requested: (x.requested || 0) + (b.requested || 0),
+      bought: (x.bought || 0) + (b.bought || 0),
     };
     delete v.people[from];
     return v;
@@ -290,6 +319,7 @@ export function initViewerHistory() {
   // Talking elsewhere in the Discord server is being seen, but not taking part in the stream.
   bus.on('discord:message_elsewhere', (c) => onChat(c, { stream: false }));
   bus.on(EVENTS.EVENT, onEvent);
+  bus.on('request:played', ({ platform, id, name, least }) => countOne(platform, id, name, 'requested', least));
   bus.on('people:merged', onMerged);
   bus.on('people:forgotten', onForgotten);
   // A stream over: its attendance is worth having on disk now.

@@ -22,6 +22,7 @@ import * as discord from '../platforms/discord.js';
 import * as leveling from '../leveling/index.js';
 import * as plan from './plan.js';
 import * as points from './points.js';
+import { tell } from './moments.js';
 
 const log = createLogger('requests');
 
@@ -34,9 +35,16 @@ export const DEFAULT_REQUESTS = {
   playedPoints: 100,
   /** Tell them in Discord when it is played. */
   tell: true,
+  /** Viewers signed in on the community page ask and vote from there too. */
+  fromPage: true,
 };
 const MAX_REQUESTS = 300;
+/** Open requests one viewer of the page may have at once. */
+export const PAGE_OPEN_EACH = 3;
+const PLATFORM_NAMES = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok', discord: 'Discord', kick: 'Kick' };
 const RANKING_EVERY_MS = 30_000;
+/** Discord's flag for a message whose links show no preview. */
+const NO_PREVIEWS = 4;
 
 let store = null;
 let rankingTimer = null;
@@ -49,6 +57,7 @@ export function cleanRequestSettings(c = {}) {
     ranking: c.ranking === true,
     playedPoints: Number.isFinite(n) ? Math.min(100_000, Math.max(0, n)) : DEFAULT_REQUESTS.playedPoints,
     tell: c.tell !== false,
+    fromPage: c.fromPage !== false,
   };
 }
 export const getRequestSettings = () => cleanRequestSettings({ ...DEFAULT_REQUESTS, ...(store?.get().settings || {}) });
@@ -65,8 +74,16 @@ function publish() {
   if (getRequestSettings().ranking) rankingDue = true;
 }
 
+/** Too many kept: the oldest done with go first, and one still waiting only when there is nothing else. */
+function trimmed(list) {
+  let over = list.length - MAX_REQUESTS;
+  if (over <= 0) return list;
+  const kept = list.filter((r) => stillOn(r) || (over -= 1) < 0);
+  return kept.slice(-MAX_REQUESTS);
+}
+
 function save(list) {
-  store.update((v) => ({ ...v, requests: list.slice(-MAX_REQUESTS) }));
+  store.update((v) => ({ ...v, requests: trimmed(list) }));
   publish();
 }
 const change = (id, patch) => save(all().map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -91,6 +108,9 @@ function requestOf(m) {
 /** A request's mentions by name, for the screen; their codes stay in the words. */
 const namesOf = (names) => (names ? { names } : {});
 
+/** For the actions that wait for one. */
+const requested = (platform, userId, user, game, avatar) => tell('game_requested', { platform, user, avatar, data: { game, message: game, userId: String(userId) } });
+
 /** A post in the requests channel: a request, with the vote under it. */
 function onMessage(chat) {
   const cfg = getRequestSettings();
@@ -102,6 +122,7 @@ function onMessage(chat) {
   save([...all(), { id, text: text.slice(0, 200), user: chat.user, discordId: String(chat.userId), at: Date.now(), votes: 0, status: 'open', ...namesOf(chat.names) }]);
   discord.addReaction(cfg.channelId, id, VOTE).catch(() => {});
   log.info(`game request from ${chat.user}: ${text.slice(0, 60)}`);
+  requested('discord', chat.userId, chat.user, text.slice(0, 200), chat.avatar);
 }
 
 function onReaction(d, delta) {
@@ -119,9 +140,9 @@ export async function readChannel() {
   const known = new Set(all().map((r) => r.id));
   const fresh = raw.filter((m) => !m.author?.bot && !m.webhook_id && (m.type === 0 || m.type === 19) && String(m.content || '').trim() && !/^[!?]/.test(m.content.trim()) && !known.has(String(m.id)))
     .map(requestOf);
-  // Votes on the ones already known, as Discord counts them now.
+  // Votes on the ones already known, as Discord counts them now, and the page's on top.
   const counts = new Map(raw.map((m) => [String(m.id), requestOf(m).votes]));
-  save([...all().map((r) => (counts.has(r.id) ? { ...r, votes: counts.get(r.id) } : r)), ...fresh]);
+  save([...all().map((r) => (counts.has(r.id) ? { ...r, votes: counts.get(r.id) + (r.pageVoters?.length || 0) } : r)), ...fresh]);
   for (const r of fresh) discord.addReaction(cfg.channelId, r.id, VOTE).catch(() => {});
   return { read: fresh.length, total: all().length };
 }
@@ -131,11 +152,22 @@ export function planIt(id, where = 'end') {
   const r = all().find((x) => x.id === id);
   if (!r) throw refusal('request_missing', 'that request is gone');
   const before = new Set(plan.getPlan().items.map((i) => i.id));
-  const after = plan.service.add(r.text, `Pedido por ${r.user}`, where === 'next' ? 'next' : undefined);
+  const after = plan.service.add(r.text, r.user ? `Pedido por ${r.user}` : '', where === 'next' ? 'next' : undefined);
   const item = after?.items?.find((i) => !before.has(i.id));
   if (!item) throw refusal('plan_full', 'the plan is full', { n: plan.MAX_PLAN_ITEMS });
   change(id, { status: 'planned', planItemId: item.id });
   return { planItemId: item.id };
+}
+
+/** Whose request it is. Asked from the page: whoever signed in there, on their own platform. */
+function askerOf(r) {
+  const [platform, ...id] = (r.from || '').split(':');
+  return r.from ? { platform, id: id.join(':') } : r.discordId ? { platform: 'discord', id: r.discordId } : null;
+}
+
+/** How many of the played requests still on the board were asked by one of these accounts ("platform:id"). */
+export function playedOf(accounts) {
+  return all().filter((r) => { const a = r.status === 'played' && askerOf(r); return a && accounts.includes(`${a.platform}:${a.id}`); }).length;
 }
 
 /** Played: whoever asked is told, and given points. */
@@ -144,19 +176,89 @@ export async function played(id) {
   if (!r || r.status === 'played') return { ok: false };
   const cfg = getRequestSettings();
   change(id, { status: 'played', playedAt: Date.now() });
-  if (cfg.playedPoints && r.discordId) {
-    const uid = leveling.personFor('discord', r.discordId, r.user);
+  const asker = askerOf(r);
+  if (cfg.playedPoints && asker?.id) {
+    const uid = leveling.personFor(asker.platform, asker.id, r.user);
     points.add(uid, cfg.playedPoints, `request played: ${r.text.slice(0, 30)}`, { now: true, name: r.user });
   }
-  if (cfg.tell && cfg.channelId && r.discordId) {
+  // Put back on the board and played again is the same request.
+  if (asker?.id && !r.playedAt) {
+    const uid = leveling.getAccounts()[`${asker.platform}:${asker.id}`];
+    bus.emit('request:played', { ...asker, name: r.user, least: uid ? playedOf(leveling.accountsOf(uid)) : 0 });
+  }
+  if (cfg.tell && cfg.channelId && (r.discordId || r.from)) {
     const unit = points.getPoints();
     const extra = cfg.playedPoints ? ` (+${cfg.playedPoints} ${unit.emoji && !/^<a?:/.test(unit.emoji) ? unit.emoji : unit.name})` : '';
-    await discord.sendMessage(cfg.channelId, `🎮 <@${r.discordId}> ¡se está jugando tu petición!${extra}`, null, null, undefined, {
-      allowed_mentions: { users: [r.discordId] },
+    // Somebody from another platform has no Discord to be called by: their name, and the post it answers.
+    const text = r.discordId ? `🎮 <@${r.discordId}> ¡se está jugando tu petición!${extra}` : `🎮 ¡Se está jugando la petición de **${discord.sanitise(r.user, 60)}**!${extra}`;
+    await discord.sendMessage(cfg.channelId, text, null, null, undefined, {
+      allowed_mentions: { users: r.discordId ? [r.discordId] : [] },
       message_reference: { message_id: r.id, fail_if_not_exists: false },
     }).catch((err) => log.warn(`could not tell ${r.user}: ${err.message}`));
   }
   return { ok: true };
+}
+
+/** What a viewer typed, as a request: one line, no Discord codes, no mentions. */
+const cleanAsked = (text) => String(text || '').replace(/<[@#][!&]?\d+>|<a?:\w+:\d+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+const sameText = (a, b) => a.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === b.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const stillOn = (r) => r.status === 'open' || r.status === 'planned';
+/** An address to open. "agar.io" on its own is a game, and nothing to press in Discord. */
+const LINK = /(?:https?:\/\/|www\.)\S|[\p{L}\p{N}-]\.\p{L}{2,8}\/\S/iu;
+/** Being posted right now: { from, text }. */
+const posting = new Set();
+
+/**
+ * A request from the community page: posted by the bot in the requests
+ * channel, so it is on the same board and voted the same way. One already
+ * there by other words of the same game gets their vote instead.
+ * person: { platform, userId, name }. Answers { ok } or { ok: false, why }.
+ */
+export async function requestFromPage(person, typed) {
+  const cfg = getRequestSettings();
+  if (!cfg.channelId || !cfg.fromPage) return { ok: false, why: 'requests_off' };
+  const text = cleanAsked(typed);
+  if (text.length < 2) return { ok: false, why: 'empty' };
+  // The bot would be the one posting it.
+  if (LINK.test(text)) return { ok: false, why: 'link' };
+  const from = `${person.platform}:${person.userId}`;
+  const same = all().find((r) => stillOn(r) && sameText(r.text, text));
+  if (same) {
+    const voted = voteFromPage(person, same.id);
+    return voted.ok || voted.why === 'already' ? { ok: true, same: true } : voted;
+  }
+  if (all().filter((r) => stillOn(r) && r.from === from).length >= PAGE_OPEN_EACH) return { ok: false, why: 'many', n: PAGE_OPEN_EACH };
+  // Theirs, or the same game, still on its way to Discord: it is not on the board to be counted yet.
+  if ([...posting].some((p) => p.from === from || sameText(p.text, text))) return { ok: false, why: 'slow_down' };
+  const name = String(person.name || '?').slice(0, 60);
+  const mine = { from, text };
+  posting.add(mine);
+  const sent = await discord.sendMessage(cfg.channelId, `🎮 **${discord.sanitise(name, 60)}** (${PLATFORM_NAMES[person.platform] || person.platform}) — ${discord.sanitise(text, 120)}`, null, null, undefined, { allowed_mentions: { parse: [] }, flags: NO_PREVIEWS }).catch((err) => { log.warn(`page request: ${err.message}`); return null; }).finally(() => posting.delete(mine));
+  if (!sent?.id) return { ok: false, why: 'try_again' };
+  const id = String(sent.id);
+  save([...all(), { id, text, user: name, discordId: person.platform === 'discord' ? String(person.userId) : '', from, at: Date.now(), votes: 0, status: 'open', pageVoters: [] }]);
+  discord.addReaction(cfg.channelId, id, VOTE).catch(() => {});
+  log.info(`game request from the page, ${name}: ${text.slice(0, 60)}`);
+  requested(person.platform, person.userId, name, text, person.avatar);
+  return { ok: true };
+}
+
+/** A vote from the page: one per viewer and request, counted with the 👍 in Discord. */
+export function voteFromPage(person, id) {
+  const cfg = getRequestSettings();
+  if (!cfg.channelId || !cfg.fromPage) return { ok: false, why: 'requests_off' };
+  const r = all().find((x) => x.id === String(id || ''));
+  if (!r || !stillOn(r)) return { ok: false, why: 'gone' };
+  const key = `${person.platform}:${person.userId}`;
+  if (r.from === key || (r.pageVoters || []).includes(key)) return { ok: false, why: 'already' };
+  change(r.id, { votes: r.votes + 1, pageVoters: [...(r.pageVoters || []), key].slice(-5000) });
+  return { ok: true };
+}
+
+/** Which of the board one page viewer asked for or voted. */
+export function votedBy(person) {
+  const key = `${person.platform}:${person.userId}`;
+  return all().filter((r) => stillOn(r) && (r.from === key || (r.pageVoters || []).includes(key))).map((r) => r.id);
 }
 
 /** The plan moved: a planned request whose step has started is played. */
@@ -222,6 +324,16 @@ export function initGameRequests() {
   bus.on('discord:reaction_remove', (d) => onReaction(d, -1));
   bus.on(EVENTS.CONFIG, (c) => { if (c?.key === 'plan') onPlan(c.value); });
   bus.on('plan:step_started', (item) => onPlan({ items: [{ ...item, startedAt: item?.startedAt || Date.now() }] }));
+  // Forgotten people: what they asked for stays on the board, without who it was.
+  bus.on('people:forgotten', ({ keys = [] }) => {
+    const gone = new Set(keys);
+    if (!all().some((r) => gone.has(r.from) || gone.has(`discord:${r.discordId}`) || r.pageVoters?.some((v) => gone.has(v)))) return;
+    save(all().map((r) => ({
+      ...r,
+      ...(gone.has(r.from) || gone.has(`discord:${r.discordId}`) ? { user: '', from: '', discordId: '' } : {}),
+      ...(r.pageVoters ? { pageVoters: r.pageVoters.filter((v) => !gone.has(v)) } : {}),
+    })));
+  });
   clearInterval(rankingTimer);
   rankingTimer = setInterval(() => { updateRanking().catch(() => {}); }, RANKING_EVERY_MS);
   rankingTimer.unref?.();
