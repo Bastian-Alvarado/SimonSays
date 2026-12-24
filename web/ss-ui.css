@@ -265,20 +265,16 @@
      The bar bleeds to the frame, so it cancels the panel's own padding. */
   .glass-panel, .ss-card { --ss-pad: 1.5rem; }
   .glass-panel.p-4, .ss-card.p-4 { --ss-pad: 1rem; }
+  /* A window's title bar is marked by windowBars.ts (data-ss-bar), never found from here with :has(): that made
+     every change anywhere on the page cost a look at all of it. The `i.w…` beside each mark matches nothing: it
+     only gives the rule the weight it had, so the order the rules win in is as it was. */
   .glass-panel.p-5, .ss-card.p-5 { --ss-pad: 1.25rem; }
   .glass-panel.p-6, .ss-card.p-6 { --ss-pad: 1.5rem; }
   .glass-panel.p-8, .ss-card.p-8 { --ss-pad: 2rem; }
   @media (min-width: 640px) {
     .glass-panel[class*="sm:p-8"], .ss-card[class*="sm:p-8"] { --ss-pad: 2rem; }
   }
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) {
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) {
     display: flex !important;
     align-items: center;
     gap: 10px;
@@ -296,14 +292,7 @@
     text-transform: uppercase;
   }
   /* Words and icons in the bar. Keys and filled buttons keep their own colours. */
-  :scope[data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) :is(span, h2, h3, h4, p, svg, svg *):not(button *, .ss-key *, [class*="bg-"], [class*="text-green-"], [class*="text-green-"] *, [class*="text-emerald-"], [class*="text-emerald-"] *) {
+  :scope[data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) :is(span, h2, h3, h4, p, svg, svg *):not(button *, .ss-key *, [class*="bg-"], [class*="text-green-"], [class*="text-green-"] *, [class*="text-emerald-"], [class*="text-emerald-"] *) {
     color: var(--ss-on-line) !important;
     font-family: var(--ss-mono) !important;
     font-size: 12px !important;
@@ -330,127 +319,65 @@
   /* The date in the Last stream bar sits at the right, beside the mark. */
   .glass-panel[data-plan-recap] > div:first-child::after { margin-left: 0 !important; }
   /* The Connections cards: a platform tile, its name and its state, all on the left. */
-  .glass-panel > div.mb-6:first-child:has(h3) > div:last-child:not(:first-child) { margin-left: 0 !important; }
-  .glass-panel > div.mb-6:first-child:has(h3)::after { margin-left: auto !important; }
-  .glass-panel > div.mb-6:first-child:has(h3) :is(div, h3) { margin: 0 !important; }
-  .glass-panel > div.mb-6:first-child:has(h3) div:has(> h3) { display: flex; align-items: center; gap: 10px; }
-  .glass-panel > div.mb-6:first-child:has(h3) div:has(> h3) ~ *, .glass-panel > div.mb-6:first-child:has(h3) > div:only-child { display: flex; align-items: center; gap: 10px; }
-  .glass-panel > div.mb-6:first-child:has(h3) div[class*="p-3"] { padding: 4px !important; flex: none; }
-  .glass-panel > div.mb-6:first-child:has(h3) div[class*="p-3"] svg { width: 16px; height: 16px; }
+  :is([data-ss-bar~="head"], i.w.w.w > i) > div:last-child:not(:first-child) { margin-left: 0 !important; }
+  :is([data-ss-bar~="head"], i.w.w.w > i)::after { margin-left: auto !important; }
+  :is([data-ss-bar~="head"], i.w.w.w > i) :is(div, h3) { margin: 0 !important; }
+  /* What follows the name is marked too (data-ss-after): `~ *` had every line of the chat restyled for each new one. */
+  :is([data-ss-bar~="head"], i.w.w.w > i) div:not(i):where([data-ss-words]) { display: flex; align-items: center; gap: 10px; }
+  :is([data-ss-bar~="head"], i.w.w.w > i) :where([data-ss-after]):not(i):not(i), :is([data-ss-bar~="head"], i.w.w.w > i) > div:only-child { display: flex; align-items: center; gap: 10px; }
+  :is([data-ss-bar~="head"], i.w.w.w > i) div[class*="p-3"] { padding: 4px !important; flex: none; }
+  :is([data-ss-bar~="head"], i.w.w.w > i) div[class*="p-3"] svg { width: 16px; height: 16px; }
   /* A tinted icon square in the bar becomes a small solid chip. */
-  :scope[data-ss-edition][data-ss-edition] .glass-panel > div.mb-6:first-child:has(h3) > div.w-12:first-child {
+  :scope[data-ss-edition][data-ss-edition] :is([data-ss-bar~="head"], i.w.w.w > i) > div.w-12:first-child {
     width: 26px !important;
     height: 26px !important;
     flex: none;
     background-color: var(--ss-part) !important;
   }
-  :scope[data-ss-edition][data-ss-edition] .glass-panel > div.mb-6:first-child:has(h3) > div.w-12:first-child svg { width: 16px; height: 16px; color: var(--ss-line) !important; }
+  :scope[data-ss-edition][data-ss-edition] :is([data-ss-bar~="head"], i.w.w.w > i) > div.w-12:first-child svg { width: 16px; height: 16px; color: var(--ss-line) !important; }
 
   /* A status chip in the bar sits on a part, so its words stay readable. */
-  :scope[data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) > span[class*="bg-"] {
+  :scope[data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) > span[class*="bg-"] {
     background-color: var(--ss-part) !important;
     color: var(--ss-line) !important;
     border-color: transparent !important;
   }
   /* A bar that is itself a button, like a section that folds. */
-  :scope[data-ss-edition] .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > button:first-child:has(> svg:first-child + :is(span, div)) :is(span, svg, svg *) {
+  :scope[data-ss-edition] :is([data-ss-bar~="fold"], i.w.w.w.w.w > i > i) :is(span, svg, svg *) {
     color: var(--ss-on-line) !important;
     font-family: var(--ss-mono) !important;
     font-size: 12px !important;
     letter-spacing: .1em !important;
   }
   /* A success word in a bar is an LCD chip in both editions, as in 05. */
-  :scope[data-ss-edition] .glass-panel > div.mb-6:first-child:has(h3) :is([class*="text-green-"], [class*="text-emerald-"]):not(svg, svg *) {
+  :scope[data-ss-edition] :is([data-ss-bar~="head"], i.w.w.w > i) :is([class*="text-green-"], [class*="text-emerald-"]):not(svg, svg *) {
     background-color: var(--ss-mint) !important;
     color: var(--ss-lcd-ink) !important;
     padding-inline: 4px;
   }
-  :scope[data-ss-edition] .glass-panel > div.mb-6:first-child:has(h3) :is([class*="text-green-"], [class*="text-emerald-"]) svg { color: var(--ss-lcd-ink) !important; }
+  :scope[data-ss-edition] :is([data-ss-bar~="head"], i.w.w.w > i) :is([class*="text-green-"], [class*="text-emerald-"]) svg { color: var(--ss-lcd-ink) !important; }
   /* An icon on a small chip in the bar takes the chip's colour, not the bar's. */
-  :scope[data-ss-edition][data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) [class*="bg-"]:not([class*="bg-["]) :is(svg, svg *) { color: var(--ss-line) !important; }
+  :scope[data-ss-edition][data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) [class*="bg-"]:not([class*="bg-["]) :is(svg, svg *) { color: var(--ss-line) !important; }
   /* Folded, the bar is all there is: the window closes up to it. */
-  .glass-panel:has(> button:only-child) { padding-block: 0 !important; }
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ):only-child { margin-block: 0 !important; }
+  :is([data-ss-folded], i.w.w) { padding-block: 0 !important; }
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i):only-child { margin-block: 0 !important; }
 
   /* A plain text button in the bar reads like the bar. */
-  :scope[data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) button:not(.ss-key, [class*="bg-"], [class*="border-"]) { color: var(--ss-on-line) !important; }
+  :scope[data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) button:not(.ss-key, [class*="bg-"], [class*="border-"]) { color: var(--ss-on-line) !important; }
   /* Keys in a bar are small and sit at the right end, whether they are direct
      children or wrapped in a group. */
-  :scope[data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) :is(.ss-key, > button) {
+  :scope[data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) :is(.ss-key, > button) {
     min-height: 26px !important;
     padding: 2px 10px !important;
     font-size: 11px !important;
     box-shadow: none !important;
   }
-  :scope[data-ss-edition] :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) .ss-key--primary:not(:disabled) { box-shadow: inset 4px 0 0 var(--ss-house) !important; padding-left: 12px !important; }
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) > :is(button, div):last-child:not(:first-child) { margin-left: auto; }
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ) > div:last-child:not(:first-child) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  :scope[data-ss-edition] :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) .ss-key--primary:not(:disabled) { box-shadow: inset 4px 0 0 var(--ss-house) !important; padding-left: 12px !important; }
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) > :is(button, div):last-child:not(:first-child) { margin-left: auto; }
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i) > div:last-child:not(:first-child) { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   /* The right end of the bar. Hatch, not a close box: these windows do not close,
      and a ✕ that does nothing is a broken key. */
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  )::after {
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i)::after {
     content: var(--ss-bar-end-mark, "");
     display: grid;
     place-items: center;
@@ -464,14 +391,7 @@
   }
 
   /* With no keys in the bar, the hatch takes the right end by itself. */
-  :is(
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(div, button, header):first-child:has(> svg:first-child + :is(span, h2, h3, h4, div)),
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(span, div, p, h2, h3).uppercase:first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > :is(h2, h3):first-child,
-    .glass-panel:not(.glass-panel .glass-panel, .flex:not(.flex-col)) > div.mb-6:first-child:has(h3),
-    .ss-card[data-home] > div:first-child:has(> p.uppercase:first-child),
-    .ss-card[data-home] > p.uppercase:first-child
-  ):not(:has(> :is(button, div):last-child:not(:first-child)))::after { margin-left: auto; }
+  :is([data-ss-bar~="bar"], i.w.w.w.w.w > i > i):not([data-ss-bar~="keys"], i.w.w)::after { margin-left: auto; }
 
   /* ------------------------------------------------ Tier 2: parts inside it. */
   .glass-panel .glass-panel {
@@ -508,13 +428,14 @@
   }
 
   /* Plain buttons that were outlined: filled parts, like the keys below. */
-  button[class*="border-zinc"]:not(.ss-key, :disabled),
-  button[class*="border-white/"]:not(.ss-key, :disabled) {
+  /* Not one with a background of its own: a colour to pick has to show its colour. */
+  button[class*="border-zinc"]:not(.ss-key, :disabled, [style*="background"]),
+  button[class*="border-white/"]:not(.ss-key, :disabled, [style*="background"]) {
     background-color: var(--ss-key) !important;
     border-color: var(--ss-part-edge) !important;
   }
-  button[class*="border-zinc"]:hover:not(.ss-key, :disabled),
-  button[class*="border-white/"]:hover:not(.ss-key, :disabled) {
+  button[class*="border-zinc"]:hover:not(.ss-key, :disabled, [style*="background"]),
+  button[class*="border-white/"]:hover:not(.ss-key, :disabled, [style*="background"]) {
     border-color: var(--ss-house) !important;
   }
   /* Selected: back on the well, where rose words pass. */
@@ -530,8 +451,9 @@
   }
 
   /* The same for a small badge with a word or a number on it. A toggle holds
-     its knob, and a progress bar holds nothing, so neither is touched. */
-  span.bg-current-accent:not(:empty, :has(> .absolute)) {
+     its knob (.relative, which is what holds the knob in place), and a progress
+     bar holds nothing, so neither is touched. */
+  span.bg-current-accent:not(:empty, .relative) {
     background-color: var(--ss-part) !important;
     color: var(--ss-line) !important;
     box-shadow: inset 3px 0 0 var(--ss-house);
@@ -611,7 +533,7 @@
   [data-home-step] .ss-key:not(:disabled, .ss-key--danger) { background-color: var(--ss-key-in-part) !important; }
 
   /* In a part, a key changes fill so it stays visible, like a field does. */
-  :is(.glass-panel .glass-panel, [class^="bg-zinc-9"], [class*=" bg-zinc-9"]) :is(.ss-key:not(:disabled, .ss-key--danger, .ss-key--ghost, .ss-key--large), button[class*="border-zinc"]:not(.ss-key, :disabled), button[class*="border-white/"]:not(.ss-key, :disabled)) {
+  :is(.glass-panel .glass-panel, [class^="bg-zinc-9"], [class*=" bg-zinc-9"]) :is(.ss-key:not(:disabled, .ss-key--danger, .ss-key--ghost, .ss-key--large), button[class*="border-zinc"]:not(.ss-key, :disabled, [style*="background"]), button[class*="border-white/"]:not(.ss-key, :disabled, [style*="background"])) {
     background-color: var(--ss-key-in-part) !important;
   }
 
@@ -689,10 +611,10 @@
   /* ------------------------------------------------ Chat rows. */
   /* The moderator button took a column of its own, so a row with it was 24 px
      narrower than one without. It sits on top of the row now. */
-  :has(> [data-mod-menu]) { position: relative; }
+  [data-chat-line] { position: relative; }
   [data-mod-menu] { position: absolute !important; top: 6px; right: 6px; z-index: 5; }
   /* The time leaves it room: every message has one now, for quotes. */
-  :has(> [data-mod-menu]) span.select-none.ml-auto { margin-right: 18px; }
+  [data-chat-line] span.select-none.ml-auto { margin-right: 18px; }
 
   /* ------------------------------------------------ The loading screen. */
   .ss-intro { background-color: var(--ss-ground) !important; }
@@ -1027,6 +949,18 @@
   :scope[data-ss-edition] .ss-cap:hover:not(:disabled) { border-color: var(--ss-house) !important; box-shadow: 3px 3px 0 var(--ss-house); }
   :scope[data-ss-edition] .ss-cap:active:not(:disabled) { box-shadow: 1px 1px 0 var(--ss-shadow); transform: translate(2px, 2px); }
   :scope[data-ss-edition] .ss-cap :is(span, svg, svg *) { color: var(--ss-line) !important; font-family: var(--ss-mono) !important; }
+  /* A colour picked for a key: around it, and on its icon. And what came of a press, over any of that. */
+  :scope[data-ss-edition] .ss-cap[data-cap-color] { border-color: var(--cap) !important; }
+  :scope[data-ss-edition] .ss-cap[data-cap-color] [data-cap-glyph] :is(span, svg, svg *) { color: var(--cap) !important; }
+  /* What it does is on now: filled with its colour, and a lamp in the corner. */
+  :scope[data-ss-edition] .ss-cap[data-cap-lit] { border-color: var(--cap, #4ade80) !important; background-color: color-mix(in srgb, var(--cap, #4ade80) 26%, var(--ss-key)) !important; }
+  :scope[data-ss-edition] .ss-cap [data-cap-lamp] { box-shadow: 0 0 6px var(--cap, #4ade80); }
+  :scope[data-ss-edition] .ss-cap[data-cap-state="armed"] { --cap: #38bdf8; }
+  :scope[data-ss-edition] .ss-cap[data-cap-state="ok"] { --cap: #22c55e; }
+  :scope[data-ss-edition] .ss-cap[data-cap-state="partly"] { --cap: #f59e0b; }
+  :scope[data-ss-edition] .ss-cap[data-cap-state="failed"] { --cap: #ef4444; }
+  :scope[data-ss-edition] .ss-cap:is([data-cap-state="armed"], [data-cap-state="ok"], [data-cap-state="partly"], [data-cap-state="failed"]) { border-color: var(--cap) !important; background-color: color-mix(in srgb, var(--cap) 24%, var(--ss-key)) !important; }
+  :scope[data-ss-edition] .ss-cap:is([data-cap-state="armed"], [data-cap-state="ok"], [data-cap-state="partly"], [data-cap-state="failed"]) [data-cap-glyph] :is(svg, svg *) { color: var(--cap) !important; }
 }
 
 /* The dock's key page is ours, unlike the chat dock, whose ground is a setting. */

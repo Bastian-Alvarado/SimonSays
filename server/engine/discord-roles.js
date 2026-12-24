@@ -40,6 +40,7 @@ export function initDiscordRoles() {
   // Welcome, goodbye and the rest: welcome.js.
   initWelcome();
   bus.on('discord:interaction', onInteraction);
+  bus.on('discord:message_delete', onMessagesGone);
   // Entries written before names were kept say who by id; name them once the bot is up.
   bus.on('discord:ready', () => { nameOldEntries().catch((err) => log.debug(`could not name old entries: ${err.message}`)); });
 
@@ -179,17 +180,9 @@ async function onInteraction(d) {
   // presser privately sees a pending state, and the result replaces it below.
   // This call is unqueued, so it lands in one round trip however deep the
   // backlog is.
-  let acknowledged = true;
-  try {
-    await discord.request('POST', `/interactions/${d.id}/${d.token}/callback`, {
-      body: { type: 5, data: { flags: 64 } },
-    });
-  } catch (err) {
-    // There will be nothing to edit later, but the role change is still worth
-    // making, so carry on and skip the reply.
-    acknowledged = false;
-    log.warn(`could not acknowledge interaction: ${err.message}`);
-  }
+  const answer = await discord.answerSoon(d);
+  // In the language their own Discord is in.
+  const es = /^es/i.test(String(d.locale || ''));
 
   const has = (d.member?.roles || []).includes(roleId);
   const menu = buttonMenus.get().find((m) => m.messageId === d.message?.id);
@@ -208,21 +201,15 @@ async function onInteraction(d) {
       roleName: label,
       menuName: menu?.name || 'Button Menu',
     });
-    reply = has ? `Removed **${label}**.` : `Added **${label}**.`;
+    reply = es ? (has ? `Te quité el rol **${label}**.` : `Te di el rol **${label}**.`) : (has ? `Removed **${label}**.` : `Added **${label}**.`);
   } catch (err) {
     log.warn(`button role failed: ${err.message}`);
     // Previously the presser just saw a failed interaction with no reason.
-    reply = `Could not update **${label}**. The bot may lack Manage Roles, `
-      + 'or its own role may sit below that one in the server list.';
+    reply = es
+      ? `No pude cambiar **${label}**. Puede que al bot le falte el permiso Gestionar roles, o que su propio rol esté por debajo de ese en la lista del servidor.`
+      : `Could not update **${label}**. The bot may lack Manage Roles, or its own role may sit below that one in the server list.`;
   }
-
-  if (!acknowledged) return;
-
-  // Replace the pending state. The interaction token stays valid for 15
-  // minutes, so this is safe no matter how long the queue took to drain.
-  await discord.request('PATCH', `/webhooks/${d.application_id}/${d.token}/messages/@original`, {
-    body: { content: reply },
-  }).catch((err) => log.warn(`could not deliver interaction reply: ${err.message}`));
+  await answer(reply);
 }
 
 // ------------------------------------------------------------------- public
@@ -300,9 +287,105 @@ export async function publishButtonMenu(id) {
   return { messageId };
 }
 
+/** Emojis being put on a menu, by menu: a second press waits its turn rather than posting a second copy. */
+const publishing = new Map();
+
+/**
+ * Put a reaction menu in Discord with its reactions on, or bring the one
+ * there up to date. The message is edited in place once it exists — a new
+ * one would orphan every reaction people have already left — and posted again
+ * only when it was deleted there.
+ *
+ * Answers once the message is up: the reactions go on after it, one at a
+ * time, which for a long menu takes longer than a screen waits.
+ */
+export function publishReactionRole(id) {
+  const before = publishing.get(id) || Promise.resolve();
+  const posted = before.then(() => putReactionRole(id));
+  // The next press waits for the reactions too, or both would be putting the same ones on.
+  const whole = posted.then((p) => p.reacting).catch(() => {});
+  publishing.set(id, whole);
+  whole.then(() => { if (publishing.get(id) === whole) publishing.delete(id); });
+  return posted.then(({ messageId }) => ({ messageId }));
+}
+
+async function putReactionRole(id) {
+  const menu = reactionRoles.get().find((m) => m.id === id);
+  if (!menu) throw refusal('button_menu_missing', 'no such menu');
+  if (!menu.channelId) throw refusal('button_menu_no_channel', 'choose a channel for the menu first');
+  const content = menu.content || (menu.embed ? '' : menu.name || '');
+  let messageId = menu.messageId;
+  if (messageId) {
+    try {
+      await discord.editMessage(menu.channelId, messageId, content, menu.embed || null);
+    } catch (err) {
+      if (err.status !== 404) throw err;
+      messageId = '';
+    }
+  }
+  if (!messageId) {
+    const posted = await discord.sendMessage(menu.channelId, content, menu.embed);
+    messageId = posted?.id;
+    if (!messageId) throw refusal('discord_no_message_id', 'Discord did not say which message it posted');
+    setPosted(reactionRoles, 'reactionRoleConfigs', (m) => (m.id === id ? { ...m, messageId } : m));
+  }
+  // On the menu itself, so whichever screen is open says it: the press was answered before the reactions went on.
+  const said = (problem) => { if ((reactionRoles.get().find((m) => m.id === id)?.problem || '') !== problem) setPosted(reactionRoles, 'reactionRoleConfigs', (m) => (m.id === id ? { ...m, problem } : m)); };
+  const reacting = reactTo(menu, messageId).then(() => said(''), (err) => {
+    log.warn(`could not put every reaction on "${menu.name}": ${err.message}`);
+    said(String(err.message).slice(0, 300));
+  });
+  log.info(`reaction menu "${menu.name}" is in Discord`);
+  return { messageId, reacting };
+}
+
+/** The menu's reactions on its message: the missing ones on, the bot's own for a role no longer on it off. */
+async function reactTo(menu, messageId) {
+  const wanted = (menu.mappings || []).filter((m) => m.emoji && m.roleId);
+  const keys = new Set(wanted.map((m) => emojiKey(m.emoji)));
+  const there = ((await discord.getMessage(menu.channelId, messageId))?.reactions || []).filter((r) => r.me);
+  const has = new Set(there.map((r) => emojiKey(r.emoji)));
+  for (const r of there) if (!keys.has(emojiKey(r.emoji))) await discord.removeOwnReaction(menu.channelId, messageId, r.emoji);
+  let failed = null;
+  for (const m of wanted) {
+    if (has.has(emojiKey(m.emoji))) continue;
+    has.add(emojiKey(m.emoji));
+    // One emoji Discord does not take does not keep the rest off.
+    try { await discord.addReaction(menu.channelId, messageId, m.emoji); } catch (err) { failed = err; }
+  }
+  if (failed) throw failed;
+}
+
+function setPosted(menus, key, change) {
+  const next = menus.update((prev) => prev.map(change));
+  bus.emit(EVENTS.CONFIG, { key, value: next });
+}
+
+/** Menus whose message was taken down in Discord: they say so here, and the next post is a new one. */
+function onMessagesGone({ ids }) {
+  for (const [menus, key] of [[reactionRoles, 'reactionRoleConfigs'], [buttonMenus, 'discordButtonConfigs']]) {
+    if (menus.get().some((m) => m.messageId && ids.includes(m.messageId))) setPosted(menus, key, (m) => (ids.includes(m.messageId) ? { ...m, messageId: '' } : m));
+  }
+}
+
+/**
+ * A list saved by a screen that had not yet heard a menu was posted keeps
+ * what is known here: without its message's id a menu answers nobody, and
+ * would be posted twice.
+ */
+const keepPosted = (menus, v) => (Array.isArray(v) ? v.map((m) => {
+  const known = m?.messageId ? null : menus.get().find((x) => x.id === m?.id);
+  return known?.messageId ? { ...m, messageId: known.messageId } : m;
+}) : v);
+
 /** Take a menu's message out of Discord, when the menu is deleted here. Gone already is fine. */
+export async function unpublishReactionRole(id) {
+  return takeDown(reactionRoles.get().find((m) => m.id === id));
+}
 export async function unpublishButtonMenu(id) {
-  const menu = buttonMenus.get().find((m) => m.id === id);
+  return takeDown(buttonMenus.get().find((m) => m.id === id));
+}
+async function takeDown(menu) {
   if (!menu?.messageId || !menu.channelId) return { ok: true };
   await discord.deleteMessage(menu.channelId, menu.messageId).catch((err) => {
     if (err.status !== 404) throw err;
@@ -322,8 +405,8 @@ export const snapshot = () => ({
 });
 
 export const store = {
-  setReactionRoles: (v) => reactionRoles.set(v),
-  setButtonMenus: (v) => buttonMenus.set(v),
+  setReactionRoles: (v) => reactionRoles.set(keepPosted(reactionRoles, v)),
+  setButtonMenus: (v) => buttonMenus.set(keepPosted(buttonMenus, v)),
   // Cleaned on the way in (welcome.js), the picture card like a layer.
   setWelcomeGoodbye: (v) => setGreetings(v),
   setRoleMappings: (v) => roleMappings.set(v),

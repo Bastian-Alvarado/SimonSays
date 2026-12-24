@@ -37,11 +37,13 @@ import { initChatWarnings } from './engine/chat-warnings.js';
 import { initCredits } from './engine/credits.js';
 import { initHighlights } from './engine/highlights.js';
 import { initLiveDms } from './engine/live-dms.js';
+import { initSlashCommands } from './engine/slash-commands.js';
 import { initRemotePlayers, aliasFor, everyAliasOf } from './engine/remote-players.js';
 import { initUpdater } from './engine/updater.js';
 import { initInstall } from './engine/install.js';
 import { initFirstRun } from './engine/first-run.js';
 import { initAutoBackups } from './engine/auto-backups.js';
+import { initAwayBackup } from './engine/away-backup.js';
 import * as omnilayer from './engine/omnilayer.js';
 import { getGreetings } from './engine/welcome.js';
 import { initDiscordQuestions } from './engine/discord-questions.js';
@@ -115,6 +117,7 @@ async function main() {
   initHighlights();
   // Going live, told privately to those who asked, with the link to where they watch.
   initLiveDms();
+  initSlashCommands();
   // Remote players: four seats for people playing from home, through VDO.Ninja, shown in OBS.
   initRemotePlayers({
     obsService: obs.service,
@@ -213,6 +216,8 @@ async function main() {
   initInstall({ restarter: (code) => shutdown('bring-in', code), obsService: obs });
   // A backup a day, and putting one back: stop for the launcher to do it.
   initAutoBackups({ restarter: (code) => shutdown('restore', code), obsService: obs });
+  // And copies kept somewhere else: a folder, Google Drive, another computer.
+  initAwayBackup({ obsService: obs });
 }
 
 function installShutdownHandlers(server) {

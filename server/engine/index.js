@@ -15,6 +15,7 @@ import { bus, EVENTS, normaliseEvent } from '../core/bus.js';
 import { onTwitchLive } from '../core/twitch-live.js';
 import { DEFAULT_CHAT, DEFAULT_DOCK_CHAT, cleanChatSettings, normaliseChatLayer, isWholeChat } from './chat-settings.js';
 import { dockBuiltin, DOCK_FACE_SECONDS } from '../../shared/dock-builtins.js';
+import { cleanInputs } from '../../shared/dock-inputs.js';
 import { MAX_DOCK_PAGES, pageCount, cleanPageNames, pagerPlace, sidewaysMode } from '../../shared/dock-pages.js';
 import { AVATAR_ACTIONS_LIST } from '../../shared/avatar.js';
 import { HOUSE_CHARACTER } from '../../shared/house-avatar.js';
@@ -51,12 +52,20 @@ import * as userThemes from './user-themes.js';
 import * as twitchMod from './twitch-mod.js';
 import * as twitchExtras from './twitch-extras.js';
 import * as adBreaks from './ad-breaks.js';
+import * as streamGuard from './stream-guard.js';
+import { initChatProtection } from './chat-protection.js';
+import * as panic from './panic.js';
+import * as mixer from './mixer.js';
+import * as tips from './tips.js';
+import * as communityPage from './community.js';
+import { liveLayout } from '../../shared/live-layout.js';
 import * as twitchRewards from './twitch-rewards.js';
 import * as streamPlan from './plan.js';
 import { getAnnounce } from './announce.js';
 import { DEFAULT_LAYOUTS, normaliseLayouts, looksBehind, lookColour, SETTINGS_VERSION, setChatFallback, cleanAvatarSources, newAvatarSourceId, MAX_AVATAR_SOURCES } from './layouts.js';
 import { supersededLook, looksNow } from '../../shared/looks-history.js';
 import * as profiles from './profiles.js';
+import { initLayoutDrafts } from './layout-drafts.js';
 import { templateLayouts, templateName } from './layout-templates.js';
 import * as sceneTypes from './scene-types.js';
 import * as backup from './backup.js';
@@ -211,7 +220,7 @@ const OMNIBAR_TYPES = [
 ];
 
 /** What a goal slot can count, the same list a goal layer offers. */
-const OMNIBAR_GOAL_SOURCES = ['manual', 'followers', 'subs', 'viewers', 'tiktokLikes'];
+const OMNIBAR_GOAL_SOURCES = ['manual', 'followers', 'subs', 'viewers', 'tiktokLikes', 'tips'];
 
 /**
  * Shared by every overlay validator.
@@ -441,6 +450,7 @@ export function initEngine(platformServices) {
     },
     // Moderating Twitch chat from an action: timeouts, bans, the message deleted, the chat's modes.
     twitchMod: { step: (cfg, ctx) => twitchMod.step(cfg, ctx) },
+    panic: panic.control,
     // Shoutouts, clips and stream markers, from any action.
     twitchExtras: {
       shoutout: (target) => twitchExtras.shoutout(target),
@@ -468,7 +478,7 @@ export function initEngine(platformServices) {
     omnilayer: { goLive: (layoutId, opts) => omnilayer.goLive(layoutId, opts), goLiveType: (typeId, opts) => omnilayer.goLiveType(typeId, opts), hasType: (typeId) => omnilayer.getOmnilayer().types.some((x) => x.id === typeId) },
     counters: { change: (name, op, amount) => counters.changeCounter(name, op, amount) },
     // Song requests: who asked for what, and why not. See song-requests.js.
-    songs: { request: songRequests.request, whyNot: songRequests.whyNot },
+    songs: { request: songRequests.request, whyNot: songRequests.whyNot, replyVars: songRequests.replyVars },
     // What was said on stream and kept. See quotes.js.
     quotes: { step: quotes.step, values: quotes.values },
     // Reading aloud, and stopping it. See speech.js.
@@ -595,6 +605,23 @@ export function initEngine(platformServices) {
   userThemes.initUserThemes();
   twitchExtras.initTwitchExtras();
   adBreaks.initAdBreaks();
+  mixer.initMixer({ obsService: platformServices.obs });
+  // What goes wrong while live that a game hides: a dead microphone, lost frames, a full disk (stream-guard.js).
+  streamGuard.initStreamGuard({
+    obsService: platformServices.obs,
+    mic: () => pngtuber.getMic().inputName,
+    where: () => {
+      const omni = omnilayer.getOmnilayer();
+      const layouts = db.layouts.get();
+      const scene = platformServices.obs?.currentScene?.() || '';
+      const layout = liveLayout(layouts, scene, omni);
+      // The first layout stands in when none is bound to a scene: that is not knowing which one is on.
+      const known = layout && ((omni.enabled && omni.live === layout.id) || layout.scenes?.includes(scene));
+      return { layout: known ? layout : null, layouts, types: omni.types, scene };
+    },
+  });
+  // Ko-fi's come in by the community page, so it needs to know how that is.
+  tips.initTips({ community: communityPage.doorway });
   twitchRewards.initTwitchRewards();
 
   // Profiles are initialised last: it snapshots and rewrites whole
@@ -652,6 +679,13 @@ export function initEngine(platformServices) {
     omnibars: (v) => store.setOmnibars(v),
     viewers: (v) => store.setViewers(v),
     avatar_sources: (v) => db.avatarSources.set(cleanAvatarSources(v)),
+  });
+  const overlayProfiles = () => profiles.summary().find((g) => g.id === 'overlays');
+  initLayoutDrafts({
+    profile: () => overlayProfiles()?.active || '',
+    profiles: () => (overlayProfiles()?.profiles || []).map((p) => p.id),
+    layouts: () => db.layouts.get() || [],
+    save: (list) => store.setLayouts(list),
   });
   // The saved overlay profiles' chat layers, filled out the same way as the live ones above —
   // done to the active one's saved copy too, so it does not read as unsaved for something nobody did.
@@ -755,6 +789,9 @@ export function initEngine(platformServices) {
   questionsModule.initQuestions({ twitch: services.twitch, discord: services.discord });
   songRequests.initSongRequests({ spotify: services.spotify });
   speech.initSpeech();
+  // Before anything hears chat, whatever order they were added in; and the button for when it is attacked.
+  initChatProtection();
+  panic.initPanic({ layouts: () => db.layouts.get() });
 
   bus.on(EVENTS.CHANNEL, onChannel);
 
@@ -1388,7 +1425,7 @@ function passesFilter(action, event) {
   if ((event.type === 'twitch_sub_gift_bulk' || event.type === 'youtube_sub_gift_bulk') && Number(cfg.minGifts) > 0) {
     if ((Number(event.data?.count) || 0) < Number(cfg.minGifts)) return false;
   }
-  if (event.type === 'youtube_cheer' && Number(cfg.minValue) > 0) {
+  if ((event.type === 'youtube_cheer' || event.type === 'tip_cheer') && Number(cfg.minValue) > 0) {
     if ((Number(event.data?.value) || 0) < Number(cfg.minValue)) return false;
   }
 
@@ -1480,6 +1517,8 @@ export function snapshot() {
     ...userThemes.snapshot(),
     ...twitchExtras.snapshot(),
     ...adBreaks.snapshot(),
+    ...streamGuard.snapshot(),
+    ...tips.snapshot(),
     ...twitchRewards.snapshot(),
     stopwatch: stopwatch.getState(),
     counters: counters.getCounters(),
@@ -1633,7 +1672,7 @@ export const store = {
     // Otherwise the Dock Actions surface keeps a button that throws when
     // pressed, which reads as the dock being broken rather than the action
     // being gone.
-    db.dockButtons.update((prev) => prev.filter((b) => b.actionId !== id));
+    db.dockButtons.update((prev) => store.cleanDockButtons(prev.filter((b) => b.actionId !== id)));
     return db.actions.get();
   },
   saveAlert(alert) {
@@ -2040,6 +2079,16 @@ export const store = {
     return twitchExtras.control(payload);
   },
 
+  /** The stream guard: its settings, putting a warning away, and trying it. */
+  streamGuard(payload) {
+    return streamGuard.control(payload);
+  },
+
+  /** Tips from Ko-fi, StreamElements and Streamlabs: the settings, a service's key, the goal's total, a pretend one. */
+  tips(payload) {
+    return tips.control(payload);
+  },
+
   /** The channel's point rewards, and what viewers redeemed of them. */
   twitchRewards(payload) {
     return twitchRewards.control(payload);
@@ -2110,8 +2159,9 @@ export const store = {
       The built-in list is the same on both ends, so a name this build does not
       have is refused here rather than drawn as a button that cannot work.
     */
+    const known = (b) => Boolean((b.builtin && dockBuiltin(b.builtin)) || (b.actionId && ids.has(b.actionId)));
     const clean = (Array.isArray(next) ? next : [])
-      .filter((b) => b && ((b.builtin && dockBuiltin(b.builtin)) || (b.actionId && ids.has(b.actionId))))
+      .filter((b) => b && known(b))
       .map((b, i) => ({
         id: b.id || `dock-${i}-${Math.random().toString(36).slice(2, 8)}`,
         actionId: b.actionId || '',
@@ -2152,6 +2202,10 @@ export const store = {
             .map((state) => [state, b.stateImages?.[state]])
             .filter(([, url]) => /^\/media\/|^https?:\/\//.test(url || '')),
         ),
+        // Two taps or one, only once somebody has said: until then it goes by what the button does (shared/dock-confirm.js).
+        ...(typeof b.confirm === 'boolean' ? { confirm: b.confirm } : {}),
+        // What else it does on two or three quick taps, or held down (shared/dock-inputs.js).
+        ...((more) => (more ? { more } : {}))(cleanInputs(b.more, known)),
       }));
     return clean;
   },
@@ -2286,6 +2340,7 @@ export async function runDockBuiltin(id) {
   // Any of them, on the quotes layers.
   if (builtin.category === 'quotes') return quotes.control({ op: builtin.op });
   if (builtin.category === 'speech') return speech.control({ op: builtin.op });
+  if (builtin.category === 'panic') return panic.control({ op: builtin.op });
   if (builtin.category === 'droidcam') {
     // Through the same connection as the DroidCam step; a phone that does not answer says why (platforms/droidcam.js).
     if (!services.droidcam?.control) throw refusal('droidcam_no_address', 'DroidCam: no address set — add the phone on the Connections screen');
@@ -2305,6 +2360,9 @@ export async function runDockBuiltin(id) {
   }
   throw refusal('no_builtin', `nothing knows how to run ${id}`);
 }
+
+/** How long after an action first waits its button is answered: long enough for what fails at once to have. */
+const DOCK_GRACE_MS = 120;
 
 export async function runDockAction(actionId) {
   const action = db.actions.get().find((a) => a.id === actionId);
@@ -2328,10 +2386,21 @@ export async function runDockAction(actionId) {
   log.info(`dock action: "${action.name}"`);
   // Answered when it finishes, or when it first waits: a Wait outlasts the
   // dock's fifteen seconds of patience, and the rest carries on regardless.
+  // A moment past that first wait, though: a stream that cannot start is known at once.
+  let over = false;
   await new Promise((answered) => {
-    runSteps(action.actions, ctx, services, runFor(action, { onWait: answered })).then(answered, answered);
+    runSteps(action.actions, ctx, services, runFor(action, { onWait: () => setTimeout(answered, DOCK_GRACE_MS) })).then(() => { over = true; answered(); }, answered);
   });
-  return { ok: true, name: action.name };
+  /*
+    What went wrong, for the button to say: a step that fails is logged and
+    the rest carries on, so without this every press looked like it worked.
+    Nothing done at all is a refusal; part of it done is an answer with the
+    trouble in it, and so is one still going, whose next steps may well work.
+    After a Wait, what happens is only in the log.
+  */
+  const bad = (ctx.troubles || []).find((x) => !(x.mild && (ctx.did || !over)));
+  if (bad && !ctx.did && over) throw refusal(bad.code, bad.message, bad.vars);
+  return { ok: true, name: action.name, ...(bad ? { trouble: { code: bad.code, message: bad.message, vars: bad.vars } } : {}) };
 }
 
 /** Nothing came of an action somebody paid points for: a song not found, a message not read, a step that failed or refused, and nothing else done. */

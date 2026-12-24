@@ -572,7 +572,7 @@ test('a locked layer is not offered to the pointer at all', () => {
     layer sitting over the canvas, so leaving it there would keep catching
     drags meant for whatever is on top of it.
   */
-  assert.ok(LAYOUTS_VIEW.includes('.filter((l) => !readOnly && l.visible && !l.locked && shownIn(l, format))'),
+  assert.ok(LAYOUTS_VIEW.includes('.filter((l) => !readOnly && !onPhone && l.visible && !l.locked && shownIn(l, format))'),
     'a locked layer still has a handle over it');
 });
 

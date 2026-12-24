@@ -62,6 +62,8 @@ export function creditOf(e) {
     case 'twitch_sub_gift_bulk': case 'youtube_sub_gift_bulk': return [by('gifts', count(d.count) || 1)];
     case 'twitch_cheer': return [by('cheers', d.bits ?? d.amount)];
     case 'youtube_cheer': return [by('superchats')];
+    // No name given, or a test: nobody to thank by it.
+    case 'tip_cheer': return d.test || e.user === 'Alguien' ? [] : [by('tips')];
     case 'tiktok_gift': return [by('tiktok', count(d.count) || 1)];
     case 'twitch_raid': return [by('raids', d.viewers ?? d.amount)];
     default: return [];

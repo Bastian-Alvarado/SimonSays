@@ -81,6 +81,26 @@ test('a layout save is kept until the server answers, shown meanwhile, and sent 
   assert.ok(ws.slice(at, at + 700).includes('return reply({ ok: true });'));
 });
 
+test('the reskin does not search the page for its title bars: windowBars.ts marks them', () => {
+  // A rule that looks inside a panel makes every change anywhere cost a look at the whole page (80 ms in the overlay editor).
+  const css = read('../../web/ss-ui.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.deepEqual([...new Set(css.match(/:has\([^)]*\)/g))].sort(), [':has(+ .ss-tape)'], 'a new :has() here: measure the overlay editor before letting it in');
+  const marks = read('../../web/windowBars.ts');
+  for (const kind of ['bar', 'fold', 'head', 'keys']) {
+    assert.ok(css.includes(`[data-ss-bar~="${kind}"]`), `nothing goes by ${kind}`);
+    assert.ok(marks.includes(`kinds.push('${kind}')`), `${kind} is never marked`);
+  }
+  assert.ok(css.includes('[data-ss-words]') && css.includes('[data-ss-folded]'));
+  assert.ok(marks.includes("!(el instanceof SVGElement) && !el.closest?.('.canvas-stage')"), 'a moving avatar sets it off');
+  assert.ok(/classList\.add\('ss-ui'\);\s+watchBars\(\);/.test(read('../../web/index.tsx')), 'marked only where the reskin is, never on a stream overlay');
+});
+
+test('dragging a layer draws the others\' contents no more, but the avatar still hears where they are', () => {
+  const stage = read('../../web/components/CanvasStage.tsx');
+  assert.ok(stage.includes('const LayerContents = React.memo('));
+  assert.ok(stage.includes("(is.layer.type !== 'avatar' || sameLayers(was.layers, is.layers))"));
+});
+
 test('the reskin\'s reach-everything rules stop at a stream preview, like the rest of it', () => {
   const css = read('../../web/ss-ui.css');
   const lines = css.split('\n').map((l) => l.trim());
@@ -95,4 +115,43 @@ test('the reskin\'s reach-everything rules stop at a stream preview, like the re
   for (const s of fenced) {
     for (const stop of ['.canvas-stage', '.ss-keep']) assert.ok(s.includes(stop), `${stop} missing from ${s}`);
   }
+});
+
+test('a chat message does not have the whole dock restyled: no rule goes by what comes after or is inside a line', () => {
+  // Tailwind's own spacing rules did it, so they are rewritten as the page is built (web/postcss.config.js). 180 ms a message on a phone.
+  const config = read('../../web/postcss.config.js');
+  assert.ok(config.includes("split(TAIL).join(':not([hidden]):not(:first-child)')") && /plugins: \[tailwindcss\(\), cheapSpacing\(\), autoprefixer\(\)\]/.test(config));
+  const bare = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheets = ['../../web/ss-ui.css', '../../web/ss-minimal.css'].map((f) => bare(read(f)));
+  for (const css of sheets) {
+    assert.ok(!/~\s*\*/.test(css), 'a rule for everything that follows');
+    for (const costly of [':has(> .absolute)', ':has(> [data-mod-menu])', ':has(> span.absolute)']) assert.ok(!css.includes(costly), costly);
+  }
+  assert.ok(!bare(read('../../shared/dock-chat-css.js')).includes(':has(> div)'));
+  assert.ok(read('../../web/components/ChatMessageRow.tsx').includes('data-chat-kind="custom" data-chat-shape="line"'), 'the one-line look has nothing to go by');
+  // What follows the name in a Connections card is marked, as the name is.
+  assert.ok(sheets[0].includes(':where([data-ss-after])') && read('../../web/windowBars.ts').includes("put(next, 'data-ss-after', '')"));
+});
+
+test('a chat line is drawn again only when what it shows changes', () => {
+  const line = read('../../web/components/ChatLine.tsx');
+  assert.ok(line.includes('export const ChatLine = React.memo(Line,') && line.includes('sameLook(was.settings, now.settings)'));
+  // The rule itself, run: new functions are the same look, a new value is not.
+  const body = line.slice(line.indexOf('export function sameLook'), line.indexOf('const Line =')).replace('export ', '').replace('(a: any, b: any)', '(a, b)');
+  const sameLook = new Function(`${body}; return sameLook;`)();
+  assert.equal(sameLook({ size: 1, set: () => 1 }, { size: 1, set: () => 2 }), true);
+  assert.equal(sameLook({ size: 1 }, { size: 2 }), false);
+  assert.equal(sameLook({ size: 1 }, { size: 1, bold: true }), false);
+  const app = read('../../web/App.tsx');
+  assert.ok(/<ChatLine key=\{chat\.id\} chat=\{chat\}[^>]*does=\{lineDoes\}/.test(app));
+});
+
+test('the docks say when the server or a platform is gone, and "Connecting" only while something is', () => {
+  const app = read('../../web/App.tsx');
+  assert.equal(app.split('<DockNotice connected={system.link.connected} dropped={dropped}').length - 1, 2, 'the dock and the deck page');
+  assert.ok(app.includes("{mode === 'dock' && <DockNotice"), 'on every tab, not only the chat');
+  assert.ok(app.includes('{chatWaiting ? t.connecting : t.dockNothingOn}'));
+  assert.ok(app.includes('placeholder={chatSendable ? t.typeGlobal : chatWaiting ? t.connecting : t.refuseTwitchOffline}'));
+  const words = read('../../web/constants.ts');
+  for (const key of ['dockOffline', 'dockNothingOn', 'dockNoticeHide']) assert.equal(words.split(`\n    ${key}: `).length - 1, 2, key);
 });

@@ -8,8 +8,8 @@
  * the Connections screen instead. It goes straight to Discord, which asks
  * which server and shows the permissions before anything is added.
  *
- * Only the bot scope: the menus the bot posts are buttons, which need no
- * slash-command scope. The permissions are what its features use (Guides →
+ * Only the bot scope: Discord counts slash commands in with it. The same link
+ * brings a bot already in the server up to date. The permissions are what its features use (Guides →
  * Discord lists the same, for doing it by hand).
  */
 
@@ -17,6 +17,10 @@
 export const BOT_PERMISSIONS = Object.freeze([
   ['Manage Roles', 28], // levels, subscriber and role-menu roles
   ['Manage Events', 33], // scheduled events from the stream schedule
+  ['Create Events', 44], // making them: a permission of its own since February 2026
+  ['Ban Members', 2], // the mod log's buttons
+  ['Timeout Members', 40],
+  ['View Audit Log', 7], // the mod log's who and why
   ['View Channels', 10],
   ['Send Messages', 11],
   ['Embed Links', 14], // pages, go-live posts, welcome cards

@@ -32,7 +32,7 @@ const questions = await import('../../engine/questions.js');
 // ------------------------------------------------------------ every code has words
 
 test('every refusal the server can send has words in both languages', () => {
-  const sources = ['plan.js', 'people.js', 'questions.js', 'index.js', 'twitch-extras.js', 'pixel-avatars.js', 'welcome.js', 'announce.js', 'schedule-events.js', 'giveaway.js', 'counters.js', 'discord-pages.js', 'viewer-history.js', 'points.js', 'highlights.js', 'live-dms.js', 'remote-players.js', 'game-requests.js', 'song-requests.js', 'speech.js', 'moderation.js', 'banner-text.js', 'discord-roles.js', 'role-sync.js', 'backup.js', 'updater.js', 'ad-breaks.js', 'twitch-rewards.js', 'quotes.js', 'chat-warnings.js'].map((f) => read(`../engine/${f}`)).join('\n')
+  const sources = ['plan.js', 'people.js', 'questions.js', 'index.js', 'twitch-extras.js', 'pixel-avatars.js', 'welcome.js', 'announce.js', 'schedule-events.js', 'giveaway.js', 'counters.js', 'discord-pages.js', 'viewer-history.js', 'points.js', 'highlights.js', 'live-dms.js', 'remote-players.js', 'game-requests.js', 'song-requests.js', 'speech.js', 'moderation.js', 'banner-text.js', 'discord-roles.js', 'role-sync.js', 'backup.js', 'updater.js', 'ad-breaks.js', 'twitch-rewards.js', 'quotes.js', 'chat-warnings.js', 'layout-drafts.js'].map((f) => read(`../engine/${f}`)).join('\n')
     // And outside the engine: DroidCam, OBS, and the socket's own (secrets and imports from this computer only).
     + ['../platforms/droidcam.js', '../platforms/obs.js', '../api/ws.js'].map((f) => read(f)).join('\n');
   const codes = new Set([
@@ -126,7 +126,7 @@ test('a built-in button is named in the screen\'s language', () => {
   assert.equal(builtinName(spanish, b), 'Siguiente pregunta');
   assert.equal(builtinName({}, b), 'Next question');
   const grid = read('../../web/components/DockActionsGrid.tsx');
-  const list = read('../../web/components/views/DockActionsView.tsx');
+  const list = read('../../web/components/views/DockActionsView.tsx') + read('../../web/components/DeckEditing.tsx');
   assert.ok(!grid.includes('builtin?.name') && !list.includes('{b.name}') && !list.includes('builtin?.name'), 'a built-in button name is still drawn in English');
 });
 

@@ -83,9 +83,10 @@ test('the dock keeps its built-in buttons apart from the ones made from actions'
   const actions = view.indexOf('data-dock-section="actions"');
   assert.ok(builtin > 0 && actions > builtin, 'the list of what can be added is not split into built-in, then actions');
   assert.ok(view.includes('data-dock-category={category}'), 'built-in buttons are not grouped by what they control');
+  const headings = fs.readFileSync(new URL('../../web/components/DeckEditing.tsx', SCRIPT_URL), 'utf8');
   const builtins = fs.readFileSync(new URL('../../shared/dock-builtins.js', SCRIPT_URL), 'utf8');
   for (const category of new Set([...builtins.matchAll(/category: '([a-z_]+)'/g)].map((m) => m[1]))) {
-    assert.ok(new RegExp(`\\b${category}: \\{ name: '`).test(view), `built-in category "${category}" has no heading`);
+    assert.ok(new RegExp(`\\b${category}: \\{ name: '`).test(headings), `built-in category "${category}" has no heading`);
   }
   assert.ok(view.includes("data-deck-section={section.id}"), 'what is on the deck is not split the same way');
   for (const key of ['dockBuiltinsHeading', 'dockActionsFromActions']) {
@@ -106,7 +107,7 @@ test('a screen a phone can open is sized to what the phone shows, not to 100vh',
   assert.ok(/flex \$\{dockSideways \? 'flex-row gap-2' : 'flex-col'\}`?\}? h-dvh/.test(dock.slice(0, 2000)), 'the chat dock is sized to 100vh again');
   const grid = app.slice(app.indexOf("if (mode === 'dock-actions')"));
   // Scrolling upright, filling the screen exactly sideways — the height on screen either way.
-  assert.ok(grid.slice(0, 2500).includes("className={`h-dvh bg-[#0a0a0a] font-sans ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`}"), 'the button grid is sized to 100vh again');
+  assert.ok(grid.slice(0, 2500).includes("className={`h-dvh bg-[#0a0a0a] font-sans flex flex-col ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`}"), 'the button grid is sized to 100vh again');
   for (const file of ['views/ChatDockView.tsx', 'views/EventsDockView.tsx']) {
     const src = fs.readFileSync(new URL(`../../web/components/${file}`, SCRIPT_URL), 'utf8');
     assert.ok(!src.includes('100vh'), `${file} is sized to 100vh`);

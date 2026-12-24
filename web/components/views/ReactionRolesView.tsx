@@ -10,6 +10,8 @@ import { ThemeConfig, ReactionRoleMessage, ReactionMapping, DiscordEmbed, Discor
 import { Button } from '../Button';
 import { Plus, Trash2, CheckCircle, MessageSquare, Hash, MousePointerClick, RefreshCcw, Edit2, Smile, AlertTriangle, Bot, List, Palette, Image as ImageIcon, Type, X, Loader2, ToggleRight, ToggleLeft, Layers, ShieldAlert, Copy, RefreshCw } from 'lucide-react';
 import { EmojiPicker } from '../EmojiPicker';
+import { refusalWords } from '../../words';
+import { textChannels } from '../DiscordPicks';
 
 interface ReactionRolesViewProps {
   activeTheme: ThemeConfig;
@@ -34,7 +36,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
   const [messageIdToEdit, setMessageIdToEdit] = useState<string>('');
 
   const [newMenuName, setNewMenuName] = useState('');
-  const [newMessageBody, setNewMessageBody] = useState('React to get your roles!');
+  const [newMessageBody, setNewMessageBody] = useState(() => t.rmReactBody || 'React to get your roles!');
   const [targetChannel, setTargetChannel] = useState('');
   const [mappings, setMappings] = useState<ReactionMapping[]>([{ emoji: '', roleId: '' }]);
   const [menuMode, setMenuMode] = useState<'standard' | 'unique'>('standard');
@@ -42,8 +44,8 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
   // Embed State
   const [useEmbed, setUseEmbed] = useState(false);
   const [embedConfig, setEmbedConfig] = useState<DiscordEmbed>({
-      title: 'Role Menu',
-      description: 'React below to get roles!',
+      title: t.rmTitle || 'Role menu',
+      description: t.rmReactDesc || 'React below to get your roles.',
       color: '#5865F2',
       footer: '',
       thumbnail: '',
@@ -128,14 +130,14 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
 
   const resetForm = () => {
       setNewMenuName('');
-      setNewMessageBody('React to get your roles!');
+      setNewMessageBody(t.rmReactBody || 'React to get your roles!');
       setTargetChannel('');
       setMappings([{ emoji: '', roleId: '' }]);
       setEditingId(null);
       setMessageIdToEdit('');
       setUseEmbed(false);
       setMenuMode('standard');
-      setEmbedConfig({ title: 'Role Menu', description: 'React below to get roles!', color: '#5865F2', fields: [] });
+      setEmbedConfig({ title: t.rmTitle || 'Role menu', description: t.rmReactDesc || 'React below to get your roles.', color: '#5865F2', fields: [] });
   };
 
   const handleEdit = (config: ReactionRoleMessage) => {
@@ -181,7 +183,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
   const handleAddField = () => {
       setEmbedConfig(prev => ({
           ...prev,
-          fields: [...(prev.fields || []), { name: 'New Field', value: 'Value', inline: false }]
+          fields: [...(prev.fields || []), { name: t.rmNewField || 'New field', value: '…', inline: false }]
       }));
   };
 
@@ -286,6 +288,8 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
       } else {
           createReactionRole(config);
       }
+      // Saved, then put in Discord or brought up to date there, as the button menus are. The save goes first on the same connection.
+      handleSyncReactionRole(config);
   };
 
   // Helper to check role validity
@@ -379,12 +383,12 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                           </span>
                                       </div>
                                       <div className="text-[10px] text-zinc-500">
-                                          Role: <span className="text-zinc-300 font-bold">{entry.roleName}</span> • Menu: {entry.menuName}
+                                          {t.rmRole || 'Role'}: <span className="text-zinc-300 font-bold">{entry.roleName}</span> • {t.rmMenu || 'Menu'}: {entry.menuName}
                                       </div>
                                   </div>
                               </div>
                               <div className="text-[10px] font-mono text-zinc-600">
-                                  {new Date(entry.timestamp).toLocaleTimeString()}
+                                  {new Date(entry.timestamp).toLocaleString([], { day: 'numeric', month: 'short', year: new Date(entry.timestamp).getFullYear() === new Date().getFullYear() ? undefined : 'numeric', hour: '2-digit', minute: '2-digit' })}
                               </div>
                           </div>
                       ))
@@ -394,7 +398,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
       ) : isCreating ? (
           // --- CREATE / EDIT FORM ---
           <div className={`glass-panel p-6 sm:p-8 rounded-[40px] border ${activeTheme.borderClass} ${activeTheme.panelClass} animate-fade-in`}>
-              <h3 className="text-xl font-black uppercase tracking-tight mb-6">{editingId ? 'Edit Menu' : t.createMenu}</h3>
+              <h3 className="text-xl font-black uppercase tracking-tight mb-6">{editingId ? (t.uiEditMenu || 'Edit Menu') : t.createMenu}</h3>
               
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
                   {/* Left Column: Form */}
@@ -414,7 +418,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                 disabled={!!editingId} 
                               >
                                   <option value="">{t.uiSelectChannel || 'Select Channel...'}</option>
-                                  {discordChannels?.map((c: any) => (
+                                  {textChannels(discordChannels).map((c: any) => (
                                       <option key={c.id} value={c.id}>#{c.name}</option>
                                   ))}
                               </select>
@@ -504,16 +508,16 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                               {/* Embed Fields Section */}
                               <div className="space-y-2">
                                   <div className="flex justify-between items-center">
-                                      <label className="text-[9px] font-bold uppercase text-zinc-500">Fields ({embedConfig.fields?.length || 0}/25)</label>
+                                      <label className="text-[9px] font-bold uppercase text-zinc-500">{t.rmFields || 'Fields'} ({embedConfig.fields?.length || 0}/25)</label>
                                       <button onClick={handleAddField} className="text-[9px] text-current-accent hover:underline flex items-center gap-1">
-                                          <Plus size={10} /> Add Field
+                                          <Plus size={10} /> {t.rmAddField || 'Add field'}
                                       </button>
                                   </div>
                                   
                                   <div className="space-y-2">
                                       {embedConfig.fields && embedConfig.fields.map((field, idx) => (
                                           <div key={idx} className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2 relative group animate-slide-up">
-                                              <button onClick={() => handleRemoveField(idx)} className="absolute top-2 right-2 text-zinc-600 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                              <button onClick={() => handleRemoveField(idx)} className="absolute top-2 right-2 text-zinc-600 hover:text-red-500 transition-colors">
                                                   <Trash2 size={14} />
                                               </button>
                                               
@@ -587,7 +591,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                   </button>
                                   <button onClick={handleRefreshRoles} className="text-[10px] text-current-accent hover:underline flex items-center gap-1">
                                       {isRefreshingRoles ? <Loader2 size={10} className="animate-spin" /> : <RefreshCcw size={10} />} 
-                                      Refresh Roles
+                                      {t.rmRefreshRoles || 'Refresh roles'}
                                   </button>
                               </div>
                           </div>
@@ -598,16 +602,9 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                   <ShieldAlert className="text-amber-500 shrink-0" size={18} />
                                   <div>
                                       <h4 className="text-xs font-bold text-amber-500 uppercase">{t.hierarchyWarning || 'Hierarchy Check Failed'}</h4>
-                                      <p className="text-[10px] text-amber-200/80 mb-2">
+                                      <p className="text-[10px] text-amber-200/80">
                                           {t.hierarchyFix || "The app cannot see the Bot's role position. Roles may appear locked."}
                                       </p>
-                                      <p className="text-[10px] font-bold text-white mb-1">{t.fixSteps || 'Fix Steps'}:</p>
-                                      <ol className="list-decimal list-inside text-[10px] text-zinc-300 space-y-1">
-                                          <li>{t.step1 || 'Go to Connections tab'}</li>
-                                          <li>{t.step2 || 'Copy new server.js code'}</li>
-                                          <li>{t.step3 || 'Restart local server'}</li>
-                                          <li>{t.step4 || 'Click Refresh Roles'}</li>
-                                      </ol>
                                   </div>
                               </div>
                           )}
@@ -650,14 +647,14 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                             className={`w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2.5 text-xs font-medium text-white outline-none focus:border-current-accent ${isRoleInvalid(map.roleId) ? 'border-amber-500/50' : ''}`}
                                           >
                                               <option value="">{t.selectRole}</option>
-                                              {discordRoles?.map((r: any) => (
+                                              {(discordRoles || []).filter((r: any) => r.name !== '@everyone' && (!r.managed || r.id === map.roleId)).map((r: any) => (
                                                   <option 
                                                     key={r.id} 
                                                     value={r.id} 
                                                     disabled={r.position >= botHighestRolePosition}
                                                     className={r.position >= botHighestRolePosition ? 'text-zinc-500 italic' : ''}
                                                   >
-                                                      {r.name} {r.position >= botHighestRolePosition ? '(Bot Role Too Low)' : ''}
+                                                      {r.name} {r.position >= botHighestRolePosition ? `(${t.rmRoleTooLow || 'above the bot'})` : ''}
                                                   </option>
                                               ))}
                                           </select>
@@ -684,7 +681,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                   {/* Right Column: Preview */}
                   <div className="space-y-2">
                       <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex items-center gap-2">
-                          <MessageSquare size={12} /> Live Preview
+                          <MessageSquare size={12} /> {t.rmPreview || 'Preview'}
                       </label>
                       <div className="bg-[#313338] rounded-xl p-4 border border-[#2B2D31] font-sans text-sm relative shadow-xl">
                           {/* Discord Header Simulator */}
@@ -781,15 +778,15 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                       {reactionRoleConfigs.map((config: ReactionRoleMessage) => (
                           <div key={config.id} className={`glass-panel p-6 rounded-[32px] border ${activeTheme.borderClass} ${activeTheme.panelClass} group relative flex flex-col`}>
-                              <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                              <div className="absolute top-4 right-4 flex gap-2 z-10">
                                   {/* Sync Button */}
                                   <button 
                                     onClick={() => handleSyncReactionRole(config)} 
-                                    className={`p-2 rounded-xl text-zinc-500 hover:text-white transition-colors ${syncingMessageId === (config.messageId || config.id) ? 'bg-current-accent text-white animate-pulse' : 'bg-zinc-900/80'}`} 
+                                    className={`p-2 rounded-xl text-zinc-500 hover:text-white transition-colors ${syncingMessageId === config.id ? 'bg-current-accent text-white animate-pulse' : 'bg-zinc-900/80'}`} 
                                     title={t.syncReactions}
-                                    disabled={syncingMessageId === (config.messageId || config.id)}
+                                    disabled={syncingMessageId === config.id}
                                   >
-                                      {syncingMessageId === (config.messageId || config.id) ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                                      {syncingMessageId === config.id ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
                                   </button>
                                   <button onClick={() => handleEdit(config)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-white transition-colors" title={t.uiEditMenu || 'Edit Menu'}>
                                       <Edit2 size={16} />
@@ -800,7 +797,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                               </div>
                               
                               <div className="mb-4">
-                                  <h4 className="text-lg font-black text-white truncate pr-20">{config.name}</h4>
+                                  <h4 className="text-lg font-black text-white truncate pr-28">{config.name}</h4>
                                   <div className="flex items-center gap-2 text-[10px] text-zinc-500 font-mono mt-1">
                                       <Hash size={10} />
                                       {discordChannels?.find((c:any) => c.id === config.channelId)?.name || config.channelId}
@@ -821,7 +818,7 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                               {/* Field count hint */}
                                               {config.embed.fields && config.embed.fields.length > 0 && (
                                                   <div className="mt-1 flex items-center gap-1 text-[9px] text-zinc-600 font-bold bg-black/20 px-1.5 py-0.5 rounded w-fit">
-                                                      <Layers size={8} /> {config.embed.fields.length} Fields
+                                                      <Layers size={8} /> {config.embed.fields.length} {t.rmFields || 'Fields'}
                                                   </div>
                                               )}
                                           </div>
@@ -841,22 +838,27 @@ export const ReactionRolesView: React.FC<ReactionRolesViewProps> = ({ activeThem
                                       </div>
                                   ))}
                                   {config.mappings.length > 3 && (
-                                      <div className="text-center text-[10px] text-zinc-600 font-bold">+{config.mappings.length - 3} more</div>
+                                      <div className="text-center text-[10px] text-zinc-600 font-bold">{(t.rmMore || '+{n} more').replace('{n}', String(config.mappings.length - 3))}</div>
                                   )}
                               </div>
                               
+                              {config.problem && reactionSyncError?.id !== config.id && (
+                                  <div className="mt-3 text-[9px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 normal-case tracking-normal" data-reaction-menu-problem>
+                                      {t.rmReactionsMissing || 'Some reactions could not be added'}: {config.problem}
+                                  </div>
+                              )}
                               {reactionSyncError?.id === config.id && (
                                   <div className="mt-3 text-[9px] font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2 normal-case tracking-normal">
-                                      {t.syncFailed}: {reactionSyncError.message}
+                                      {t.syncFailed}: {refusalWords(t, reactionSyncError.error) || reactionSyncError.message}
                                   </div>
                               )}
                               <div className="mt-4 pt-3 border-t border-zinc-800/50 flex justify-between items-center text-[9px] text-zinc-600 font-bold uppercase tracking-widest">
-                                  {syncingMessageId === (config.messageId || config.id) ? (
+                                  {syncingMessageId === config.id ? (
                                       <span className="text-current-accent animate-pulse">{t.syncing}</span>
                                   ) : (
-                                      <span>{config.messageId ? 'Active' : 'Creating...'}</span>
+                                      <span className={config.messageId ? '' : 'text-amber-400'}>{config.messageId ? (t.buttonMenuPosted || 'In Discord') : (t.buttonMenuNotPosted || 'Not in Discord yet')}</span>
                                   )}
-                                  {config.messageId ? <CheckCircle size={12} className="text-green-500" /> : <div className="w-3 h-3 border-2 border-zinc-600 border-t-transparent rounded-full animate-spin"></div>}
+                                  {config.messageId ? <CheckCircle size={12} className="text-green-500" /> : <AlertTriangle size={12} className="text-amber-400" />}
                               </div>
                           </div>
                       ))}

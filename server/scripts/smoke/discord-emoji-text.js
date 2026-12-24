@@ -83,7 +83,7 @@ test('a mention is drawn by the name it mentions — somebody, a role in its col
 
 test('every screen showing Discord\'s words draws them; boxes where they are typed keep the code', () => {
   for (const [file, shown] of [
-    ['utils.ts', 'withDiscordText(msg'],
+    ['utils.ts', 'withDiscordText(p.text'], ['utils.ts', 'withDiscordText(text'],
     ['components/views/RequestsView.tsx', 'withDiscordText(r.text'],
     ['components/DockQuestions.tsx', 'withDiscordText(q.text'],
     ['components/views/QuestionsView.tsx', 'withDiscordText(q.text'],

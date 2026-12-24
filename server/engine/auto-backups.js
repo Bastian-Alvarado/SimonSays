@@ -17,7 +17,7 @@
  * the server starts again: a running server holds its data in memory and
  * would write over it. What was there is kept first as a backup of its own.
  * Pictures (assets/) are not in them: they are added, rarely changed, and
- * large.
+ * large. Those, and a copy that outlives this device, are away-backup.js's.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,7 +47,11 @@ const KINDS = [
   ['update', /^before-\d+\.\d+\.\d+-/],
   ['bring-in', /^before-bring-in-/],
   ['restore', /^before-restore-/],
+  // Brought back from somewhere else, whole, uploads too (away-backup.js).
+  ['away', /^away-/],
 ];
+/** Those have every upload in them: the two newest will do. */
+const keepOf = (kind, keep) => (kind === 'away' ? Math.min(2, keep) : keep);
 const kindOf = (name) => KINDS.find(([, re]) => re.test(name))?.[0] || '';
 
 let restart = (code) => process.exit(code);
@@ -100,7 +104,7 @@ export function pruneAuto(keep = KEEP) {
   const gone = [];
   const all = listBackups();
   for (const [kind] of KINDS) {
-    for (const b of all.filter((x) => x.kind === kind).slice(keep)) {
+    for (const b of all.filter((x) => x.kind === kind).slice(keepOf(kind, keep))) {
       try { fs.rmSync(path.join(backupsDir(), b.name), { recursive: true, force: true }); gone.push(b.name); } catch { /* in use: next time */ }
     }
   }
@@ -155,12 +159,31 @@ const isLive = () => {
   return Boolean(s.streamStatus?.active || s.recordingStatus?.active);
 };
 
+/** What a kind needs done to its data just before (away-backup.js: this device's sign-ins, into a copy that has none). */
+export const beforeRestore = {};
+
+/** The uploads of a copy from somewhere else, those missing here: one already here, by that name, stays as it is. */
+function uploadsBack(name) {
+  const from = path.join(backupsDir(), name, 'assets');
+  if (!fs.existsSync(from)) return;
+  fs.mkdirSync(config.assetsDir, { recursive: true });
+  for (const n of fs.readdirSync(from)) {
+    try { fs.copyFileSync(path.join(from, n), path.join(config.assetsDir, n), fs.constants.COPYFILE_EXCL); } catch (err) {
+      if (err.code !== 'EEXIST') throw refusal('backup_failed', `the uploads could not be put back: ${err.message}`, { why: err.message });
+    }
+  }
+}
+
 /** One put back: asked of the launcher, which does it while the server is stopped. */
 export function restoreBackup(name) {
   mayChangeHere();
   if (isLive()) throw refusal('update_live', 'not while OBS is streaming or recording');
   const b = listBackups().find((x) => x.name === String(name || ''));
   if (!b || !b.restorable) throw refusal('backup_not_found', 'there is no such backup');
+  if (b.kind === 'away') {
+    beforeRestore.away?.(path.join(backupsDir(), b.name, 'data'));
+    uploadsBack(b.name);
+  }
   fs.writeFileSync(path.join(root(), RESTORE_FILE), JSON.stringify({ backup: b.name, at: Date.now() }, null, 2));
   log.info(`putting back ${b.name}; restarting for the launcher to do it`);
   setTimeout(() => restart(RESTART_TO_BRING_IN), 600);

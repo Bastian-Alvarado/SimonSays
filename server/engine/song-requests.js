@@ -16,6 +16,7 @@
 import { collection } from '../core/store.js';
 import { bus, EVENTS } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
+import { usualSongReply } from '../../shared/song-replies.js';
 import { refusal } from '../core/refusal.js';
 import * as leveling from '../leveling/index.js';
 import * as discord from '../platforms/discord.js';
@@ -102,22 +103,19 @@ const isBlocked = (track, cfg) => cfg.blocked.some((b) => (b.kind === 'song'
 const refuse = (why, more = {}) => Object.assign(new Error(`song request: ${why}`), { why, ...more });
 const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.round((ms % 60_000) / 1000) % 60).padStart(2, '0')}`;
 
+/** What a reply about a refused song can name (shared/song-replies.js): '' for what this refusal does not say. */
+export const replyVars = (err, said = '!sr', typed = '') => ({
+  song: err?.song || String(typed ?? '').replace(/\s+/g, ' ').trim().slice(0, 100),
+  artist: err?.artist || '',
+  time: err?.ms ? clock(err.ms) : '',
+  max: err?.max ? String(err.max) : '',
+  word: said,
+});
+
 /** Why a song could not be had, in the stream's language, to follow "@name ". */
 export function whyNot(err, said = '!sr') {
-  switch (err?.why) {
-    case 'empty': return `escribe la canción después de ${said}: el nombre y el artista, o su enlace de Spotify.`;
-    case 'link': return 'solo sirven enlaces de canciones de Spotify; también puedes escribir el nombre y el artista.';
-    case 'not_found': return 'no encontré esa canción en Spotify.';
-    case 'closed': return 'ahora mismo no se están pidiendo canciones.';
-    case 'too_long': return `${err.song} dura ${clock(err.ms)} y el máximo es de ${err.max} min.`;
-    case 'limit': return err.max === 1 ? 'ya tienes una canción en la lista; espera a que suene.' : `ya tienes ${err.max} canciones en la lista; espera a que suene una.`;
-    case 'repeated': return `${err.song} ya está en la lista.`;
-    case 'playing': return `${err.song} está sonando ahora.`;
-    case 'blocked': return 'esa canción no se puede pedir aquí.';
-    case 'explicit': return `${err.song} tiene letra explícita y aquí no se puede pedir.`;
-    case 'full': return 'la lista está llena; prueba más tarde.';
-    default: return 'no pude pedir la canción, Spotify no respondió.';
-  }
+  const vars = replyVars(err, said);
+  return usualSongReply(err?.why, err?.max).replace(/\{(\w+)\}/g, (all, name) => vars[name] ?? all);
 }
 
 /** Somebody by their person where they have one, so one cap covers every account they linked. */
@@ -147,12 +145,12 @@ export async function request(text, who = {}, { free = false } = {}) {
     if (reason === 'failed') log.warn(`could not look a song up: ${err.message}`);
     throw refuse(reason, { cause: err });
   }
-  const song = track.name;
-  if (isBlocked(track, cfg)) throw refuse('blocked');
-  if (!free && !cfg.explicit && track.explicit) throw refuse('explicit', { song });
-  if (!free && cfg.maxMinutes && track.durationMs > cfg.maxMinutes * 60_000) throw refuse('too_long', { song, ms: track.durationMs, max: cfg.maxMinutes });
-  if (same(spotify.getNowPlaying?.(), track)) throw refuse('playing', { song });
-  if (list().some((r) => !r.dropped && same(r, track))) throw refuse('repeated', { song });
+  const song = { song: track.name, artist: track.artist };
+  if (isBlocked(track, cfg)) throw refuse('blocked', song);
+  if (!free && !cfg.explicit && track.explicit) throw refuse('explicit', song);
+  if (!free && cfg.maxMinutes && track.durationMs > cfg.maxMinutes * 60_000) throw refuse('too_long', { ...song, ms: track.durationMs, max: cfg.maxMinutes });
+  if (same(spotify.getNowPlaying?.(), track)) throw refuse('playing', song);
+  if (list().some((r) => !r.dropped && same(r, track))) throw refuse('repeated', song);
   if (list().length >= MAX_WAITING) throw refuse('full');
   // Two asked for at once: the first may have used the last place while this one was being looked up.
   capped();

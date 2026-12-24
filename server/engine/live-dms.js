@@ -131,6 +131,8 @@ export async function postSignUp(channelId) {
     }
   }
   const sent = await discord.sendMessage(where, '', embed, components);
+  // Moved to another channel: the one left behind goes, so there is one to press.
+  if (cfg.post.messageId) discord.deleteMessage(cfg.post.channelId, cfg.post.messageId).catch(() => {});
   store.update((v) => ({ ...v, settings: { ...getLiveDms(), post: { channelId: where, messageId: String(sent?.id || '') } } }));
   publish();
   return { done: 'posted' };
@@ -145,10 +147,11 @@ async function onInteraction(i) {
   const user = i.member?.user || i.user;
   if (!user?.id) return;
   const [, what, platform] = id.split(':');
+  const es = discord.langOf(i) === 'es';
   if (what === 'on' && DM_PLATFORMS.includes(platform)) {
     store.update((v) => ({ ...v, people: { ...(v.people || {}), [user.id]: { platform, at: Date.now(), name: i.member?.nick || user.global_name || user.username || '', failed: 0 } } }));
     publish();
-    await respond(i, `🔔 Listo: te escribo cuando empiece, con el link de ${NAMES[platform]}.`);
+    await respond(i, es ? `🔔 Listo: te escribo cuando empiece, con el link de ${NAMES[platform]}.` : `🔔 Done: I will message you when the stream starts, with the ${NAMES[platform]} link.`);
     return;
   }
   if (what === 'stop') {
@@ -159,7 +162,7 @@ async function onInteraction(i) {
     });
     publish();
     // In a direct message the reply is the message's own: no ephemeral there, but nobody else sees it either.
-    await respond(i, '🔕 Ya no te aviso. Puedes volver a pedirlo cuando quieras.');
+    await respond(i, es ? '🔕 Ya no te aviso. Puedes volver a pedirlo cuando quieras.' : '🔕 I will not message you any more. You can ask again whenever you like.');
   }
 }
 
@@ -179,6 +182,8 @@ export async function sendAll(info = {}, { wait = EVERY_MS } = {}) {
         if (p.failed) store.update((v) => ({ ...v, people: { ...v.people, [userId]: { ...v.people[userId], failed: 0 } } }));
       } catch (err) {
         failed += 1;
+        // Discord out of reach or busy says nothing about them: only a "no" of theirs counts.
+        if (err.status !== 403 && err.status !== 404) { log.debug(`could not tell ${p.name || userId}: ${err.message}`); continue; }
         const times = (p.failed || 0) + 1;
         store.update((v) => {
           const next = { ...(v.people || {}) };

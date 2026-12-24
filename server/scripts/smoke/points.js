@@ -161,20 +161,86 @@ const member = { user: { id: '770000000000000001', username: 'cami', global_name
 points.add(leveling.personFor('discord', '770000000000000001', 'Cami'), 300, 'test', { now: true });
 await points._test.onInteraction({ id: 'i1', token: 'tk', type: 3, member, data: { custom_id: 'shop:balance' } });
 await points._test.onInteraction({ id: 'i2', token: 'tk', type: 3, member, data: { custom_id: 'shop:buy:tts' } });
-await points._test.onInteraction({ id: 'i3', token: 'tk', type: 5, member, data: { custom_id: 'shop:input:tts', components: [{ type: 1, components: [{ type: 4, custom_id: 'words', value: 'desde discord' }] }] } });
+await points._test.onInteraction({ id: 'i3', application_id: 'app1', token: 'tk', type: 5, member, data: { custom_id: 'shop:input:tts', components: [{ type: 1, components: [{ type: 4, custom_id: 'words', value: 'desde discord' }] }] } });
 const cami = points.balanceOf(uidOf('discord:770000000000000001'));
 const shop = points.shopMessage();
+const pressed = [...calls];
+
+// Posted, then changed: the post follows, once for several changes, and never as a new one.
+points._test.refreshIn(60);
+const settle = (ms = 420) => new Promise((r) => setTimeout(r, ms));
+const inChannel = () => calls.filter((c) => /^\/channels\/7000000000000660\d\d/.test(c.route)).splice(0);
+let answerWith = () => new Response(JSON.stringify({ id: '7100001' }), { status: 200 });
+globalThis.fetch = async (url, init = {}) => {
+  if (!String(url).includes('discord.com')) return realFetch(url, init);
+  calls.push({ method: init.method, route: String(url).replace(/^.*\/api\/v10/, ''), body: typeof init.body === 'string' ? JSON.parse(init.body) : null });
+  return answerWith(init);
+};
+const items = points.getPoints().shop;
+calls.length = 0;
+const kept = {};
+await points.postShop('700000000000066001');
+points.setPoints({ shop: items.map((it) => (it.id === 'tts' ? { ...it, cost: 150 } : it)) });
+points.setPoints({ shop: items.map((it) => (it.id === 'tts' ? { ...it, cost: 175 } : it)) });
+await settle();
+kept.followed = inChannel();
+calls.length = 0;
+// Nothing it shows: how long a reward waits, what is earned for a message.
+points.setPoints({ shop: points.getPoints().shop.map((it) => (it.id === 'sound' ? { ...it, cooldownSec: it.cooldownSec + 5 } : it)), youtube: points.getPoints().youtube });
+await settle();
+kept.unseen = inChannel();
+// Another channel picked and saved, not posted: the post is still where it was; posted there, the old one goes.
+points.setPoints({ discord: { channelId: '700000000000066002', messageId: '7100001' } });
+kept.stillAt = points.getPoints().discord;
+answerWith = (init) => (init.method === 'POST' ? new Response(JSON.stringify({ id: '7100002' }), { status: 200 }) : new Response(null, { status: 204 }));
+await points.postShop('700000000000066002');
+await settle(700);
+kept.moved = inChannel().map((c) => `${c.method} ${c.route}`);
+calls.length = 0;
+// Changed while Discord did not answer: caught up with when it is back.
+answerWith = () => new Response(JSON.stringify({ message: 'no' }), { status: 403 });
+points.setPoints({ name: 'monedas' });
+await settle();
+answerWith = () => new Response(JSON.stringify({ id: '7100002' }), { status: 200 });
+calls.length = 0;
+bus.emit('discord:ready');
+await settle();
+kept.caughtUp = inChannel();
+calls.length = 0;
+// Deleted in Discord: not posted again by itself.
+bus.emit('discord:message_delete', { channelId: '700000000000066002', ids: ['7100002'] });
+points.setPoints({ name: 'puntos', shop: items });
+await settle();
+kept.deleted = inChannel();
+kept.after = points.getPoints().discord;
+points.setPoints({ discord: { channelId: '', messageId: '' } });
+points._test.refreshIn();
 globalThis.fetch = realFetch;
 config.discord.botToken = tokenBefore;
 
 test('the shop in Discord: a button for each reward, a box for words, answers only the presser sees', () => {
-  assert.equal(calls[0].body.data.content, 'Tienes 300 🪙 puntos.');
-  assert.equal(calls[0].body.data.flags, 64);
-  assert.equal(calls[1].body.type, 9, 'a reward wanting words did not ask for them');
-  assert.equal(calls[1].body.data.custom_id, 'shop:input:tts');
-  assert.match(calls[2].body.data.content, /^✅ TTS/);
+  assert.equal(pressed[0].body.data.content, 'Tienes 300 🪙 puntos.');
+  assert.equal(pressed[0].body.data.flags, 64);
+  assert.equal(pressed[1].body.type, 9, 'a reward wanting words did not ask for them');
+  assert.equal(pressed[1].body.data.custom_id, 'shop:input:tts');
+  // What it buys may take a while: a moment first, then the answer in its place.
+  assert.deepEqual(pressed[2].body, { type: 5, data: { flags: 64 } });
+  const bought = pressed.find((c) => c.route === '/webhooks/app1/tk/messages/@original');
+  assert.match(bought.body.content, /^✅ TTS/);
   assert.equal(cami, 200);
   assert.deepEqual(shop.components.flatMap((r) => r.components).map((b) => b.custom_id), ['shop:buy:tts', 'shop:buy:sound', 'shop:buy:broken', 'shop:buy:once', 'shop:balance', 'profile:me']);
+});
+
+test('the shop\'s post in Discord follows the shop: edited once, never posted anew, left alone when deleted there', () => {
+  assert.deepEqual(kept.followed.map((c) => `${c.method} ${c.route}`), ['POST /channels/700000000000066001/messages', 'PATCH /channels/700000000000066001/messages/7100001']);
+  assert.match(kept.followed[1].body.embeds[0].description, /\*\*TTS\*\* — 175 /);
+  assert.deepEqual(kept.unseen, []);
+  assert.deepEqual(kept.stillAt, { channelId: '700000000000066001', messageId: '7100001' });
+  assert.deepEqual(kept.moved, ['POST /channels/700000000000066002/messages', 'DELETE /channels/700000000000066001/messages/7100001']);
+  assert.equal(kept.caughtUp.length, 1);
+  assert.equal(kept.caughtUp[0].body.embeds[0].title, 'Tienda de monedas');
+  assert.deepEqual(kept.deleted, []);
+  assert.deepEqual(kept.after, { channelId: '700000000000066002', messageId: '' });
 });
 
 // ---------------------------------------------------------------- linked people, offline

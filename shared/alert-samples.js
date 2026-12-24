@@ -31,6 +31,7 @@ export const SAMPLE_DATA = {
   twitch_redemption: { reward: 'Recompensa de prueba', rewardName: 'Recompensa de prueba', cost: 500, input: SAID },
   // YouTube says the amount as it is shown, currency and all.
   youtube_cheer: { amount: '$5.00', value: 5, currency: 'USD', message: SAID },
+  tip_cheer: { amount: '$5.00', value: 5, currency: 'USD', message: SAID, service: 'Ko-fi' },
   youtube_sub: { tier: 'Miembro', months: 3 },
   youtube_sub_gift_bulk: { count: 5, tier: 'Miembro' },
   tiktok_gift: { giftName: 'Rose', count: 10, amount: 10, diamonds: 10, currency: 'DIAMONDS' },
@@ -54,6 +55,7 @@ export function sampleType(type) {
 export function samplePlatform(type) {
   const head = sampleType(type).split('_')[0];
   if (VIEWER_PLATFORMS.includes(head)) return head;
+  if (head === 'tip') return 'kofi';
   return ['obs', 'spotify'].includes(head) ? head : 'twitch';
 }
 

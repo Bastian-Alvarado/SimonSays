@@ -46,6 +46,9 @@ export function asksSomething(msg, questionWord = '') {
   return /[?¿]/.test(words) && /\p{L}/u.test(words);
 }
 
+/** Whether a line is somebody talking to you: not an event, which nobody typed, nor the channel's own accounts (the streamer's counts for a moderator). */
+export const mentionsYou = (line, { names = [], isMod = false } = {}) => !(line.isEvent || line.isBot || (line.isBroadcaster && !isMod)) && mentions(line.msg, names);
+
 /**
  * The lines to show. For mentions and questions, the channel's own accounts
  * are left out (the streamer's stay for a moderator, whom they may be talking
@@ -56,7 +59,8 @@ export function filterLines(lines, filter, { names = [], questionWord = '', isMo
   return (lines || []).filter((line) => {
     if (filter.platform && line.platform !== filter.platform) return false;
     if (!filter.kind) return true;
+    if (filter.kind === 'mentions') return mentionsYou(line, { names, isMod });
     if (line.isEvent || line.isBot || (line.isBroadcaster && !isMod)) return false;
-    return filter.kind === 'mentions' ? mentions(line.msg, names) : asksSomething(line.msg, questionWord);
+    return asksSomething(line.msg, questionWord);
   });
 }

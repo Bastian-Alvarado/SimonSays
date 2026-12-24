@@ -159,7 +159,7 @@ test('the timer is a layer, a screen, a source and a step, in both languages', (
   assert.ok(clock.includes('state.serverNow - state.clientReceivedAt'), 'the clock does not correct for this device being off');
   assert.ok(backend.includes('p.stopwatch?.serverNow'), 'nothing records when a timer update arrived, so skew cannot be measured');
   const strings = fs.readFileSync(new URL('../../web/constants.ts', SCRIPT_URL), 'utf8');
-  const files = ['views/TimerView.tsx', 'views/ActionsView.tsx', 'views/DockActionsView.tsx']
+  const files = ['views/TimerView.tsx', 'views/ActionsView.tsx', 'views/DockActionsView.tsx', 'DeckEditing.tsx']
     .map((f) => fs.readFileSync(new URL(`../../web/components/${f}`, SCRIPT_URL), 'utf8')).join('') + app;
   const wanted = [...new Set([...files.matchAll(/t[.]((?:timer|dockCategoryTimer)[A-Za-z]*)/g)].map((m) => m[1]))];
   assert.ok(wanted.length >= 25, `only ${wanted.length} timer strings found`);

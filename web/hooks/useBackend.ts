@@ -294,8 +294,8 @@ export function useBackend() {
     outboxRef.current.push(frame);
   }, []);
 
-  /** Request/response. Rejects after 15s so a lost reply can't leak the promise. */
-  const request = useCallback(<T = any>(type: string, payload: any = {}): Promise<T> => {
+  /** Request/response. Rejects after 15s so a lost reply can't leak the promise; longer only for what asks many things of somebody else. */
+  const request = useCallback(<T = any>(type: string, payload: any = {}, ms = 15_000): Promise<T> => {
     const ws = wsRef.current;
     if (ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error('not connected'));
 
@@ -306,7 +306,7 @@ export function useBackend() {
 
       setTimeout(() => {
         if (pendingRef.current.delete(id)) reject(new Error(`"${type}" timed out`));
-      }, 15_000);
+      }, ms);
     });
   }, []);
 

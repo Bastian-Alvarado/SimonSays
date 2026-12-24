@@ -69,6 +69,8 @@ export const canReadComments = () => isAuthorised() && String(tokens?.get().scop
 let tokens = null;
 let settings = null;
 let usage = null;
+/** Bans made here: [{ id, channelId, name, at }]. YouTube lifts one by the id it gave when it was made, and has no list to find it in. */
+let bans = null;
 
 /*
   The day's allowance, as this app spends it. Every call costs units from the
@@ -80,11 +82,20 @@ let usage = null;
 */
 export const YOUTUBE_DAILY_UNITS = 10_000;
 export const YOUTUBE_SEND_UNITS = 50;
+/** Banning or timing out, and lifting a ban; and deleting a message. */
+export const YOUTUBE_BAN_UNITS = 200;
+export const YOUTUBE_DELETE_UNITS = 20;
+/** The longest timeout YouTube takes: a day. */
+const YOUTUBE_MAX_TIMEOUT = 86_400;
+/** How many bans made here are remembered: only these can be lifted here. */
+const BANS_KEPT = 300;
 const COSTS = [
   ['POST', '/liveChat/messages', YOUTUBE_SEND_UNITS],
   ['GET', '/liveChat/messages', 5],
   ['PUT', '/videos', 50],
-  ['POST', '/liveChat/bans', 200],
+  ['POST', '/liveChat/bans', YOUTUBE_BAN_UNITS],
+  ['DELETE', '/liveChat/messages', YOUTUBE_DELETE_UNITS],
+  ['DELETE', '/liveChat/bans', YOUTUBE_BAN_UNITS],
 ];
 export const unitsFor = (method, endpoint) => COSTS.find(([m, path]) => m === method && endpoint.startsWith(path))?.[2] ?? 1;
 
@@ -244,6 +255,8 @@ let channel = null;
 
 const clientId = () => settings?.get().clientId || config.youtube?.clientId || '';
 const clientSecret = () => settings?.get().clientSecret || config.youtube?.clientSecret || '';
+/** The streamer's own Google app, for the other thing it signs in to (google-drive.js). Never sent to a page. */
+export const googleClient = () => ({ id: clientId(), secret: clientSecret() });
 
 export const getSettings = () => ({
   clientId: clientId(),
@@ -312,6 +325,7 @@ export function initYouTube() {
   tokens = collection('youtube_tokens', { accessToken: '', refreshToken: '', expiresAt: 0 });
   settings = collection('youtube_settings', { clientId: '', clientSecret: '' });
   usage = collection('youtube_usage', { day: '', units: 0 });
+  bans = collection('youtube_bans', []);
   announceUsage(true);
   watchTwitch();
   if (tokens.get().refreshToken) {
@@ -845,6 +859,8 @@ export function handleMessage(item) {
     case 'userBannedEvent': {
       const b = snippet.userBannedDetails || {};
       const id = b.bannedUserDetails?.channelId;
+      // YouTube takes their lines down, so they go from here too, timed out or banned.
+      if (id) bus.emit(EVENTS.CHAT_DELETE, { platform: 'youtube', msgIds: [], userIds: [String(id)] });
       if (id && String(b.banType).toLowerCase() === 'permanent') bus.emit('viewer:ban', { platform: 'youtube', id: String(id), name: b.bannedUserDetails.displayName || '' });
       return;
     }
@@ -997,26 +1013,74 @@ export async function commentsOn(id, { held = false } = {}) {
     .map((c) => ({ channelId: String(c.authorChannelId.value), name: String(c.authorDisplayName || ''), text: String(c.textDisplay || ''), at: Date.parse(c.updatedAt || c.publishedAt) || 0 }));
 }
 
+/** Whether moderating can be done now, and there are units for it. */
+function readyToModerate(units) {
+  if (!isAuthorised()) throw refusal('youtube_offline', 'YouTube is not connected');
+  if (!canEdit()) throw refusal('youtube_sign_in_again', 'YouTube: sign in again on the Connections screen to allow posting in chat');
+  if (!liveChatId) throw refusal('youtube_not_live', 'YouTube: there is no live chat right now');
+  if (usageToday().left < units) throw refusal('youtube_quota', "YouTube: today's allowance is used up");
+}
+
+/** YouTube's no, as this app says it. */
+function whyNot(err) {
+  if (isQuota(err)) return refusal('youtube_quota', "YouTube: today's allowance is used up");
+  if (['forbidden', 'insufficientPermissions', 'liveChatBanInsertionNotAllowed'].includes(err?.reason)) return refusal('youtube_cannot_moderate', 'YouTube does not let this person be moderated');
+  return err;
+}
+
 /**
  * Ban somebody from the live chat for good, or for `seconds`. Only while there
  * is a live chat, and it costs 200 units of the day's allowance.
  */
-export async function ban(channelId, { seconds = 0 } = {}) {
-  if (!isAuthorised()) throw refusal('youtube_offline', 'YouTube is not connected');
-  if (!canEdit()) throw refusal('youtube_sign_in_again', 'YouTube: sign in again on the Connections screen to allow posting in chat');
-  if (!liveChatId) throw refusal('youtube_not_live', 'YouTube: there is no live chat right now');
-  if (usageToday().left < 200) throw refusal('youtube_quota', "YouTube: today's allowance is used up");
+export async function ban(channelId, { seconds = 0, name = '' } = {}) {
+  readyToModerate(YOUTUBE_BAN_UNITS);
+  const span = seconds ? Math.min(YOUTUBE_MAX_TIMEOUT, Math.max(1, Math.round(seconds))) : 0;
+  let made;
   try {
-    await api('/liveChat/bans?part=snippet', {
+    made = await api('/liveChat/bans?part=snippet', {
       method: 'POST',
-      body: { snippet: { liveChatId, type: seconds ? 'temporary' : 'permanent', ...(seconds ? { banDurationSeconds: String(Math.round(seconds)) } : {}), bannedUserDetails: { channelId: String(channelId) } } },
+      body: { snippet: { liveChatId, type: span ? 'temporary' : 'permanent', ...(span ? { banDurationSeconds: String(span) } : {}), bannedUserDetails: { channelId: String(channelId) } } },
     });
-  } finally {
+  } catch (err) { throw whyNot(err); } finally {
     announceUsage(true);
   }
-  if (!seconds) bus.emit('viewer:ban', { platform: 'youtube', id: String(channelId) });
+  bus.emit(EVENTS.CHAT_DELETE, { platform: 'youtube', msgIds: [], userIds: [String(channelId)] });
+  if (!span) {
+    if (made?.id && bans) bans.set([{ id: String(made.id), channelId: String(channelId), name: String(name || ''), at: Date.now() }, ...bans.get().filter((x) => x.channelId !== String(channelId))].slice(0, BANS_KEPT));
+    bus.emit('viewer:ban', { platform: 'youtube', id: String(channelId) });
+  }
   return { ok: true };
 }
+
+/** Lift a ban made here. YouTube has no way to end a timeout early, nor to find a ban made anywhere else. */
+export async function unban(channelId) {
+  const kept = bans?.get().find((x) => x.channelId === String(channelId));
+  if (!kept) throw refusal('youtube_ban_unknown', 'YouTube: this ban was not made here');
+  if (!isAuthorised()) throw refusal('youtube_offline', 'YouTube is not connected');
+  if (usageToday().left < YOUTUBE_BAN_UNITS) throw refusal('youtube_quota', "YouTube: today's allowance is used up");
+  try { await api(`/liveChat/bans?id=${encodeURIComponent(kept.id)}`, { method: 'DELETE' }); } catch (err) { throw whyNot(err); } finally { announceUsage(true); }
+  bans.set(bans.get().filter((x) => x.channelId !== String(channelId)));
+  // The community page and the credits let them back in.
+  bus.emit('viewer:unban', { platform: 'youtube', id: String(channelId) });
+  return { ok: true, list: bansHere() };
+}
+
+/** Take one message down. One already gone counts as done. */
+export async function deleteMessage(id) {
+  if (!id) throw refusal('unknown_request', 'no message named');
+  readyToModerate(YOUTUBE_DELETE_UNITS);
+  try { await api(`/liveChat/messages?id=${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch (err) {
+    if (err?.reason !== 'liveChatMessageNotFound') throw whyNot(err);
+  } finally { announceUsage(true); }
+  bus.emit(EVENTS.CHAT_DELETE, { platform: 'youtube', msgIds: [String(id)], userIds: [] });
+  return { ok: true };
+}
+
+/** The bans made here, newest first, to be lifted from a list: whoever is banned has no message left to press on. */
+export const bansHere = () => (bans?.get() || []).map(({ channelId, name, at }) => ({ userId: channelId, name: name || '', at }));
+
+/** What a message's menu shows: what moderating costs, and what is left today. */
+export const moderating = () => ({ left: usageToday().left, ban: YOUTUBE_BAN_UNITS, delete: YOUTUBE_DELETE_UNITS });
 
 export async function say(text, { sentToBoth = false, cut = false, quiet = false } = {}) {
   let line = String(text ?? '').replace(/\s+/g, ' ').trim();

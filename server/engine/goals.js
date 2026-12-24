@@ -23,7 +23,7 @@ import * as tags from './tags.js';
 import { tell } from './moments.js';
 
 /** The number behind each source, as web/components/GoalBar.tsx reads it. */
-const STATS = { followers: 'twitchFollowers', subs: 'twitchSubs', viewers: 'twitchViewers', tiktokLikes: 'tiktokLikes' };
+const STATS = { followers: 'twitchFollowers', subs: 'twitchSubs', viewers: 'twitchViewers', tiktokLikes: 'tiktokLikes', tips: 'tipsTotal' };
 
 /** A stream found this soon after a goal was first seen may have been on already: its first number is only learned. */
 const SETTLE_MS = 2 * 60_000;

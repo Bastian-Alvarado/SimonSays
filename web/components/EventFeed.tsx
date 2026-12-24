@@ -24,7 +24,7 @@ export interface ViewerEvent {
 }
 export interface EventTotals {
   startedAt: number | null; follows: number; subs: number; gifted: number; bits: number; raids: number; raiders: number;
-  members: number; superChat: Record<string, number>; redeems: number; tiktokGifts: number; shares: number;
+  members: number; superChat: Record<string, number>; tips?: Record<string, number>; redeems: number; tiktokGifts: number; shares: number;
 }
 
 interface Props {
@@ -79,6 +79,8 @@ export function describeEvent(e: ViewerEvent, t: any): string {
       return `${fill(t.eventLineRedeem || 'Redeemed {reward}', { reward: d.reward || d.rewardName || '' })}${said(d.input)}`;
     case 'youtube_cheer':
       return `${fill(t.eventLineSuperChat || 'Super Chat {amount}', { amount: d.amount || '' })}${said(d.message)}`;
+    case 'tip_cheer':
+      return `${d.test ? `${t.guardTestTag} · ` : ''}${fill(t.eventLineTip, { amount: d.amount || '' })}${d.service ? ` · ${d.service}` : ''}${said(d.message)}`;
     case 'youtube_sub': {
       const base = Number(d.months) > 0 ? fill(t.eventLineMemberMonths || 'Member for {months} months', { months: d.months }) : (t.eventLineMember || 'Became a member');
       return `${base}${d.tier ? ` · ${d.tier}` : ''}`;
@@ -136,6 +138,7 @@ export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compac
   }`;
   const n = (v: number) => v.toLocaleString(lang);
   const superChat = Object.entries(totals?.superChat || {}).map(([cur, v]) => `${cur}${n(v)}`).join(' · ');
+  const tips = Object.entries(totals?.tips || {}).map(([cur, v]) => `${cur}${n(v)}`).join(' · ');
   const tiles: [string, string | number, boolean][] = totals ? [
     [t.eventTotalFollows || 'Follows', n(totals.follows), true],
     [t.eventTotalSubs || 'Subs', n(totals.subs), true],
@@ -144,6 +147,7 @@ export const EventFeed = ({ events, totals, run, shoutout, onResetTotals, compac
     [t.eventTotalRaids || 'Raids', totals.raids ? `${n(totals.raids)} (${n(totals.raiders)})` : '0', true],
     [t.eventTotalMembers || 'Members', n(totals.members), totals.members > 0],
     [t.eventTotalSuperChat || 'Super Chat', superChat, Boolean(superChat)],
+    [t.eventTotalTips, tips, Boolean(tips)],
     [t.eventTotalTikTokGifts || 'TikTok gifts', n(totals.tiktokGifts), totals.tiktokGifts > 0],
     [t.eventTotalRedeems || 'Redeems', n(totals.redeems), totals.redeems > 0],
   ] : [];

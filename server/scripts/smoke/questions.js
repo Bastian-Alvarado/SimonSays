@@ -289,7 +289,7 @@ test('the dock has a Questions tab, and the menu counts what is waiting', () => 
   for (const key of new Set([...dock.matchAll(/\bt\.(questions[A-Za-z]+)/g)].map((m) => m[1]))) {
     assert.equal(constants.split(`    ${key}: '`).length - 1, 2, `${key} is not in both languages`);
   }
-  assert.ok(read('../../web/components/views/DockActionsView.tsx').includes("questions: { name: 'Questions', key: 'questionsNav' }"), 'the built-in button has no heading');
+  assert.ok(read('../../web/components/DeckEditing.tsx').includes("questions: { name: 'Questions', key: 'questionsNav' }"), 'the built-in button has no heading');
 });
 
 test('how viewers ask travels with a backup; what they asked does not', () => {

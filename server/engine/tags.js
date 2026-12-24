@@ -75,9 +75,12 @@ export function setOutputs(next) {
   bus.emit(EVENTS.TAGS, tags.get());
 }
 
-/** Amount in a comparable unit, used to decide whether a donation is a new top. */
+/** Roughly what one of each is in dollars: only to tell which of two is bigger, never shown or added up. */
+const ROUGHLY = { BITS: 0.01, DIAMONDS: 0.005, USD: 1, EUR: 1.1, GBP: 1.3, CAD: 0.7, AUD: 0.65, MXN: 0.055, BRL: 0.18, ARS: 0.001, CLP: 0.001, COP: 0.00025, PEN: 0.27, JPY: 0.0067, KRW: 0.0007, INR: 0.012, CHF: 1.2, NZD: 0.6, SGD: 0.75, HKD: 0.13, TWD: 0.031, PHP: 0.017, THB: 0.03, MYR: 0.24, IDR: 0.00006, VND: 0.00004, PLN: 0.27, CZK: 0.045, HUF: 0.0028, RON: 0.22, SEK: 0.1, NOK: 0.1, DKK: 0.15, TRY: 0.025, ILS: 0.3, ZAR: 0.057, RUB: 0.012, UAH: 0.024, UYU: 0.025, CRC: 0.002, GTQ: 0.13, DOP: 0.016, BOB: 0.14, PYG: 0.00013 };
+
+/** How big one is, to decide whether it is a new top: bits, diamonds and money can each be the biggest. */
 function amountOf(entry) {
-  return Number(entry?.amount ?? 0);
+  return (Number(entry?.value ?? entry?.amount) || 0) * (ROUGHLY[entry?.currency] ?? 1);
 }
 
 /**
@@ -85,6 +88,8 @@ function amountOf(entry) {
  * Returns true if anything changed.
  */
 export function applyEvent(event) {
+  // A tip sent to try it is shown once and is nobody's latest.
+  if (event.data?.test) return false;
   const entry = {
     user: event.user,
     platform: event.platform,
@@ -93,6 +98,8 @@ export function applyEvent(event) {
       ?? (event.type === 'twitch_cheer' ? 'BITS'
         : event.type === 'tiktok_gift' ? 'DIAMONDS'
           : event.type === 'twitch_raid' ? 'VIEWERS' : undefined),
+    // Money's amount is written as it is shown ("$5.00"): this is the number of it.
+    ...(Number(event.data?.value) > 0 ? { value: Number(event.data.value) } : {}),
     timestamp: event.timestamp,
     avatar: event.avatar,
   };
@@ -114,6 +121,8 @@ export function applyEvent(event) {
       break;
 
     case 'twitch_cheer':
+    case 'youtube_cheer':
+    case 'tip_cheer':
     case 'tiktok_gift':
       next.latestDonation = entry;
       changed = true;
@@ -141,7 +150,8 @@ export function applyEvent(event) {
 function formatTag(entry) {
   if (!entry) return '';
   return entry.amount
-    ? `${entry.user} ${entry.amount} ${entry.currency || ''}`.trim()
+    // Money is written with its currency already ("$5.00").
+    ? `${entry.user} ${entry.amount} ${entry.value ? '' : entry.currency || ''}`.trim()
     : entry.user;
 }
 

@@ -60,7 +60,7 @@ test('the home screen: a welcome while setting up, then the stream, what needs y
   assert.ok(view.includes("const settingUp = !isMod && setup && setup.left > 0;"));
   assert.ok(view.includes('liveLayout(layouts,'), 'what is on screen, worked out as the rest of the app does');
   assert.ok(view.includes('describeEvent(e, t)'), 'events in the Events dock\'s own words');
-  assert.ok(view.includes("<ChatModes ask={system.actions.twitchMod} t={t} inline />"), 'a moderator\'s tools');
+  assert.ok(view.includes("<ChatModes ask={system.actions.twitchMod} t={t} inline panic={data.panic} askPanic="), 'a moderator\'s tools');
   const app = read('../../web/App.tsx');
   assert.ok(app.includes('connections: system.connections, auth: system.auth }'), 'the sign-in setup step can tick');
 });

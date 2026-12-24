@@ -13,6 +13,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { config } from '../config.js';
 import * as fonts from '../engine/fonts.js';
 import { ASSET_KINDS as KINDS } from '../../shared/asset-kinds.js';
@@ -31,6 +33,7 @@ import * as youtube from '../platforms/youtube.js';
 import { VERSION } from '../../shared/version.js';
 import { diagnosticsReport } from '../engine/diagnostics.js';
 import * as auth from './auth.js';
+import { bringBack, makeCopy } from '../engine/away-backup.js';
 import { faceFor } from '../engine/avatar-cache.js';
 import { youtubeEmotes } from '../../shared/youtube-emojis.js';
 import { withTiktokEmojis } from '../../shared/tiktok-emojis.js';
@@ -257,6 +260,32 @@ async function handleApi(req, res, url) {
     // A .zip of fonts, as font sites hand them out: its font files are kept, the rest left.
     case 'POST /api/fonts/zip':
       return json(res, 200, await saveFontZip(req, auth.identify(req)));
+
+    // A copy of everything, uploads too, sign-ins left out (engine/away-backup.js): saved by the browser asking.
+    case 'GET /api/copy': {
+      if (!auth.fromThisAddress(req)) return json(res, 403, { error: 'not from this address', code: 'signin_origin' });
+      const copy = await makeCopy();
+      res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': copy.bytes, 'Content-Disposition': `attachment; filename="${copy.name}"`, 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'Content-Disposition' });
+      await pipeline(fs.createReadStream(copy.file), res).catch(() => { /* they went away half way */ });
+      return undefined;
+    }
+
+    // And one brought back: only into the list of backups, to be put back from there.
+    case 'POST /api/copy':
+      if (!auth.fromThisAddress(req)) return json(res, 403, { error: 'not from this address', code: 'signin_origin' });
+      {
+        // Through a stream of its own: a file that is not a copy is read to its end and refused in words, not cut off.
+        const body = new PassThrough();
+        req.pipe(body);
+        req.on('close', () => { if (!req.complete) body.destroy(new Error('it stopped half way')); });
+        try { return json(res, 200, { ok: true, name: await bringBack(body) }); } catch (err) {
+          req.unpipe(body);
+          // Answered once it is all in: a browser still sending gets no answer, only "Failed to fetch" (saveAsset).
+          if (!req.complete && !req.destroyed) await new Promise((done) => { req.once('end', done); req.once('close', done); req.resume(); });
+          if (err.code) err.statusCode = 400;
+          throw err;
+        }
+      }
 
     case 'GET /api/health':
       return json(res, 200, {

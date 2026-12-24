@@ -68,10 +68,11 @@ export const ALERT_TYPES = [
     Offering the alert anyway would be a line in a menu that can never fire.
   */
   'youtube_sub', 'youtube_sub_gift_bulk', 'youtube_cheer',
+  // From Ko-fi, StreamElements or Streamlabs (tips.js).
+  'tip_cheer',
   'tiktok_follow', 'tiktok_sub', 'tiktok_gift', 'tiktok_share',
   'obs_stream_started', 'obs_stream_stopped', 'obs_recording_started', 'obs_recording_stopped',
   'obs_scene_changed',
-  'discord_message',
   // Somebody joining the Discord server, or boosting it (engine/welcome.js).
   'discord_join', 'discord_boost',
   'spotify_track_change', 'spotify_played', 'spotify_paused',
@@ -102,7 +103,7 @@ export const ALERT_TYPES = [
 export const CONDITION_FIELDS = [
   { field: 'bits', label: 'Bits', types: ['twitch_cheer', 'cheer'] },
   // A Super Chat's money, as a number: YouTube's own amount is text like "$5.00".
-  { field: 'value', label: 'Money', types: ['youtube_cheer', 'cheer'] },
+  { field: 'value', label: 'Money', types: ['youtube_cheer', 'tip_cheer', 'cheer'] },
   { field: 'tier', label: 'Tier', types: ['twitch_sub', 'sub'] },
   { field: 'months', label: 'Months subbed', types: ['twitch_sub', 'youtube_sub', 'sub'] },
   { field: 'viewers', label: 'Viewers', types: ['twitch_raid', 'raid'] },

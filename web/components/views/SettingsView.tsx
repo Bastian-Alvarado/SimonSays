@@ -13,6 +13,7 @@ import { fill, refusalWords } from '../../words';
 import { UpdatesPanel, type UpdatesState } from '../UpdatesPanel';
 import { BringInPanel } from '../BringInPanel';
 import { AutoBackupsPanel } from '../AutoBackupsPanel';
+import { AwayBackupsPanel } from '../AwayBackupsPanel';
 import { NetworkPanel } from '../NetworkPanel';
 import { BugReportPanel } from '../BugReportPanel';
 import { SignInPanel } from '../SignInPanel';
@@ -34,6 +35,10 @@ interface SettingsViewProps {
   installAct?: (op: 'where' | 'look' | 'bring_in' | 'dismiss', folder?: string) => Promise<any>;
   /** The automatic backups of the data folder (engine/auto-backups.js). */
   backupsAct?: (op: 'list' | 'take' | 'restore' | 'dismiss', name?: string) => Promise<any>;
+  /** Copies kept somewhere else (engine/away-backup.js), and signing in to Google Drive for them. */
+  awayAct?: (payload: Record<string, any>) => Promise<any>;
+  driveLogin?: () => Promise<any>;
+  openConnections?: () => void;
   /** Who can open the dashboard, as the first-run setup asks it (engine/first-run.js). */
   firstRunAct?: (op: 'state' | 'network', more?: Record<string, any>) => Promise<any>;
   /** To the Roadmap screen: every release, and the ones planned. */
@@ -56,6 +61,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   updatesAct,
   installAct,
   backupsAct,
+  awayAct,
+  driveLogin,
+  openConnections,
   firstRunAct,
   openRoadmap,
   auth,
@@ -67,6 +75,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [busy, setBusy] = React.useState<'export' | 'import' | null>(null);
   const [note, setNote] = React.useState<string>('');
+  const [brought, setBrought] = React.useState('');
 
   /**
    * The device-local half of a backup.
@@ -254,7 +263,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         <p className="mt-4 text-[10px] text-zinc-600 leading-relaxed">{t.backupScopeNote}</p>
-        {backupsAct && <AutoBackupsPanel act={backupsAct} language={language} light={activeTheme.id === 'light'} t={t} />}
+        {backupsAct && <AutoBackupsPanel act={backupsAct} brought={brought} language={language} light={activeTheme.id === 'light'} t={t} />}
+        {awayAct && <AwayBackupsPanel ask={awayAct} driveLogin={driveLogin || (async () => {})} openConnections={openConnections} onBrought={setBrought} language={language} light={activeTheme.id === 'light'} t={t} />}
       </section>}
 
       {/*

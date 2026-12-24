@@ -35,6 +35,9 @@ const ANSWER_WITHIN_MS = 20_000;
 const MAX_WAITING = 500;
 /** What a request may carry: nothing here needs more than a token and a word. */
 const MAX_BODY = 2048;
+/** Ko-fi's notice of a tip: a message and, with a shop order, what was bought. */
+const MAX_NOTICE = 32_768;
+const NOTICES_PER_MINUTE = 60;
 
 const page = (name, type) => ({ type, body: fs.readFileSync(new URL(`./page/${name}`, import.meta.url)) });
 /** Every file there is to have, read once. An address is looked up here and never made into a path. */
@@ -168,13 +171,14 @@ function fromOurPage(req) {
   return from.host === String(req.headers.host || '').toLowerCase() && /^application\/json\b/.test(req.headers['content-type'] || '');
 }
 
-/** What was sent, as an object, or null for anything else or anything too long. */
-function bodyOf(req) {
+/** What was sent, read by `read` (as an object, unless told otherwise), or null for anything else or anything too long. */
+const asObject = (text) => { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; };
+function bodyOf(req, read = asObject, most = MAX_BODY) {
   return new Promise((resolve) => {
     let size = 0;
     const parts = [];
-    req.on('data', (d) => { size += d.length; if (size > MAX_BODY) { resolve(null); req.pause(); } else parts.push(d); });
-    req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString('utf8')); resolve(v && typeof v === 'object' ? v : null); } catch { resolve(null); } });
+    req.on('data', (d) => { size += d.length; if (size > most) { resolve(null); req.pause(); } else parts.push(d); });
+    req.on('end', () => { try { resolve(read(Buffer.concat(parts).toString('utf8'))); } catch { resolve(null); } });
     req.on('error', () => resolve(null));
   });
 }
@@ -229,10 +233,28 @@ const DONE = {
 };
 const notNow = (req, res) => json(req, res, 503, { error: 'not now' }, { 'Retry-After': '5' });
 
+/**
+ * A tip, told by Ko-fi: the one thing here that no page of ours sends, so it
+ * may say no origin, and is a form with everything in one field. Passed on
+ * as it came: the server knows Ko-fi by the token inside. Answers with
+ * nothing but how it went, and Ko-fi sends again what was not received.
+ */
+async function notice(req, res) {
+  const empty = (status) => answer(req, res, status, 'text/plain; charset=utf-8', '', status === 200 ? {} : { Connection: 'close' });
+  if (tooMany(req, 'notice', NOTICES_PER_MINUTE)) return empty(429);
+  if (!/^application\/x-www-form-urlencoded\b/i.test(req.headers['content-type'] || '')) return empty(400);
+  const data = await bodyOf(req, (text) => new URLSearchParams(text).get('data'), MAX_NOTICE);
+  if (!data) return empty(400);
+  let said;
+  try { said = await ask('kofi', { data }); } catch { return empty(503); }
+  return empty([200, 403, 404].includes(said?.status) ? said.status : 503);
+}
+
 async function handle(req, res) {
   if (!ourName(req)) return json(req, res, 421, { error: 'not this address' });
   if (tooMany(req, 'all', PER_MINUTE)) return json(req, res, 429, { error: 'too many requests' }, { 'Retry-After': '60' });
   const where = req.url.split('?')[0];
+  if (req.method === 'POST' && where === '/kofi') return notice(req, res);
   if (req.method === 'POST' && Object.hasOwn(DONE, where)) {
     // Closed after a refusal: what was sent with it is not read.
     if (!fromOurPage(req)) return json(req, res, 403, { error: 'not from this page' }, { Connection: 'close' });

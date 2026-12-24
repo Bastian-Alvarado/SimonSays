@@ -143,6 +143,7 @@ globalThis.fetch = async (url, init = {}) => {
 const realToken = config.discord.botToken;
 config.discord.botToken = 'test-token';
 announcer.initAnnounce();
+announcer.waitsForTests({ over: 30, again: 60 });
 announcer.setAnnounce({ enabled: true, channelId: '700000000000000002', roleId: '800000000000000001', delaySeconds: 0, whenOver: 'edit', overMessage: 'Se acabó', message: '{role} en vivo', youtubeUrl: 'https://youtube.com/@simon/live' });
 const stream = (type) => bus.emit(EVENTS.EVENT, { type, platform: 'obs', user: 'OBS', data: {} });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

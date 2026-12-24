@@ -36,7 +36,7 @@ const youtubeDeckPresses = [];
 for (let i = 0; i < 3; i += 1) youtubeDeckPresses.push((await engine.runDockBuiltin('youtube_category_toggle')).category);
 test('the YouTube dock button flips between Gaming and People & Blogs, and says which', () => {
   assert.deepEqual(youtubeDeckPresses, ["Gaming", "People & Blogs", "Gaming"]);
-  const view = fs.readFileSync(new URL('../../web/components/views/DockActionsView.tsx', SCRIPT_URL), 'utf8');
+  const view = fs.readFileSync(new URL('../../web/components/DeckEditing.tsx', SCRIPT_URL), 'utf8');
   assert.ok(view.includes("youtube: { name: 'YouTube' }"), 'the YouTube group has no heading');
   const grid = fs.readFileSync(new URL('../../web/components/DockActionsGrid.tsx', SCRIPT_URL), 'utf8');
   assert.ok(grid.includes("category === 'youtube'"), 'the button is not tinted YouTube red');
@@ -159,7 +159,7 @@ test('the button shows the category and its picture, and every grid is told it',
   assert.ok(screen.slice(0, screen.indexOf('/>')).includes('stats={(system.data as any).stats}'), 'the dock screen is not given the numbers');
   const view = fs.readFileSync(new URL('../../web/components/views/DockActionsView.tsx', SCRIPT_URL), 'utf8');
   assert.ok(view.includes('stats={stats}'), 'the preview does not show the state');
-  assert.ok(view.includes('builtin?.categories'), 'there is no picture per category to choose');
+  assert.ok(fs.readFileSync(new URL('../../web/components/DeckEditing.tsx', SCRIPT_URL), 'utf8').includes('builtin?.categories'), 'there is no picture per category to choose');
 });
 
 test('a description is held to 5000 bytes without splitting a character', () => {
@@ -171,7 +171,7 @@ test('a description is held to 5000 bytes without splitting a character', () => 
 
 test('the sign-in asks for the scope that can write, and the screen can ask again', () => {
   const hook = fs.readFileSync(new URL('../../web/hooks/useStreamSystem.ts', SCRIPT_URL), 'utf8');
-  assert.ok(hook.includes("'scope', 'https://www.googleapis.com/auth/youtube.force-ssl'"));
+  assert.ok(hook.includes("'youtube', 'https://www.googleapis.com/auth/youtube.force-ssl'"));
   assert.equal(youtube.SCOPES, 'https://www.googleapis.com/auth/youtube.force-ssl');
   const screen = fs.readFileSync(new URL('../../web/components/views/ConnectionsView.tsx', SCRIPT_URL), 'utf8');
   assert.ok(/youtubeAuthorised && !youtubeCanEdit/.test(screen), 'nothing asks an old sign-in to sign in again');

@@ -13,19 +13,28 @@
  * — an OBS scene switch looks identical whether it worked or not — so a button
  * that cannot fail visibly is a button you stop trusting.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { SsTape } from './SsTape';
 import { DockButton, StreamAction } from '../types';
 import { dockBuiltin } from '../../shared/dock-builtins.js';
+import { TAP_AGAIN_MS, asksTwice } from '../../shared/dock-confirm.js';
+import { DOCK_INPUTS, HOLD_DRIFT, HOLD_MS, MULTI_MS, inputForTaps, inputOf, tapsWanted } from '../../shared/dock-inputs.js';
+import { buttonLit, buttonNumber } from '../../shared/dock-live.js';
+import type { DeckLive } from '../deckLive';
+import { elapsedFor, formatStopwatch } from './Stopwatch';
+import { formatRemaining, remainingFor } from './Countdown';
 import { buttonsOnPage, bestFold, foldCells, squareSide } from '../../shared/dock-pages.js';
 import { youtubeCategoryName } from '../../shared/youtube-categories.js';
-import { builtinName, refusalWords } from '../words';
-import { Check, AlertTriangle, Loader2, Zap } from 'lucide-react';
+import { builtinName, fill, refusalWords } from '../words';
+import { Check, AlertTriangle, Loader2, Pointer, Zap, Plus } from 'lucide-react';
 
 interface DockActionsGridProps {
   buttons: DockButton[];
   streamActions: StreamAction[];
   runDockAction: (ref: string | { id?: string; builtin?: string }) => Promise<any>;
+  /** What is on, and the counts and clocks: a button lights up and shows its number by it. */
+  live?: DeckLive;
   /** The server's live numbers, for a button that shows a state — the YouTube category. */
   stats?: Record<string, any>;
   columns?: number;
@@ -91,10 +100,35 @@ interface DockActionsGridProps {
     overPage?: (page: number) => void;
     drop: () => void;
   };
+  /** While arranging: a button tapped rather than dragged, to change it. */
+  onPick?: (button: DockButton) => void;
+  /** While arranging on the deck itself: an empty cell tapped, to put something in it. */
+  onCell?: (cell: number) => void;
   t: any;
 }
 
-type Fired = 'running' | 'ok' | 'failed';
+/** 'armed': tapped once, waiting for the second. 'partly': some of the action was done and some was not. */
+type Fired = 'armed' | 'running' | 'ok' | 'partly' | 'failed';
+type Input = 'tap' | 'double' | 'triple' | 'hold';
+/** How long a button wears its result: a glance for one that worked, long enough to read why for one that did not. */
+const SHOWN_MS = { ok: 1800, partly: 6000, failed: 6000 };
+
+/** What each special input is called. */
+export const INPUT_WORDS: Record<string, string> = { tap: 'dockInputTap', double: 'dockInputDouble', triple: 'dockInputTriple', hold: 'dockInputHold' };
+
+/** A button's number. A clock keeps its own time, so only it is drawn again every moment, not the deck. */
+const DeckNumber = ({ number, live, size }: { number: { count?: number; clock?: string }; live: DeckLive; size: number }) => {
+  const [, tick] = useState(0);
+  const running = number.clock === 'timer' ? live.timerRunning : number.clock === 'countdown' ? live.countdownRunning : false;
+  useEffect(() => {
+    if (!running) return undefined;
+    const every = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(every);
+  }, [running]);
+  const says = number.clock === 'timer' ? formatStopwatch(elapsedFor(live.stopwatch), false)
+    : number.clock === 'countdown' ? formatRemaining(remainingFor(live.countdown)) : String(number.count);
+  return <span className="font-black tabular-nums leading-none text-zinc-100 whitespace-nowrap" style={{ fontSize: says.length > 5 ? Math.round(size * 0.75) : number.clock ? Math.round(size * 0.88) : size }} data-cap-number>{says}</span>;
+};
 
 /** Platform tint for the action behind a button, matching the Actions screen. */
 const tintFor = (category?: string) => (
@@ -106,6 +140,7 @@ const tintFor = (category?: string) => (
         : category === 'system' || category === 'countdown' ? 'border-sky-500/40 hover:border-sky-400 text-sky-400'
         : category === 'avatar' ? 'border-[#eb4fef]/40 hover:border-[#eb4fef] text-[#eb4fef]'
         : category === 'deaths' ? 'border-[#ff2b2b]/40 hover:border-[#ff2b2b] text-[#ff5a5a]'
+        : category === 'panic' ? 'border-red-500/60 hover:border-red-400 text-red-400'
         : category === 'speech' ? 'border-pink-500/40 hover:border-pink-400 text-pink-400'
         : category === 'alerts' ? 'border-amber-500/40 hover:border-amber-400 text-amber-400'
         : category === 'droidcam' ? 'border-teal-500/40 hover:border-teal-400 text-teal-400'
@@ -114,16 +149,44 @@ const tintFor = (category?: string) => (
 );
 
 export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
-  buttons: everyButton, streamActions, runDockAction, stats, columns = 3, rows = 0,
-  page = 0, pages = 1, compact = false, preview = false, arrange, t, fit = null, foldable = true, anchor,
+  buttons: everyButton, streamActions, runDockAction, live, stats, columns = 3, rows = 0,
+  page = 0, pages = 1, compact = false, preview = false, arrange, onPick, onCell, t, fit = null, foldable = true, anchor,
 }) => {
   // This page's buttons. The rest of the dock is somebody else's grid.
   const buttons = buttonsOnPage(everyButton, page, pages) as DockButton[];
   const iconSize = compact ? 14 : 18;
   const [fired, setFired] = useState<Record<string, Fired>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Why the last one did not work, in words: a tooltip needs a mouse, and most decks are a phone.
+  const [said, setSaid] = useState<{ id: string; name: string; why: string; partly: boolean } | null>(null);
+  // One clock per button, so a second press is not cleared by the first one's.
+  const clocks = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  useEffect(() => () => Object.values(clocks.current).forEach(clearTimeout), []);
+  // The button tapped once and waiting. Pressing any other forgets it, on the other page too when two are side by side.
+  const asking = useRef('');
+  // Which of its inputs it was, for the second tap to run; and which one a button is showing the result of.
+  const askingInput = useRef<Input>('tap');
+  const [doing, setDoing] = useState<Record<string, Input>>({});
+  useEffect(() => {
+    const pressed = (e: Event) => {
+      const id = asking.current;
+      if (!id || (e as CustomEvent).detail === id) return;
+      asking.current = '';
+      setFired((p) => (p[id] === 'armed' ? { ...p, [id]: undefined as any } : p));
+    };
+    window.addEventListener('ss-deck-press', pressed);
+    return () => window.removeEventListener('ss-deck-press', pressed);
+  }, []);
 
-  const press = async (button: DockButton) => {
+  /** What an input of a button is called: the button's own label for a tap, or the name of what it runs. */
+  const nameOf = (button: DockButton, input: Input = 'tap') => {
+    const runs = inputOf(button, input);
+    return (input === 'tap' && button.label) || builtinName(t, runs?.builtin ? dockBuiltin(runs.builtin) : null) || streamActions.find((a) => a.id === runs?.actionId)?.name || '';
+  };
+
+  const press = async (button: DockButton, input: Input = 'tap') => {
+    const runs = inputOf(button, input);
+    if (!runs) return;
     /*
       A press while one is in flight is normally a double-tap rather than a
       second intent, and firing an OBS scene switch twice is messy and easy to
@@ -131,23 +194,123 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
       is four tenths, and they arrive faster than a round trip, so refusing them
       is the button appearing not to work.
     */
-    const repeatable = Boolean(dockBuiltin(button.builtin || '')?.repeatable);
+    const repeatable = Boolean(dockBuiltin(runs.builtin || '')?.repeatable);
     if (!repeatable && fired[button.id] === 'running') return;
 
+    clearTimeout(clocks.current[button.id]);
+    // One that ends or clears something waits for a second tap, and forgets the first when none comes, or when another button is pressed.
+    window.dispatchEvent(new CustomEvent('ss-deck-press', { detail: button.id }));
+    const armed = asking.current === button.id && askingInput.current === input;
+    asking.current = '';
+    setDoing((p) => ({ ...p, [button.id]: input }));
+    if (!armed && asksTwice(runs, streamActions)) {
+      asking.current = button.id;
+      askingInput.current = input;
+      setFired((p) => ({ ...p, [button.id]: 'armed' }));
+      setErrors((p) => ({ ...p, [button.id]: '' }));
+      setSaid((was) => (was?.id === button.id ? null : was));
+      clocks.current[button.id] = setTimeout(() => {
+        if (asking.current === button.id) asking.current = '';
+        setFired((p) => (p[button.id] === 'armed' ? { ...p, [button.id]: undefined as any } : p));
+        setSaid((was) => (was?.id === button.id ? null : was));
+      }, TAP_AGAIN_MS);
+      return;
+    }
     setFired((p) => ({ ...p, [button.id]: 'running' }));
     setErrors((p) => ({ ...p, [button.id]: '' }));
+    setSaid((was) => (was?.id === button.id ? null : was));
+    const show = (how: keyof typeof SHOWN_MS, why = '') => {
+      // Tapped again meanwhile (Death +1, volume): the answer to the press before does not take its question away.
+      const waiting = asking.current === button.id;
+      if (!waiting) setFired((p) => ({ ...p, [button.id]: how }));
+      if (why) {
+        const name = nameOf(button, input);
+        setErrors((p) => ({ ...p, [button.id]: why }));
+        setSaid({ id: button.id, name, why, partly: how === 'partly' });
+      }
+      if (waiting) return;
+      clearTimeout(clocks.current[button.id]);
+      clocks.current[button.id] = setTimeout(() => {
+        setFired((p) => ({ ...p, [button.id]: undefined as any }));
+        setErrors((p) => ({ ...p, [button.id]: '' }));
+        setSaid((was) => (was?.id === button.id ? null : was));
+      }, SHOWN_MS[how]);
+    };
     try {
-      await runDockAction(button.builtin ? { builtin: button.builtin } : { id: button.actionId });
-      setFired((p) => ({ ...p, [button.id]: 'ok' }));
+      const done = await runDockAction(runs.builtin ? { builtin: runs.builtin } : { id: runs.actionId });
+      if (done?.trouble) show('partly', fill(t.dockActionsPartly, { why: refusalWords(t, done.trouble) || t.dockActionsFailed }));
+      else show('ok');
     } catch (err: any) {
-      setFired((p) => ({ ...p, [button.id]: 'failed' }));
-      setErrors((p) => ({ ...p, [button.id]: refusalWords(t, err) || t.dockActionsFailed || 'Failed' }));
-    } finally {
-      setTimeout(() => setFired((p) => ({ ...p, [button.id]: undefined as any })), 1800);
+      show('failed', refusalWords(t, err) || t.dockActionsFailed || 'Failed');
     }
   };
 
-  if (everyButton.length === 0) {
+  /*
+    Taps counted, on a button with something on two or three of them: the last
+    one it could be runs at once, fewer after a moment with no other. A button
+    waiting for its second tap takes any tap as that one.
+  */
+  const taps = useRef<{ button: DockButton; count: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const pressNow = useRef(press);
+  pressNow.current = press;
+  const settle = () => {
+    const was = taps.current;
+    if (!was) return;
+    clearTimeout(was.timer);
+    taps.current = null;
+    pressNow.current(was.button, inputForTaps(was.button, was.count) as Input);
+  };
+  // A tap still being counted when the deck goes away was a tap.
+  useEffect(() => () => settle(), []);
+  const tap = (button: DockButton) => {
+    if (held.current === button.id) { held.current = ''; return; }
+    if (taps.current && taps.current.button.id !== button.id) settle();
+    if (asking.current === button.id) { press(button, askingInput.current); return; }
+    const wanted = tapsWanted(button);
+    if (wanted === 1) { press(button); return; }
+    const count = (taps.current?.count || 0) + 1;
+    if (taps.current) clearTimeout(taps.current.timer);
+    taps.current = { button, count, timer: setTimeout(settle, MULTI_MS) };
+    if (count >= wanted) settle();
+  };
+
+  /*
+    A finger, or the mouse, kept down on a button that has something for it.
+    It runs while still down, so it is known to have worked; the click that
+    follows letting go is not a tap as well. One that drifts is a swipe.
+  */
+  // Which one: a second finger on another button is not the end of this one's hold.
+  const held = useRef('');
+  const down = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const letGo = () => { if (down.current) clearTimeout(down.current.timer); down.current = null; };
+  useEffect(() => letGo, []);
+  const holding = (button: DockButton) => (preview ? {} : {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (held.current === button.id) held.current = '';
+      letGo();
+      if (!button.more?.hold || e.button !== 0) return;
+      down.current = {
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          down.current = null;
+          held.current = button.id;
+          try { navigator.vibrate?.(30); } catch { /* not allowed here */ }
+          pressNow.current(button, 'hold');
+        }, HOLD_MS),
+      };
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (down.current && Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y) > HOLD_DRIFT) letGo();
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    onPointerLeave: letGo,
+    // A long press is the phone's own menu otherwise.
+    onContextMenu: button.more?.hold ? (e: React.MouseEvent) => e.preventDefault() : undefined,
+  });
+
+  if (everyButton.length === 0 && !onCell) {
     return (
       <div className="h-full flex flex-col items-center justify-center text-center p-8">
         <div className="w-14 h-14 bg-zinc-900 rounded-2xl flex items-center justify-center text-zinc-700 mb-4 border border-zinc-800">
@@ -232,7 +395,7 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType === 'mouse') return;
-      const at = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-dock-cell], [data-dock-page]');
+      const at = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-dock-cell], button[data-dock-page]');
       if (at?.dataset.dockPage !== undefined) arrange.overPage?.(Number(at.dataset.dockPage));
       else if (at) arrange.over(Number(at.dataset.dockCell));
     },
@@ -318,7 +481,20 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
               onDragOver={arrange ? (e) => { e.preventDefault(); arrange.over(cell); } : undefined}
               onDrop={arrange ? (e) => { e.preventDefault(); arrange.drop(); } : undefined}
             >
-              {preview && (
+              {onCell ? (
+                <button
+                  onClick={() => onCell(cell)}
+                  title={t.dockEditAdd}
+                  aria-label={t.dockEditAdd}
+                  className={`aspect-square flex items-center justify-center border-2 border-dashed text-zinc-500 hover:text-white ${
+                    arrange?.overCell === cell ? 'border-current-accent' : 'border-zinc-700'
+                  } ${compact ? 'rounded-xl' : 'rounded-2xl'}`}
+                  style={squareStyle}
+                  data-dock-add-here={cell}
+                >
+                  <Plus size={iconSize} />
+                </button>
+              ) : preview && (
                 <div
                   className={`aspect-square border-2 border-dashed ${
                     arrange && arrange.overCell === cell ? 'border-current-accent'
@@ -347,11 +523,15 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
         const nowState = (builtin as any)?.categories && stats?.youtubeCategoryId ? String(stats.youtubeCategoryId) : '';
         const stateName = nowState ? youtubeCategoryName(nowState, t?.lang === 'es' ? 'es' : 'en') : '';
         const image = (nowState && button.stateImages?.[nowState]) || button.image;
+        const lit = buttonLit(button, streamActions, live);
+        const number = state ? null : buttonNumber(button, live);
+        const input = doing[button.id] || 'tap';
         return (
           <div key={button.id} className={cellClass} data-dock-cell={cell}>
           <button
+            {...holding(button)}
             {...touchArrange(button.id)}
-            onClick={preview ? undefined : () => press(button)}
+            onClick={preview ? (onPick && (() => onPick(button))) : () => tap(button)}
             disabled={inert}
             tabIndex={inert ? -1 : undefined}
             draggable={Boolean(arrange)}
@@ -359,21 +539,28 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
             onDragOver={arrange ? (e) => { e.preventDefault(); arrange.over(cell); } : undefined}
             onDrop={arrange ? (e) => { e.preventDefault(); arrange.drop(); } : undefined}
             onDragEnd={arrange ? arrange.drop : undefined}
-            title={errors[button.id] || builtinName(t, builtin) || action?.name}
-            style={{ ...squareStyle, ...(custom ? { borderColor: button.color, color: button.color } : {}) }}
+            data-cap-color={custom ? 'yes' : undefined}
+            data-cap-clock={number?.clock ? 'yes' : undefined}
+            data-cap-lit={lit && !state ? 'yes' : undefined}
+            aria-pressed={lit || undefined}
+            data-cap-state={state}
+            title={errors[button.id] || [builtinName(t, builtin) || action?.name, ...DOCK_INPUTS.filter((k) => button.more?.[k as 'hold']).map((k) => `${t[INPUT_WORDS[k]]}: ${nameOf(button, k as Input)}`)].filter(Boolean).join('\n')}
+            style={{ ...squareStyle, ...(custom ? { borderColor: button.color, color: button.color, '--cap': button.color } as React.CSSProperties : {}) }}
             /*
               Square, in a cell that is square too, so the ratio and the cell
               always agree and nothing is left over inside it.
             */
             className={`ss-cap relative aspect-square border-2 bg-zinc-900/60 overflow-hidden flex flex-col items-center justify-center ${
-              inert ? 'pointer-events-none' : preview ? '' : 'hover:bg-zinc-900 active:scale-95 transition-all'
+              inert ? 'pointer-events-none' : preview ? '' : 'touch-manipulation select-none hover:bg-zinc-900 active:scale-95 transition-all'
             } ${
               arrange ? (arrange.dragId === button.id ? 'touch-none opacity-40 cursor-grabbing'
                 : arrange.overCell === cell ? 'touch-none cursor-grab ring-2 ring-current-accent' : 'touch-none cursor-grab') : ''
             } ${
               compact || tight ? `rounded-xl ${tight ? 'gap-0.5' : 'gap-1'} p-1` : 'rounded-2xl gap-2 p-2'
             } ${
-              state === 'ok' ? 'border-green-500 text-green-400'
+              state === 'armed' ? 'border-sky-400 text-sky-300'
+                : state === 'ok' ? 'border-green-500 text-green-400'
+                : state === 'partly' ? 'border-amber-500 text-amber-400'
                 : state === 'failed' ? 'border-red-500 text-red-400'
                   : custom ? '' : tint
             }`}
@@ -385,19 +572,32 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
                 <div className="absolute inset-0 bg-black/55 pointer-events-none" />
               </>
             )}
-            <div className={`relative flex items-center justify-center ${fitting ? '' : compact ? 'h-4' : 'h-5'}`} style={fitting ? { height: glyph } : undefined}>
+            {lit && !state && <span className="absolute bottom-1 right-1 w-1.5 h-1.5 rounded-full" style={{ background: 'var(--cap, #4ade80)' }} data-cap-lamp />}
+            <div className={`relative flex items-center justify-center gap-1 ${fitting ? '' : compact ? 'h-4' : 'h-5'}`} data-cap-glyph style={fitting ? { height: glyph } : undefined}>
               {state === 'running' ? <Loader2 size={glyph} className="animate-spin" />
+                : state === 'armed' ? <Pointer size={glyph} />
                 : state === 'ok' ? <Check size={glyph} />
-                  : state === 'failed' ? <AlertTriangle size={glyph} />
+                  : state === 'failed' || state === 'partly' ? <AlertTriangle size={glyph} />
                     : button.icon
                       ? <span style={{ fontSize: glyph }} className="leading-none">{button.icon}</span>
                       : builtin?.icon
                         ? <span style={{ fontSize: glyph }} className="leading-none">{builtin.icon}</span>
                         : <Zap size={glyph} />}
+              {number && <DeckNumber number={number} live={live!} size={Math.round(glyph * 1.05)} />}
             </div>
             <span className={`relative font-black uppercase tracking-wide text-center leading-tight text-zinc-100 line-clamp-3 break-words ${fitting ? '' : compact ? 'text-[8px]' : 'text-[10px]'} ${image ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : ''}`} style={fitting ? { fontSize: labelPx } : undefined} data-dock-state={nowState || undefined}>
-              {stateName || button.label || builtinName(t, builtin) || action?.name || t.dockActionsMissing}
+              {(state === 'armed' && t.dockTapAgain) || (state && input !== 'tap' && nameOf(button, input)) || stateName || button.label || builtinName(t, builtin) || action?.name || t.dockActionsMissing}
             </span>
+            {/* What else it does: two dots, three dots, a bar for holding. */}
+            {button.more && !state && (
+              <span className="absolute bottom-1 inset-x-0 flex items-center justify-center gap-1.5 pointer-events-none" data-cap-inputs>
+                {DOCK_INPUTS.filter((k) => button.more?.[k as 'hold']).map((k) => (
+                  <span key={k} className="flex gap-[2px]" data-cap-input={k}>
+                    {k === 'hold' ? <i className="block w-2.5 h-[3px] rounded-full bg-zinc-400" /> : Array.from({ length: k === 'double' ? 2 : 3 }, (_, n) => <i key={n} className="block w-[3px] h-[3px] rounded-full bg-zinc-400" />)}
+                  </span>
+                ))}
+              </span>
+            )}
           </button>
           </div>
         );
@@ -414,11 +614,24 @@ export const DockActionsGrid: React.FC<DockActionsGridProps> = ({
     );
   }
 
+  /*
+    Over the page rather than in the grid, so nothing moves under a finger that
+    is about to press again; and a press goes through it to the button beneath.
+  */
+  const why = said && !preview && createPortal(
+    <div role="alert" className="fixed inset-x-2 bottom-2 z-[9990] flex justify-center pointer-events-none" data-deck-why={said.partly ? 'partly' : 'failed'}>
+      <p className={`max-w-md rounded-xl border-2 bg-zinc-950 px-3 py-2.5 text-[13px] font-bold leading-snug text-zinc-100 shadow-2xl break-words ${said.partly ? 'border-amber-500' : 'border-red-500'}`}>
+        {said.name && <span className={said.partly ? 'text-amber-400' : 'text-red-400'}>{said.name}: </span>}{said.why}
+      </p>
+    </div>,
+    document.body,
+  );
+
   // The box the size is measured against, centring the grid in whatever is left.
-  if (fitting) return <div className="w-full h-full min-h-0 flex items-center justify-center">{grid}</div>;
+  if (fitting) return <div className="w-full h-full min-h-0 flex items-center justify-center">{grid}{why}</div>;
   return rows > 0 ? (
     <div className={`w-full h-full min-h-0 flex ${anchor === 'top' ? 'items-start' : anchor === 'bottom' ? 'items-end' : 'items-center'} justify-center`} style={{ containerType: 'size' }} data-dock-anchor={anchor || 'middle'}>
-      {grid}
+      {grid}{why}
     </div>
-  ) : grid;
+  ) : <>{grid}{why}</>;
 };

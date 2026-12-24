@@ -2,6 +2,37 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [4.1.0] — 2026-12-24
+
+- **Log out of Twitch and back in once** on the Connections screen after updating: writing your schedule and the mod log need it.
+- The overlay editor no longer lags, and works on a phone: full screen, tap to pick a layer, drag it, zoom with two fingers, and undo.
+- Drafts in the overlay editor: with Draft on, what you change waits until you press Put on stream. Off by default.
+- On the PC, the editor has undo and redo, Delete, and copy and paste of layers, also into another layout. Layers can be given a name.
+- The dock no longer lags in a fast chat, and says when it has lost the server, or when Twitch, OBS or another platform drops.
+- In the dock's chat: moderate YouTube messages like Twitch's, open links after seeing the site they really go to, and spot the messages that mention you. The Chat tab counts what waits there.
+- "This device" in the dock: which tabs show, their order and the size of the words, for that phone or computer only. Buttons are bigger on phones and tablets.
+- Dock buttons light up while their thing is on, show live numbers, and turn red with the reason in words when something fails.
+- A dock button can do something else on a double tap, a triple tap or holding it down, and can ask for a second tap first. Those that end the stream or reset something ask from the start.
+- Dock buttons are moved, changed and added from the deck itself with the pencil. There is a search in Dock Actions.
+- Sound faders in the dock: the volume, the mute and a moving level for every OBS source that makes sound.
+- Stream guard: a warning in the docks when you talk into a muted mic, frames are lost, the connection drops, the disk fills up or OBS stops answering. Settings in Connections, under OBS.
+- Tips from Ko-fi, StreamElements and Streamlabs, for your alerts, actions, goals and end credits. It only reads them: the money never goes through SimonSays. Ko-fi needs the community page switched on.
+- Chat filter for links, banned words, repeated messages, capitals and too many emotes, in Setup → Chat protection. Off until you turn it on. `!permit name` lets somebody post links.
+- Panic button for when chat is attacked: it hides chat on stream, stops text-to-speech, holds alerts, turns the filter on and closes Twitch's chat to people who do not follow you. Pressing it again puts everything back.
+- Copies of everything somewhere else, every day: your own Google Drive, a folder on a computer, or another drive. Your sign-ins are never in them. In Settings, under Data.
+- Write your stream schedule in SimonSays, on the Twitch screen, and it goes to Twitch: weekly streams, dates, skipping one, and days off.
+- Your own replies when a song can't be added, one for each reason, in an action's Spotify step.
+- Check my Discord, a button on Connections: it looks at the bot's permissions and at every channel, role and post your features use, and says what to fix.
+- The mod log says who did it and why, on Discord and on Twitch, and also tells of kicks and of bans and timeouts lifted.
+- Slash commands in Discord: /perfil, /puntos and /tienda (/profile, /points and /shop in English). Off until you switch them on, on the Points screen.
+- The shop's post in Discord follows the shop when a reward or a price changes. What the bot answers privately is in English or Spanish, like the person's Discord.
+- The Discord bot comes back by itself after a connection problem, and the go-live post is tried again until Discord answers. Connections says why when Discord refuses the bot.
+- A message deleted in Discord disappears from the dock, the stream and the game requests too. Reaction menus are posted when you save them.
+- Level and subscriber roles also reach whoever links Discord later or rejoins the server. Giveaway winners from Discord are pinged, and linked accounts enter only once.
+- New invites for the bot ask for four more permissions: Create Events, Ban Members, Timeout Members and View Audit Log. A bot that is Administrator already has them.
+- The community page shows Twitch's or Discord's own page before signing in, so a viewer sees which account it is and can switch.
+- Fixed: color palettes showed gray squares, a source renamed in OBS kept its old name here, and a welcome with only a direct message was never sent.
+
 ## [4.0.0] — 2026-12-23
 
 - **Log out of Twitch and back in once** on the Connections screen after updating: raids, ads, channel point rewards and warnings need it. So do moderators who want their warnings under their own name.

@@ -49,8 +49,9 @@ const before = calls.length;
 bus.emit(EVENTS.CHAT, normaliseChat({ platform: 'discord', user: 'Perfil', userId: '760000000000000001', msg: '!perfil', raw: { channelId: '700000000000000600', messageId: '800000000000000001' } }));
 await new Promise((r) => setTimeout(r, 2500));
 const answered = calls.slice(before).find((c) => c.route === '/channels/700000000000000600/messages');
-await profile._test.onInteraction({ id: 'i9', token: 'tk', type: 3, member: { user: { id: '760000000000000001', username: 'perfil' } }, data: { custom_id: 'profile:me' } });
+await profile._test.onInteraction({ id: 'i9', application_id: 'app1', token: 'tk', type: 3, member: { user: { id: '760000000000000001', username: 'perfil' } }, data: { custom_id: 'profile:me' } });
 const button = calls.at(-1);
+const waited = calls.at(-2);
 // The dock's card for a name tapped: found by the account the line came from, any of theirs.
 const card = profile.viewerCard({ platform: 'twitch', userId: '6100' });
 const cardFromDiscord = await profile.control({ op: 'viewer', platform: 'discord', userId: '760000000000000001' });
@@ -77,8 +78,9 @@ test('the profile is a picture: drawn, sent in Discord as a reply, and privately
   assert.equal(answered.body.embeds[0].image.url, 'attachment://perfil.png');
   assert.equal(answered.body.message_reference.message_id, '800000000000000001');
   assert.equal(answered.body.files.length, 1);
-  assert.equal(button.route, '/interactions/i9/tk/callback');
-  assert.equal(button.body.data.flags, 64);
+  assert.equal(waited.route, '/interactions/i9/tk/callback');
+  assert.deepEqual(waited.body, { type: 5, data: { flags: 64 } }, 'drawn before Discord was answered, which gives three seconds');
+  assert.equal(button.route, '/webhooks/app1/tk/messages/@original');
   assert.equal(button.body.files.length, 1);
 });
 

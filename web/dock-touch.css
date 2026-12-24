@@ -1,0 +1,54 @@
+/*
+  The dock under a finger. Only where the screen itself is touched and there is
+  no mouse (a phone, a tablet): the dock inside OBS, and a laptop with a touch
+  screen, stay exactly as they were. Nothing here is a look of its own, only
+  room: both of the dock's styles keep theirs. Loaded last, and the page's name
+  is said four times over to win against them.
+*/
+@media (hover: none) and (pointer: coarse) {
+  :root:root [data-dock-page="chat"][data-dock-page][data-dock-page][data-dock-page] {
+    /* The tabs across the top: as tall as a finger, sharing whatever width there is. */
+    & [data-dock-tabs-roomy] :is([data-dock="tab"], [data-dock-watch], [data-dock-device-open], [data-screen-controls] button) {
+      min-height: 40px !important;
+      flex: 1 1 auto !important;
+      min-width: 27px !important;
+      padding-left: 5px !important;
+      padding-right: 5px !important;
+      & > svg { width: 16px !important; height: 16px !important; }
+    }
+    /* The open one keeps its whole word, clear of the mark at its left. */
+    & [data-dock-tabs-roomy] [data-dock="tab"][aria-pressed="true"] { padding-left: 10px !important; letter-spacing: 0 !important; gap: 5px !important; }
+    /* A phone too narrow for the word shows the open tab by its mark and its icon, as the rest. */
+    @media (max-width: 399px) { & [data-dock-tabs-roomy="no"] [data-dock="tab"] > .truncate { display: none !important; } }
+    & [data-dock-tabs-roomy] [data-screen-controls] { flex: 2 1 auto; }
+
+    /* Under the chat: what is written goes where, and the small buttons beside it. */
+    & :is([data-send-to-choice], [data-dock-sender]) { min-height: 38px !important; padding-left: 9px !important; padding-right: 9px !important; font-size: 11px !important; }
+    & [data-dock-footer] :is([data-chat-filter-open], [data-chat-modes-open], [data-dock-clear], [data-dock-emoji]) {
+      min-width: 40px !important;
+      min-height: 40px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      & > svg { width: 18px !important; height: 18px !important; }
+    }
+    & :is([data-automod-allow], [data-automod-deny]) {
+      min-width: 40px !important;
+      min-height: 40px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      & > svg { width: 18px !important; height: 18px !important; }
+    }
+
+    /* On a message: the button looks as small as before and is pressed all around, so no line grows. */
+    & [data-mod-menu-open] { position: relative; }
+    & [data-mod-menu-open]::after { content: ''; position: absolute; inset: -9px; }
+
+    /* The other tabs. */
+    & [data-dock-panel] :is(button, select, input:not([type="checkbox"]):not([type="range"]):not([type="color"])) { min-height: 38px !important; }
+    & [data-dock-panel] button { min-width: 38px !important; }
+    & [data-dock-panel] [data-mixer-fader] { height: 40px !important; }
+    & [data-dock-panel="events"] button { display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+  }
+}

@@ -5,6 +5,7 @@
 */
 import React from 'react';
 import { emoteImageUrl, splitEmotes } from '../shared/emotes.js';
+import { splitLinks } from '../shared/chat-links.js';
 import { withDiscordText, type DiscordNames } from './discordEmoji';
 
 export function getRgbValues(hex: string) {
@@ -44,9 +45,15 @@ export const parseTwitchEmotes = (emotesStr: string) => {
   than in UTF-16 units — see shared/emotes.js. The emote's own word goes in as
   the picture's alt text, so it still reads if the picture does not load.
 */
-export const parseMessageWithEmotes = (msg: string, emotes: { [id: string]: string[] } | undefined, size: number, names?: DiscordNames | null) => {
+export const parseMessageWithEmotes = (msg: string, emotes: { [id: string]: string[] } | undefined, size: number, names?: DiscordNames | null, onLink?: (link: { link: string; href: string; host: string }) => React.ReactNode): React.ReactNode => {
+  // Its words, and its links where whoever draws it wants them (the dock): on stream a link is only words.
+  const words = (text: string) => {
+    const parts: any[] = onLink ? splitLinks(text) : [];
+    if (parts.every((p) => !p.link)) return withDiscordText(text, `${size}px`, names);
+    return parts.map((p, i) => React.createElement(React.Fragment, { key: `l${i}` }, p.link ? onLink!(p) : withDiscordText(p.text, `${size}px`, names)));
+  };
   // A Discord line's own server emojis, as pictures the size of an emote, and its mentions by name (they arrive as codes).
-  if (!emotes || Object.keys(emotes).length === 0) return withDiscordText(msg, `${size}px`, names);
+  if (!emotes || Object.keys(emotes).length === 0) return words(msg);
 
   return splitEmotes(msg, emotes).map((part: any, idx: number) => (part.emote
     ? React.createElement('img', {
@@ -57,7 +64,7 @@ export const parseMessageWithEmotes = (msg: string, emotes: { [id: string]: stri
       className: "inline-block align-middle mx-0.5",
       style: { height: `${size}px`, width: 'auto' }
     })
-    : React.createElement(React.Fragment, { key: `t${idx}` }, withDiscordText(part.text, `${size}px`, names))));
+    : React.createElement(React.Fragment, { key: `t${idx}` }, words(part.text))));
 };
 
 // --- PKCE Helpers for Kick Auth ---

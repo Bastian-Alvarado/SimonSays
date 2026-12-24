@@ -91,6 +91,10 @@ export const PLATFORMS = {
       vip: null,
     },
   },
+  // Where tips come from (shared/tips.js): nobody chats or follows there.
+  kofi: { name: 'Ko-fi', colour: '#ff5a16', words: { tip: 'una propina', vip: null } },
+  streamelements: { name: 'StreamElements', colour: '#1a6dff', words: { tip: 'una propina', vip: null } },
+  streamlabs: { name: 'Streamlabs', colour: '#80f5d2', words: { tip: 'una propina', vip: null } },
 };
 
 /** Every platform that carries a live chat, in the order screens list them. */

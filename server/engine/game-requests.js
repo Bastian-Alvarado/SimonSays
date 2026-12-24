@@ -320,6 +320,12 @@ export function initGameRequests() {
   store = collection('game_requests', { settings: DEFAULT_REQUESTS, requests: [], rankingMessage: null });
   bus.on('discord:message_elsewhere', onMessage);
   bus.on(EVENTS.CHAT, (c) => { if (c?.platform === 'discord') onMessage(c); });
+  // Taken down in Discord by whoever asked, or a moderator: off the board. One planned or played already stays.
+  bus.on('discord:message_delete', ({ channelId, ids }) => {
+    if (channelId !== getRequestSettings().channelId) return;
+    const left = all().filter((r) => r.status !== 'open' || !ids.includes(r.id));
+    if (left.length !== all().length) save(left);
+  });
   bus.on('discord:reaction_add', (d) => onReaction(d, 1));
   bus.on('discord:reaction_remove', (d) => onReaction(d, -1));
   bus.on(EVENTS.CONFIG, (c) => { if (c?.key === 'plan') onPlan(c.value); });

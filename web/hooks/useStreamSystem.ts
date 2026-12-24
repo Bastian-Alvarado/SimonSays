@@ -26,13 +26,16 @@ import {
   DiscordButtonMessage, RoleMappingConfig, WelcomeGoodbyeConfig, DockButton,
   OmnibarConfig, CountdownState, PixelAvatarDef,
 } from '../types';
-import { CHAT_THEMES, TRANSLATIONS, chatEventsOn } from '../constants';
+import { CHAT_THEMES, TRANSLATIONS, chatEventSwitch, chatEventsOn } from '../constants';
 import { PLATFORMS } from '../../shared/platforms.js';
+import { mixerHeard } from '../mixer';
 import { CHAT_STYLE_KEYS } from '../../shared/chat-style.js';
 import { DOCK_CHAT_CSS } from '../../shared/dock-chat-css.js';
 import { ASSET_KINDS, assetKindOf } from '../../shared/asset-kinds.js';
 import { safeJSONParse, spotifyRedirectUri, youtubeRedirectUri } from '../utils';
+import { refusalKey } from '../words';
 import { useBackend, httpBase, apiFetch, C2S, S2C } from './useBackend';
+import { useLayoutDrafts } from './useLayoutDrafts';
 import { rememberDiscordNames, rememberDiscordLists } from '../discordEmoji';
 import { forgetHeldReading, getVoicesWhenReady, onSpeechReport, pauseReading, resumeReading, speakAloud, stopAllReading, stopReading } from '../speechPlayer';
 
@@ -72,6 +75,33 @@ const CHAT_SURFACE = qp('mode') || 'dashboard';
 function say(key: string, english: string, fill: Record<string, string> = {}) {
   const words = TRANSLATIONS[localStorage.getItem('app_lang') === 'es' ? 'es' : 'en'] as Record<string, unknown>;
   return Object.entries(fill).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), String(words[key] || english));
+}
+
+/**
+ * Off to Google to sign in, with the streamer's own Google app; it comes back
+ * here with a code, and `state` says what it was for.
+ */
+function googleLogin(clientId: string, state: string, scope: string) {
+  if (!clientId) {
+    alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'YouTube' }));
+    return;
+  }
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('redirect_uri', youtubeRedirectUri());
+  url.searchParams.set('scope', scope);
+  /*
+    Google hands back a refresh token only for offline access, and only
+    the first time somebody consents — so consent is asked for every
+    time. Without it a second login would authorise for an hour and
+    then quietly stop working.
+  */
+  url.searchParams.set('access_type', 'offline');
+  url.searchParams.set('prompt', 'consent');
+  // Tells the shared callback handler which provider is returning.
+  url.searchParams.set('state', state);
+  window.location.href = url.toString();
 }
 
 export const useStreamSystem = () => {
@@ -307,7 +337,7 @@ export const useStreamSystem = () => {
   const [syncingMessageId, setSyncingMessageId] = useState<string | null>(null);
   // Which menu last failed to publish, and why. Without this a failed sync was
   // indistinguishable from a successful one: the spinner simply stopped.
-  const [reactionSyncError, setReactionSyncError] = useState<{ id: string; message: string } | null>(null);
+  const [reactionSyncError, setReactionSyncError] = useState<{ id: string; message: string; error?: any } | null>(null);
 
   // Credentials the UI displays. Tokens themselves live only on the server.
   // The OBS password field is a controlled input, but the server never sends
@@ -409,7 +439,7 @@ export const useStreamSystem = () => {
       // Stream events shown inline in the dock, when enabled for that platform.
       on(S2C.EVENT, (ev: any) => {
         if (!showEventsRef.current) return;
-        if (!chatEventsOn(eventPlatformsRef.current, ev?.platform)) return;
+        if (!chatEventsOn(eventPlatformsRef.current, chatEventSwitch(ev))) return;
         // One sub of a gifted bundle: the bundle's own line already says it,
         // and fifty of these would bury the chat.
         if (ev?.type === 'twitch_sub' && ev?.data?.fromBulk) return;
@@ -437,6 +467,9 @@ export const useStreamSystem = () => {
       on(S2C.ALERT, (alert: ActiveAlert) => {
         setAlertQueue((prev) => [...prev, alert]);
       }),
+
+      // The sound faders keep their own (web/mixer.ts): through here, every level would draw the page.
+      on(S2C.MIXER, mixerHeard),
 
       // A moderator removed a message (or banned a user) on the platform.
       // Mirror that here rather than leaving deleted content on screen.
@@ -661,6 +694,8 @@ export const useStreamSystem = () => {
     sendLayouts(unsavedLayoutsRef.current);
   }, [backend.loaded, overlayProfile, sendLayouts, dropUnsavedLayouts]);
 
+  const layoutDrafts = useLayoutDrafts({ state: (snapshot as any).layoutDrafts, request, loaded: backend.loaded, showRefused });
+
   // ------------------------------------------------------- OAuth callbacks
 
   useEffect(() => {
@@ -738,7 +773,9 @@ export const useStreamSystem = () => {
 
     const search = new URLSearchParams(window.location.search);
     const code = search.get('code');
-    const provider = search.get('state');
+    // "drive.<what the server gave to come back with>"; the others are their name alone.
+    const back = search.get('state') || '';
+    const provider = back.split('.')[0];
     if (!code || !provider) return;
 
     codeHandled.current = true;
@@ -772,10 +809,15 @@ export const useStreamSystem = () => {
         } else if (provider === 'youtube') {
           await request(C2S.YOUTUBE_EXCHANGE_CODE, { code, redirectUri });
           scrub();
+        } else if (provider === 'drive') {
+          // A code works once: gone from the address before anything can go wrong with it.
+          scrub();
+          await request(C2S.AWAY_BACKUP, { op: 'drive_code', code, redirectUri, state: back });
+          window.dispatchEvent(new CustomEvent('simonsays:drive'));
         }
       } catch (err: any) {
         console.error(`${provider} code exchange failed:`, err);
-        alert(say('uiLoginFailed', 'The {name} sign-in did not finish.\n\n{why}\n\nCheck that the redirect URL is added in the {name} app, and that its Client Secret is saved in Connections.', { name: ({ youtube: 'YouTube', spotify: 'Spotify', discord: 'Discord', twitch: 'Twitch' } as Record<string, string>)[provider] || provider, why: err.message }));
+        alert(say('uiLoginFailed', 'The {name} sign-in did not finish.\n\n{why}\n\nCheck that the redirect URL is added in the {name} app, and that its Client Secret is saved in Connections.', { name: ({ youtube: 'YouTube', spotify: 'Spotify', discord: 'Discord', twitch: 'Twitch', drive: 'Google Drive' } as Record<string, string>)[provider] || provider, why: provider === 'drive' && err.code ? say(refusalKey(err.code), err.message) : err.message }));
       }
     })();
   }, [backend.connected, request]);
@@ -878,11 +920,15 @@ export const useStreamSystem = () => {
     highlights: (op: string, payload: Record<string, any> = {}) => request(C2S.HIGHLIGHTS, { ...payload, op }),
     /** Private go-live messages: 'settings', 'post' or 'test' (server/engine/live-dms.js). */
     liveDms: (op: string, payload: Record<string, any> = {}) => request(C2S.LIVE_DMS, { ...payload, op }),
+    discordCheck: () => request(C2S.DISCORD_CHECK, {}, 90_000),
+    slashCommands: (op: string, payload: Record<string, any> = {}) => request(C2S.SLASH_COMMANDS, { ...payload, op }),
     remotePlayers: (op: string, payload: Record<string, any> = {}) => request(C2S.REMOTE_PLAYERS, { ...payload, op }),
     // Updates from GitHub (server/engine/updater.js): 'check', or 'apply' to get the newest ready and restart into it.
     updates: (op: 'check' | 'apply') => request(C2S.UPDATES, { op }),
     install: (op: 'where' | 'look' | 'bring_in' | 'dismiss', folder = '') => request(C2S.INSTALL, { op, folder }),
     firstRun: (op: 'state' | 'done' | 'obs_find' | 'obs_use' | 'network', more: Record<string, any> = {}) => request(C2S.FIRST_RUN, { op, ...more }),
+    /** Copies kept somewhere else (server/engine/away-backup.js). */
+    awayBackup: (payload: Record<string, any>) => request(C2S.AWAY_BACKUP, payload),
     backups: (op: 'list' | 'take' | 'restore' | 'dismiss', name = '') => request(C2S.BACKUPS, { op, name }),
     /** The community page (server/engine/community.js): 'state' | 'set' | 'viewers' | 'signout' | 'block' | 'unblock'. */
     community: (payload: Record<string, any>) => request(C2S.COMMUNITY, payload),
@@ -1015,6 +1061,8 @@ export const useStreamSystem = () => {
         'channel:read:hype_train', 'moderator:manage:shoutouts', 'clips:edit',
         // Banning and timing out, from the mod log and Role Management.
         'moderator:manage:banned_users',
+        // Who banned somebody and why, for the mod log.
+        'channel:moderate',
         // Moderating from the dock: deleting messages, the chat's modes, what AutoMod holds back.
         'moderator:manage:chat_messages', 'moderator:manage:chat_settings', 'moderator:manage:automod',
         // And warning somebody before a timeout.
@@ -1023,6 +1071,8 @@ export const useStreamSystem = () => {
         'channel:manage:raids',
         // Ads: when they are, putting them off, running them; and making and changing channel point rewards.
         'channel:read:ads', 'channel:manage:ads', 'channel:edit:commercial', 'channel:manage:redemptions',
+        // Writing the stream schedule.
+        'channel:manage:schedule',
       ].join(' ');
 
       const redirectUri = window.location.origin + window.location.pathname;
@@ -1226,77 +1276,23 @@ export const useStreamSystem = () => {
       send(C2S.SET_REACTION_ROLES, [...snapshot.reactionRoleConfigs ?? [], config]),
     updateReactionRole: (config: ReactionRoleMessage) =>
       send(C2S.SET_REACTION_ROLES, (snapshot.reactionRoleConfigs ?? []).map((c: any) => (c.id === config.id ? config : c))),
-    deleteReactionRole: (id: string) =>
-      send(C2S.SET_REACTION_ROLES, (snapshot.reactionRoleConfigs ?? []).filter((c: any) => c.id !== id)),
+    // `everywhere`: its message goes from Discord too, before the menu that knows where it is.
+    deleteReactionRole: async (id: string, everywhere = false) => {
+      if (everywhere) await request(C2S.DISCORD, { op: 'unpublish_reaction_role', id }).catch(() => {});
+      send(C2S.SET_REACTION_ROLES, (snapshot.reactionRoleConfigs ?? []).filter((c: any) => c.id !== id));
+    },
     /**
-     * Put the menu on Discord and make sure it carries its reactions.
-     *
-     * This used to be a bare `send_message`, which posted a *new* message every
-     * time, never added the reactions, and never recorded the id — so a menu
-     * that already existed got a bare duplicate and the config went on pointing
-     * at the original. Now an existing message is edited in place, which is what
-     * matters for a menu people have already reacted to: republishing would
-     * orphan every role anyone holds.
-     *
-     * Reactions already present are left alone, so syncing twice is harmless.
+     * Put the menu on Discord with its reactions, or bring the one there up to
+     * date. The server does it (server/engine/discord-roles.js), from the menu
+     * as it is saved: done from here it stopped halfway when a phone locked.
      */
     handleSyncReactionRole: async (config: ReactionRoleMessage) => {
-      setSyncingMessageId(config.messageId || config.id);
+      setSyncingMessageId(config.id);
       setReactionSyncError(null);
       try {
-        let messageId = config.messageId;
-
-        if (messageId) {
-          await request(C2S.DISCORD, {
-            op: 'edit_message',
-            channelId: config.channelId,
-            messageId,
-            content: config.content,
-            embed: config.embed,
-          });
-        } else {
-          const posted: any = await request(C2S.DISCORD, {
-            op: 'send_message',
-            channelId: config.channelId,
-            content: config.content,
-            embed: config.embed,
-          });
-          messageId = posted?.id;
-          // Record it immediately: without the id nothing can match an incoming
-          // reaction to this menu, and a second sync would post another copy.
-          if (messageId) {
-            send(C2S.SET_REACTION_ROLES, (snapshot.reactionRoleConfigs ?? [])
-              .map((c: any) => (c.id === config.id ? { ...c, messageId } : c)));
-          }
-        }
-
-        if (!messageId) throw new Error('Discord did not return a message id');
-
-        // Only add what is missing. Re-adding an existing reaction is a no-op
-        // for Discord but still costs a rate-limited request each time.
-        const current: any = await request(C2S.DISCORD, {
-          op: 'get_message', channelId: config.channelId, messageId,
-        }).catch(() => null);
-
-        const already = new Set(
-          (current?.reactions ?? [])
-            .filter((r: any) => r.me)
-            .map((r: any) => (r.emoji?.id ? `id:${r.emoji.id}` : String(r.emoji?.name ?? '').trim())),
-        );
-        const keyOf = (e: string) => {
-          const markup = /^<(a?):([^:]+):(\d+)>$/.exec(String(e).trim());
-          return markup ? `id:${markup[3]}` : String(e).trim();
-        };
-
-        for (const mapping of config.mappings ?? []) {
-          if (!mapping.emoji || already.has(keyOf(mapping.emoji))) continue;
-          await request(C2S.DISCORD, {
-            op: 'add_reaction', channelId: config.channelId, messageId, emoji: mapping.emoji,
-          });
-        }
+        await request(C2S.DISCORD, { op: 'publish_reaction_role', id: config.id });
       } catch (err: any) {
-        console.error('reaction role sync failed:', err);
-        setReactionSyncError({ id: config.id, message: err?.message || String(err) });
+        setReactionSyncError({ id: config.id, error: err, message: err?.message || String(err) });
       } finally {
         setSyncingMessageId(null);
       }
@@ -1323,6 +1319,15 @@ export const useStreamSystem = () => {
     avatarUndress: () => send(C2S.MIC, { op: 'undress' }),
     /** Twitch extras: settings, a shoutout, a clip, a marker, the schedule, a test train — and what came of it. */
     twitchExtras: (payload: Record<string, any>) => request(C2S.TWITCH_EXTRAS, payload),
+    /** The stream guard: 'settings', 'hush' one warning, 'test'. */
+    streamGuard: (payload: Record<string, any>) => request(C2S.STREAM_GUARD, payload),
+    /** The chat filter: 'settings', 'permit', 'check', 'clear'; and the panic button: 'start', 'stop', 'toggle', 'seen'. */
+    protection: (payload: Record<string, any>) => request(C2S.CHAT_PROTECTION, payload),
+    panic: (op: string) => request(C2S.PANIC, { op }),
+    /** The dock's sound faders: 'watch', 'volume', 'mute', 'hide' (server/engine/mixer.js). */
+    mixer: (payload: Record<string, any>) => request(C2S.MIXER, payload),
+    /** Tips from Ko-fi, StreamElements and Streamlabs: 'settings', 'key', 'total', 'test'. */
+    tips: (payload: Record<string, any>) => request(C2S.TIPS, payload),
     /** Channel point rewards: 'list', 'save', 'delete', 'settle'. */
     twitchRewards: (op: string, payload: Record<string, any> = {}) => request(C2S.TWITCH_REWARDS, { op, ...payload }),
     testAnnounce: () => request(C2S.ANNOUNCE, { op: 'test' }),
@@ -1460,6 +1465,8 @@ export const useStreamSystem = () => {
       // Commands in every channel of the server, not only the one the app reads.
       discordCommandsEverywhere: c.discord?.commandsEverywhere !== false,
       discordGuildId: c.discord?.guildId ?? '',
+      // Why the bot cannot connect until something is changed: 'token', 'intents', 'refused' or ''.
+      discordProblem: c.discord?.problem ?? '',
       // Server-cached metadata wins. Held only in localStorage before, these
       // were empty on any device that had not run the Discord OAuth flow
       // itself — so a phone showed Discord connected but with no guild or
@@ -1642,12 +1649,22 @@ export const useStreamSystem = () => {
       // Twitch's ads: when they are and whether they run, and what is said around them (server/engine/ad-breaks.js).
       adBreaks: (snapshot as any).adBreaks ?? null,
       adSettings: (snapshot as any).adSettings ?? null,
+      // What the stream guard has to say, and its settings (server/engine/stream-guard.js).
+      streamGuard: (snapshot as any).streamGuard ?? null,
+      guardSettings: (snapshot as any).guardSettings ?? null,
+      // What the chat filter catches and has caught, and whether the panic button is on (server/engine/chat-protection.js, panic.js).
+      protection: (snapshot as any).protection ?? null,
+      protectionCaught: (snapshot as any).protectionCaught ?? [],
+      panic: (snapshot as any).panic ?? null,
+      // Where tips are read from, and how much for the goal; null for a moderator (server/engine/tips.js).
+      tips: (snapshot as any).tips ?? null,
       // Channel point rewards, and what viewers redeemed that waits (server/engine/twitch-rewards.js).
       channelRewards: (snapshot as any).channelRewards ?? null,
       // The moments chat goes wild (server/engine/highlights.js).
       highlights: (snapshot as any).highlights,
       // Going live, told privately (server/engine/live-dms.js).
       liveDms: (snapshot as any).liveDms,
+      slashCommands: (snapshot as any).slashCommands,
       // Remote players' seats, their links and how each is doing (server/engine/remote-players.js).
       remotePlayers: (snapshot as any).remotePlayers,
       // Whether a newer version is out, and how an update is going (server/engine/updater.js); null on a copy updated by hand.
@@ -1731,6 +1748,8 @@ export const useStreamSystem = () => {
       /** The profile a moderator is looking at instead of the live one, if any. */
       peek: peek ? { group: peek.group, id: peek.id, name: peek.name } : null,
       stats: (snapshot as any).stats,
+      // Whether the phone camera's light is on, as the phone says; null when it does not (server/platforms/droidcam.js).
+      droidcamLight: ((snapshot as any).droidcamLight ?? null) as boolean | null,
       linkedUsers: (snapshot as any).linkedUsers ?? {},
       // The same links as people: everybody with more than one account, each account listed (server/engine/role-sync.js).
       linkedPeople: (snapshot as any).linkedPeople ?? [],
@@ -1810,30 +1829,11 @@ export const useStreamSystem = () => {
     youtube: {
       setSettings: (patch: { clientId?: string; clientSecret?: string }) => send(C2S.YOUTUBE_SET_SETTINGS, patch),
       logout: () => send(C2S.YOUTUBE_LOGOUT, {}),
-      login: () => {
-        const clientId = (snapshot.connections as any)?.youtube?.clientId;
-        if (!clientId) {
-          alert(say('uiNeedClientId', 'Set your {name} Client ID in Connections first.', { name: 'YouTube' }));
-          return;
-        }
-        const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-        url.searchParams.set('client_id', clientId);
-        url.searchParams.set('response_type', 'code');
-        url.searchParams.set('redirect_uri', youtubeRedirectUri());
-        // Reading chat, and changing the broadcast's title and description.
-        url.searchParams.set('scope', 'https://www.googleapis.com/auth/youtube.force-ssl');
-        /*
-          Google hands back a refresh token only for offline access, and only
-          the first time somebody consents — so consent is asked for every
-          time. Without it a second login would authorise for an hour and
-          then quietly stop working.
-        */
-        url.searchParams.set('access_type', 'offline');
-        url.searchParams.set('prompt', 'consent');
-        // Tells the shared callback handler which provider is returning.
-        url.searchParams.set('state', 'youtube');
-        window.location.href = url.toString();
-      },
+      // Reading chat, and changing the broadcast's title and description.
+      login: () => googleLogin((snapshot.connections as any)?.youtube?.clientId, 'youtube', 'https://www.googleapis.com/auth/youtube.force-ssl'),
+      /** The same Google app, a sign-in of its own that reaches only the files SimonSays puts in Drive (platforms/google-drive.js). */
+      driveLogin: () => request(C2S.AWAY_BACKUP, { op: 'drive_begin' })
+        .then((r: any) => googleLogin((snapshot.connections as any)?.youtube?.clientId, r.state, 'https://www.googleapis.com/auth/drive.file')),
     },
     spotify: {
       state: spotifyState,
@@ -1886,11 +1886,13 @@ export const useStreamSystem = () => {
     },
     /** Not part of the V2 contract; handy for a connection indicator. */
     _backendConnected: backend.connected,
+    /** What was changed in the overlay editor and is not on stream yet (hooks/useLayoutDrafts.ts). */
+    layoutDrafts,
     /** The link to the server, for the screens to say: open, the state here, layouts still to be heard back about, and the last thing refused. */
     link: {
       connected: backend.connected,
       loaded: backend.loaded,
-      layoutsUnsaved: Boolean(unsavedLayouts),
+      layoutsUnsaved: Boolean(unsavedLayouts) || layoutDrafts.unsaved,
       refused: backend.refused,
       clearRefused: backend.clearRefused,
     },

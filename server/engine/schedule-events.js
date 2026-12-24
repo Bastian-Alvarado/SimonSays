@@ -60,6 +60,8 @@ const COMPLETED = 3;
 let store = null;
 let schedule = [];
 let syncing = null;
+/** Asked to follow the schedule while already at it. */
+let again = false;
 
 export const getScheduleEvents = () => ({ ...DEFAULT_SCHEDULE_EVENTS, ...(store?.get() || {}) });
 
@@ -140,7 +142,8 @@ export async function syncScheduleEvents({ segments = schedule, now = Date.now()
   const cfg = getScheduleEvents();
   const guildId = discord.getSettings().guildId;
   if (!cfg.enabled || !guildId) return { ok: false, skipped: true };
-  if (syncing) return syncing;
+  // One at a time; what changed while one was going is followed as soon as it is done, not at the next look a quarter of an hour on.
+  if (syncing) { again = true; return syncing; }
   syncing = (async () => {
     const made = { ...cfg.made };
     const gone = new Set(cfg.gone);
@@ -199,6 +202,12 @@ export async function syncScheduleEvents({ segments = schedule, now = Date.now()
       delete made[key];
     }
 
+    // The stream may have started or ended its event meanwhile: that stands.
+    const meanwhile = getScheduleEvents().made;
+    for (const key of Object.keys(made)) {
+      if (cfg.made[key] && !meanwhile[key]) delete made[key];
+      else if (meanwhile[key]?.active) made[key] = { ...made[key], active: true };
+    }
     store.set({ ...getScheduleEvents(), made, gone: [...gone].slice(-50), lastSync: { at: now, ...did } });
     publish();
     if (did.created || did.updated || did.removed) log.info(`Discord events: ${did.created} made, ${did.updated} changed, ${did.removed} taken off`);
@@ -208,6 +217,10 @@ export async function syncScheduleEvents({ segments = schedule, now = Date.now()
     return await syncing;
   } finally {
     syncing = null;
+    if (again) {
+      again = false;
+      syncScheduleEvents().catch((err) => log.warn(`could not follow the schedule: ${err.message}`));
+    }
   }
 }
 
@@ -267,6 +280,8 @@ export function initScheduleEvents() {
   // The schedule as the Twitch extras read it (twitch-extras.js publishes it each time).
   bus.on(EVENTS.CONFIG, (c) => {
     if (c?.key !== 'twitchSchedule' || !Array.isArray(c.value?.segments)) return;
+    // Twitch could not be asked: what it last said, or nothing yet, is no reason to take events off.
+    if (c.value.error) return;
     schedule = c.value.segments;
     syncScheduleEvents().catch((err) => log.warn(`could not follow the schedule: ${err.message}`));
   });

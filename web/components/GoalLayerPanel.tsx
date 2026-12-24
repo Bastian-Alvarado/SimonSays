@@ -31,6 +31,7 @@ export const SOURCES = [
   { value: 'subs', label: 'Subscribers', stat: 'twitchSubs' },
   { value: 'viewers', label: 'Viewers now', stat: 'twitchViewers' },
   { value: 'tiktokLikes', label: 'TikTok likes', stat: 'tiktokLikes' },
+  { value: 'tips', label: 'Tips', stat: 'tipsTotal' },
 ] as const;
 
 export const GoalLayerPanel = ({ config, patch, stats, accent, t }: Props) => {
@@ -55,7 +56,7 @@ export const GoalLayerPanel = ({ config, patch, stats, accent, t }: Props) => {
                   : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:bg-zinc-800'
               }`}
             >
-              {s.label}
+              {s.value === 'tips' ? t.goalSourceTips : s.label}
             </button>
           ))}
         </div>
@@ -68,7 +69,7 @@ export const GoalLayerPanel = ({ config, patch, stats, accent, t }: Props) => {
           <p className="text-[9px] text-zinc-600">
             {Number.isFinite(Number(reading))
               ? `${t.goalNow || 'Currently'} ${Number(reading).toLocaleString()}`
-              : (t.goalNoNumber || 'No number yet — it arrives once Twitch is connected.')}
+              : source === 'tips' ? t.goalNoTips : (t.goalNoNumber || 'No number yet — it arrives once Twitch is connected.')}
           </p>
         )}
       </div>

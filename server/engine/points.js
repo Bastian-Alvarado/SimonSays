@@ -320,9 +320,20 @@ const nameFor = (platform, name) => (platform === 'discord' ? discord.sanitise(n
 /** What a reward costs, as chat shows it: "1. TTS (200 🪙)". */
 const shopLine = (cfg) => cfg.shop.filter((it) => it.enabled).map((it, i) => `${i + 1}. ${it.name} (${fmt(it.cost)}${cfg.emoji ? ` ${cfg.emoji}` : ''})`).join(' · ');
 
-/** Why a reward could not be had, in the stream's language. */
-export function whyNot(r, cfg = getPoints()) {
+/** Why a reward could not be had: in the stream's language, or in English for somebody who alone sees it (discord.langOf). */
+export function whyNot(r, cfg = getPoints(), lang = 'es') {
   const unit = `${cfg.emoji ? `${cfg.emoji} ` : ''}${cfg.name}`;
+  if (lang === 'en') {
+    switch (r.why) {
+      case 'broke': return `It costs ${fmt(r.item.cost)} ${unit} and you have ${fmt(r.balance)}.`;
+      case 'cooldown': return `${r.item.name} is back in ${r.seconds} s.`;
+      case 'limit': return `${r.item.name} cannot be had again this stream.`;
+      case 'offline': return `${r.item.name} only works while the stream is live.`;
+      case 'input': return `${r.item.name} needs some text.`;
+      case 'failed': return `${r.item.name} did not work; you got your ${cfg.name} back.`;
+      default: return 'That reward does not exist.';
+    }
+  }
   switch (r.why) {
     case 'broke': return `cuesta ${fmt(r.item.cost)} ${unit} y tienes ${fmt(r.balance)}.`;
     case 'cooldown': return `${r.item.name} estará otra vez en ${r.seconds} s.`;
@@ -410,8 +421,9 @@ function answerChat(chat, uid) {
 
 // ------------------------------------------------------------ the shop in Discord
 
-/** The shop's Discord message: what each reward costs, a button for each, and one to see your balance. */
-export function shopMessage(cfg = getPoints()) {
+/** The shop's Discord message: what each reward costs, a button for each, and one to see your balance. In English only for somebody who alone sees it. */
+export function shopMessage(cfg = getPoints(), lang = 'es') {
+  const es = lang === 'es';
   const items = cfg.shop.filter((it) => it.enabled);
   const unit = `${cfg.emoji ? `${cfg.emoji} ` : ''}${cfg.name}`;
   const lines = items.map((it) => `${it.emoji ? `${it.emoji} ` : ''}**${discord.sanitise(it.name, 40)}** — ${fmt(it.cost)} ${unit}${it.description ? `\n-# ${it.description.replace(/\n/g, ' ')}` : ''}`);
@@ -419,13 +431,13 @@ export function shopMessage(cfg = getPoints()) {
     type: 2, style: 1, label: it.name.slice(0, 80), custom_id: `shop:buy:${it.id}`,
     ...(it.emoji ? { emoji: /^<a?:/.test(it.emoji) ? { id: it.emoji.split(':')[2].replace('>', ''), name: it.emoji.split(':')[1] } : { name: it.emoji } } : {}),
   }));
-  buttons.push({ type: 2, style: 2, label: `Mis ${cfg.name}`.slice(0, 80), custom_id: 'shop:balance', emoji: { name: cfg.emoji && !/^<a?:/.test(cfg.emoji) ? cfg.emoji : '🪙' } });
+  buttons.push({ type: 2, style: 2, label: `${es ? 'Mis' : 'My'} ${cfg.name}`.slice(0, 80), custom_id: 'shop:balance', emoji: { name: cfg.emoji && !/^<a?:/.test(cfg.emoji) ? cfg.emoji : '🪙' } });
   // Their profile, as a picture only they see (profile-card.js).
-  buttons.push({ type: 2, style: 2, label: 'Mi perfil', custom_id: 'profile:me', emoji: { name: '🪪' } });
+  buttons.push({ type: 2, style: 2, label: es ? 'Mi perfil' : 'My profile', custom_id: 'profile:me', emoji: { name: '🪪' } });
   const rows = [];
   for (let i = 0; i < buttons.length && rows.length < 5; i += 5) rows.push({ type: 1, components: buttons.slice(i, i + 5) });
   return {
-    embed: { title: `Tienda de ${cfg.name}`, description: lines.join('\n') || 'La tienda está vacía.', color: '#f5a623', footer: `${cfg.words.balance} · ${cfg.words.shop} · ${cfg.words.redeem}` },
+    embed: { title: es ? `Tienda de ${cfg.name}` : `Shop: ${cfg.name}`, description: lines.join('\n') || (es ? 'La tienda está vacía.' : 'The shop is empty.'), color: '#f5a623', footer: `${cfg.words.balance} · ${cfg.words.shop} · ${cfg.words.redeem}` },
     components: rows,
   };
 }
@@ -439,53 +451,121 @@ export async function postShop(channelId) {
   if (where === cfg.discord.channelId && cfg.discord.messageId) {
     try {
       await discord.editMessage(where, cfg.discord.messageId, '', embed, components);
+      store.update((v) => ({ ...v, shopShown: JSON.stringify({ embed, components }) }));
       return { done: 'updated' };
     } catch (err) {
       if (err.status !== 404) throw err;
     }
   }
   const sent = await discord.sendMessage(where, '', embed, components);
-  store.update((v) => ({ ...v, settings: { ...(v.settings || {}), discord: { channelId: where, messageId: String(sent?.id || '') } } }));
+  // Moved to another channel: the one left behind goes, so there is one shop.
+  if (cfg.discord.messageId) discord.deleteMessage(cfg.discord.channelId, cfg.discord.messageId).catch(() => {});
+  store.update((v) => ({ ...v, shopShown: JSON.stringify({ embed, components }), settings: { ...(v.settings || {}), discord: { channelId: where, messageId: String(sent?.id || '') } } }));
   publish();
   return { done: 'posted' };
 }
 
+/** A few changes one after another are one edit. */
+export const SHOP_REFRESH_MS = 4_000;
+let refreshIn = SHOP_REFRESH_MS;
+let refreshTimer = null;
+/** The shop is not in Discord any more: nothing to keep up to date, and the button posts a new one. */
+function forgetShopPost() {
+  store.update((v) => ({ ...v, shopShown: '', settings: { ...(v.settings || {}), discord: { ...getPoints().discord, messageId: '' } } }));
+  publish();
+}
+/**
+ * The shop's post in Discord, kept as the shop is: a price, a reward, the
+ * name of the points. Only the post already there; one deleted in Discord is
+ * not posted again on its own. What it shows is remembered, so a change made
+ * while Discord was out of reach is caught up with when it is back.
+ */
+async function refreshShop() {
+  const { channelId, messageId } = getPoints().discord;
+  if (!channelId || !messageId) return;
+  const { embed, components } = shopMessage();
+  const now = JSON.stringify({ embed, components });
+  if (now === store.get().shopShown) return;
+  try {
+    await discord.editMessage(channelId, messageId, '', embed, components);
+    store.update((v) => ({ ...v, shopShown: now }));
+  } catch (err) {
+    if (err.status === 404) forgetShopPost();
+    else log.warn(`could not bring the shop in Discord up to date: ${err.message}`);
+  }
+}
+function refreshShopSoon() {
+  clearTimeout(refreshTimer);
+  if (!getPoints().discord.messageId) return;
+  refreshTimer = setTimeout(refreshShop, refreshIn);
+  refreshTimer.unref?.();
+}
+
 const respond = (i, data, type = 4) => discord.request('POST', `/interactions/${i.id}/${i.token}/callback`, { body: { type, data } });
+
+/** Who pressed a button or used a command, as a person here: { member, uid, name }. */
+function whoAsks(i) {
+  const member = i.member?.user || i.user;
+  if (!member?.id) return null;
+  const name = i.member?.nick || member.global_name || member.username;
+  return { member, name, uid: leveling.personFor('discord', member.id, name) };
+}
+/** How many points they have, for them alone: the shop's button and /puntos (slash-commands.js). */
+export async function answerBalance(i) {
+  const who = whoAsks(i);
+  if (!who) return;
+  await respond(i, { content: `${discord.langOf(i) === 'es' ? 'Tienes' : 'You have'} ${fmt(balanceOf(who.uid))} ${unitOf()}.`, flags: 64 });
+}
+/** The shop, buttons and all, for them alone: /tienda. What they have goes over it. */
+export async function answerShop(i) {
+  const who = whoAsks(i);
+  if (!who) return;
+  const lang = discord.langOf(i);
+  const { embed, components } = shopMessage(getPoints(), lang);
+  await respond(i, { content: `${lang === 'es' ? 'Tienes' : 'You have'} ${fmt(balanceOf(who.uid))} ${unitOf()}.`, embeds: [discord.toEmbed(embed)], components, flags: 64 });
+}
 
 async function onInteraction(i) {
   const id = i?.data?.custom_id || '';
   if (!id.startsWith('shop:')) return;
   const cfg = getPoints();
-  const member = i.member?.user || i.user;
-  if (!member?.id) return;
-  const uid = leveling.personFor('discord', member.id, i.member?.nick || member.global_name || member.username);
-  const name = i.member?.nick || member.global_name || member.username;
-  const unit = `${cfg.emoji ? `${cfg.emoji} ` : ''}${cfg.name}`;
+  const who = whoAsks(i);
+  if (!who) return;
+  const { member, uid, name } = who;
+  const unit = unitOf(cfg);
   const quiet = (content) => respond(i, { content, flags: 64 });
 
-  if (id === 'shop:balance') return quiet(`Tienes ${fmt(balanceOf(uid))} ${unit}.`);
+  const lang = discord.langOf(i);
+  const es = lang === 'es';
+  if (id === 'shop:balance') return answerBalance(i);
   const [, kind, itemId] = id.split(':');
   const item = cfg.shop.find((it) => it.id === itemId);
-  if (!item) return quiet(whyNot({ why: 'gone' }, cfg));
+  if (!item) return quiet(whyNot({ why: 'gone' }, cfg, lang));
   // A reward that wants words asks for them in a box of its own.
   if (kind === 'buy' && i.type === 3 && item.input !== 'none') {
     return respond(i, {
       custom_id: `shop:input:${item.id}`,
       title: item.name.slice(0, 45),
-      components: [{ type: 1, components: [{ type: 4, custom_id: 'words', label: (item.description || 'Texto').slice(0, 45), style: 2, min_length: item.input === 'required' ? 1 : 0, max_length: 300, required: item.input === 'required' }] }],
+      components: [{ type: 1, components: [{ type: 4, custom_id: 'words', label: (item.description || (es ? 'Texto' : 'Text')).slice(0, 45), style: 2, min_length: item.input === 'required' ? 1 : 0, max_length: 300, required: item.input === 'required' }] }],
     }, 9);
   }
   const words = i.type === 5 ? (i.data.components?.[0]?.components?.[0]?.value || '') : '';
+  // What it buys may take longer than Discord waits for an answer: an action that waits, a picture, a song looked up.
+  const answer = await discord.answerSoon(i);
   const r = await redeem(uid, item.id, { input: words, platform: 'discord', name, userId: member.id, avatar: member.avatar ? `https://cdn.discordapp.com/avatars/${member.id}/${member.avatar}.png` : '' });
-  return quiet(r.ok ? `✅ ${r.item.name} — te quedan ${fmt(r.balance)} ${unit}.` : whyNot(r, cfg));
+  return answer(r.ok ? `✅ ${r.item.name} — ${es ? 'te quedan' : 'you have'} ${fmt(r.balance)} ${unit}${es ? '' : ' left'}.` : whyNot(r, cfg, lang));
 }
 
 // ------------------------------------------------------------ the screen
 
 export function setPoints(patch) {
-  const next = cleanPoints({ ...getPoints(), ...(patch || {}) }, getPoints());
+  const before = getPoints();
+  const next = cleanPoints({ ...before, ...(patch || {}) }, before);
+  // Where the shop is posted is what posting it says, not a channel picked on the screen: the post left behind would be lost track of.
+  next.discord = before.discord.messageId ? before.discord : { ...next.discord, messageId: '' };
   store.update((v) => ({ ...v, settings: next }));
   publish();
+  refreshShopSoon();
   return next;
 }
 
@@ -513,6 +593,12 @@ export function initPoints(deps) {
   bus.on('discord:message_elsewhere', (c) => onChat(c, { stream: false }));
   bus.on(EVENTS.EVENT, onEvent);
   bus.on('discord:interaction', (i) => { onInteraction(i).catch((err) => log.warn(`shop button: ${err.message}`)); });
+  bus.on('discord:ready', refreshShopSoon);
+  bus.on('discord:resumed', refreshShopSoon);
+  bus.on('discord:message_delete', ({ channelId, ids }) => {
+    const post = getPoints().discord;
+    if (post.messageId && channelId === post.channelId && ids.includes(post.messageId)) forgetShopPost();
+  });
   bus.on('people:merged', ({ into, from }) => {
     const moved = balances()[from] || 0;
     store.update((v) => {
@@ -529,4 +615,4 @@ export function initPoints(deps) {
   saveTimer.unref?.();
 }
 
-export const _test = { onChat, onEvent, onInteraction, flush: () => store.flush() };
+export const _test = { refreshIn: (ms = SHOP_REFRESH_MS) => { refreshIn = ms; }, onChat, onEvent, onInteraction, flush: () => store.flush() };

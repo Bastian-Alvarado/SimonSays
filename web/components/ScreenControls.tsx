@@ -22,7 +22,7 @@ import { Maximize2, Minimize2, Sun, Moon } from 'lucide-react';
 
 const AWAKE_KEY = 'simonsays.keepAwake';
 
-const canFullscreen = () => {
+export const canFullscreen = () => {
   try { return Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen); } catch { return false; }
 };
 const canKeepAwake = () => {
@@ -75,7 +75,7 @@ export const HoldAwake = () => {
   return null;
 };
 
-function useFullscreen() {
+export function useFullscreen() {
   const [on, setOn] = useState(() => Boolean(document.fullscreenElement));
   useEffect(() => {
     const update = () => setOn(Boolean(document.fullscreenElement));

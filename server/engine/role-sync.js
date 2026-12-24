@@ -141,13 +141,17 @@ export async function syncPerson(uid, { source = 'Auto', force = false } = {}) {
   const who = statusOf(stream).name || (stream || '').split(':')[1] || 'someone';
   const platform = stream?.split(':')[0] || 'twitch';
   let changed = 0;
+  // Discord out of reach is not an answer: this person is looked at again next time, not taken as done.
+  let unsure = false;
+  const lost = (err) => { if (!err.status || err.status >= 500) unsure = true; };
 
   for (const discordId of discordIds) {
     let member;
     try {
       member = await discord.request('GET', `/guilds/${guildId}/members/${discordId}`);
     } catch (err) {
-      log.warn(`${who} is linked to a Discord account that is not in the server (${err.status || err.message})`);
+      lost(err);
+      log.warn(err.status === 404 ? `${who} is linked to a Discord account that is not in the server` : `could not look up ${who} in Discord: ${err.message}`);
       continue;
     }
     const have = new Set(member?.roles || []);
@@ -157,7 +161,7 @@ export async function syncPerson(uid, { source = 'Auto', force = false } = {}) {
         await discord.addRole(guildId, discordId, roleId);
         record({ twitchUser: who, platform, roleName: `+ ${roleName(roleId)}`, source });
         changed += 1;
-      } catch (err) { log.warn(`could not give ${roleName(roleId)} to ${who}: ${err.message}`); }
+      } catch (err) { lost(err); log.warn(`could not give ${roleName(roleId)} to ${who}: ${err.message}`); }
     }
     for (const roleId of revoke) {
       if (!have.has(roleId)) continue;
@@ -165,10 +169,10 @@ export async function syncPerson(uid, { source = 'Auto', force = false } = {}) {
         await discord.removeRole(guildId, discordId, roleId);
         record({ twitchUser: who, platform, roleName: `− ${roleName(roleId)}`, source });
         changed += 1;
-      } catch (err) { log.warn(`could not take ${roleName(roleId)} from ${who}: ${err.message}`); }
+      } catch (err) { lost(err); log.warn(`could not take ${roleName(roleId)} from ${who}: ${err.message}`); }
     }
   }
-  applied.set(uid, signature);
+  if (unsure) applied.delete(uid); else applied.set(uid, signature);
   if (changed) log.info(`${who}: ${changed} role change(s)`);
   return { changed };
 }
@@ -387,17 +391,22 @@ function subsChecked(check) {
   bus.emit(EVENTS.CONFIG, { key: 'roleSyncSubsCheck', value: check });
 }
 
+/** The last complete list, for somebody linked between one day's look and the next. */
+let subscribers = null;
+const subPatch = (key) => {
+  const s = subscribers.get(key.slice('twitch:'.length));
+  return s ? { sub: true, tier: Math.max(1, Math.min(3, Math.round(Number(s.tier) / 1000) || 1)) } : { sub: false, tier: undefined };
+};
+
 export function onSubscriberList(list) {
   if (!Array.isArray(list) || list.complete === false) return;
   const accounts = leveling.getAccounts();
-  const byId = new Map(list.map((s) => [String(s.user_id), s]));
+  subscribers = new Map(list.map((s) => [String(s.user_id), s]));
   let changed = 0;
   for (const [key, uid] of Object.entries(accounts)) {
     if (!key.startsWith('twitch:')) continue;
     if (!Object.entries(accounts).some(([k, v]) => v === uid && k.startsWith('discord:'))) continue;
-    const s = byId.get(key.slice('twitch:'.length));
-    const patch = s ? { sub: true, tier: Math.max(1, Math.min(3, Math.round(Number(s.tier) / 1000) || 1)) } : { sub: false, tier: undefined };
-    if (update(key, patch).changed) { changed += 1; syncAccount(key); }
+    if (update(key, subPatch(key)).changed) { changed += 1; syncAccount(key); }
   }
   subsChecked({ at: Date.now(), ok: true, subscribers: list.length, changed });
   if (changed) log.info(`subscriber list: ${changed} linked account(s) changed`);
@@ -488,6 +497,14 @@ export function initRoleSync() {
   // A confirmation typed in any channel of the server counts, as commands do.
   bus.on('discord:message_elsewhere', onChat);
   bus.on(EVENTS.EVENT, onEvent);
+  // Somebody linked who joins the server, or comes back to it, has none of their roles: Discord does not keep them.
+  bus.on('discord:member_join', (d) => {
+    const guildId = discord.getSettings().guildId;
+    const uid = d?.user?.id && (!guildId || !d.guild_id || d.guild_id === guildId) ? leveling.getAccounts()[`discord:${d.user.id}`] : '';
+    if (!uid) return;
+    syncPerson(uid, { force: true }).catch((err) => log.warn(`role sync failed: ${err.message}`));
+    leveling.giveRewards(uid).catch((err) => log.warn(`level roles failed: ${err.message}`));
+  });
   // Twitch fetches the list when it connects; this asks again every day after.
   bus.on(EVENTS.SUBSCRIBER_LIST, onSubscriberList);
   clearInterval(subsTimer);
@@ -596,6 +613,8 @@ async function joinAccounts(a, b) {
   const now = Date.now();
   store.update((prev) => ({ ...prev, links: { ...(prev.links || {}), [`${a.platform}:${a.id}`]: prev.links?.[`${a.platform}:${a.id}`] || { linkedAt: now }, [`${b.platform}:${b.id}`]: { linkedAt: now } } }));
   applied.delete(uid);
+  // A subscriber who has not chatted since is known from the list: their role comes now, not at tomorrow's look. Only ever yes — the list may be a day old.
+  for (const key of accountsOf(uid)) if (key.startsWith('twitch:') && subscribers?.has(key.slice('twitch:'.length)) && statusOf(key).sub !== true) update(key, subPatch(key));
   announce();
   if (accountsOf(uid).some((k) => k.startsWith('discord:'))) return syncPerson(uid, { source: 'Manual', force: true });
   return { changed: 0 };

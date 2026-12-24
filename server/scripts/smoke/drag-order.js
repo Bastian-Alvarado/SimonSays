@@ -144,7 +144,7 @@ test('the omnibar grip is a grip now, not a picture of one', () => {
 test('a dock button can be arranged with a finger too, and a mouse keeps the drag it had', () => {
   const grid = read('../../web/components/DockActionsGrid.tsx');
   assert.equal(grid.split('data-dock-cell={cell}').length - 1, 2, 'filled and empty cells are not both drop targets');
-  assert.ok(grid.includes("closest<HTMLElement>('[data-dock-cell], [data-dock-page]')"), 'the cell under the finger is not looked for');
+  assert.ok(grid.includes("closest<HTMLElement>('[data-dock-cell], button[data-dock-page]')"), 'the cell under the finger is not looked for');
   assert.ok(grid.includes('{...touchArrange(button.id)}'), 'the buttons take no touch');
   assert.ok(grid.includes("if (e.pointerType === 'mouse') return;"), 'a mouse would be dragged twice');
   assert.ok(grid.includes('draggable={Boolean(arrange)}'), 'the mouse drag is gone');

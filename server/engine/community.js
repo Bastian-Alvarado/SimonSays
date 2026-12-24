@@ -31,6 +31,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from '../config.js';
 import { collection } from '../core/store.js';
+import { bus } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import * as twitch from '../platforms/twitch.js';
@@ -52,6 +53,7 @@ import * as giveaway from './giveaway.js';
 import * as questions from './questions.js';
 import * as gameRequests from './game-requests.js';
 import * as roleSync from './role-sync.js';
+import { fromKofi } from './tips.js';
 
 const log = createLogger('community');
 const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'community');
@@ -126,6 +128,9 @@ export const getState = () => ({
   ready: { twitch: Boolean(twitch.getCredentials()?.clientId), discord: Boolean(discord.signInAppId()), code: true, comment: comments.ready() },
   signedIn: signin.signedIn().length,
 });
+
+/** How the page is, for the tips that come in by it (tips.js): only what is known without asking any platform. */
+export function doorway() { const { enabled, address } = getSettings(); return { enabled, address, open: state.status === 'open' }; }
 
 // ------------------------------------------------------------ what it may ask
 
@@ -354,6 +359,8 @@ const ANSWERS = {
   link: startLink,
   link_confirm: confirmLink,
   link_cancel: (w) => { signin.dropCode(w.ticket); return { ok: true }; },
+  /** A tip Ko-fi sent to the page's address: whether it is Ko-fi's is checked with the token in it (tips.js). */
+  kofi: (w) => fromKofi(w.data),
   code_confirm: (w) => (waysIn().code ? signin.confirmCode(w.ticket) : { error: 'not_accepted' }),
 };
 
@@ -408,6 +415,7 @@ function start() {
     if (m.type === 'started') send({ type: 'open', port, host: config.host, hosts: address ? [address] : [] });
     else if (m.type === 'open') {
       state = { status: 'open', error: '', port };
+      bus.emit('community:state');
       log.info(`the community page is open on port ${port}${address ? `, for ${address}` : ', for this computer only'}`);
       steady = setTimeout(() => { retries = 0; }, STEADY_MS);
       steady.unref();
@@ -430,6 +438,7 @@ function start() {
     const wait = RETRY_MS[Math.min(retries, RETRY_MS.length - 1)];
     retries += 1;
     state = { status: 'failed', error: state.error || 'stopped', port: 0 };
+    bus.emit('community:state');
     const why = state.error === 'port_taken' ? `port ${port} is in use` : complaint.trim().split('\n').find((l) => /error/i.test(l)) || `it stopped (${code ?? 'no code'})`;
     log.warn(`the community page is not open: ${why.slice(0, 300)}; trying again in ${wait / 1000} s`);
     retryTimer = setTimeout(start, wait);
@@ -445,6 +454,7 @@ export function stopCommunity() {
   state = { status: 'off', error: '', port: 0 };
   const was = child;
   child = null;
+  bus.emit('community:state');
   if (!was || was.exitCode !== null || was.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => { was.once('exit', resolve); was.once('error', resolve); was.kill('SIGKILL'); });
 }

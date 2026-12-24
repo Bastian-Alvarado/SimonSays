@@ -13,7 +13,7 @@
  * source mounts, showing live chat and a live countdown, so what you arrange
  * is literally what goes out — not a diagram of it.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SsTape } from '../SsTape';
 import { CanvasStage, CanvasLayer, CanvasLayout } from '../CanvasStage';
 import { SceneTypePicker } from '../SceneTypes';
@@ -55,9 +55,15 @@ import { dropLayer } from '../../../shared/layer-order.js';
 import { tidyGroups, displayUnits, dropInGroup, groupBox, fitGroup, groupLayers, ungroupLayers, newGroupId, groupKey, cleanGroupName } from '../../../shared/layer-groups.js';
 import { useDragOrder, DragGrip, DragOrder } from '../../hooks/useDragOrder';
 import { ASPECTS, aspectRatio, fitAspect, holdAspect, sizeWithAspect } from '../../../shared/aspect.js';
-import { MAX_LAYERS, viewOf, fromVerticalView, shownIn, PHONE_SAFE_ZONES, sharedGrouping, ownVerticalGrouping } from '../../../shared/layout-formats.js';
+import { MAX_LAYERS, cleanVertical, viewOf, fromVerticalView, shownIn, PHONE_SAFE_ZONES, sharedGrouping, ownVerticalGrouping } from '../../../shared/layout-formats.js';
+import { applyChange } from '../../../shared/layout-undo.js';
+import { seenLayouts, splitSave } from '../../../shared/layout-drafts.js';
+import { copyOf, pasteInto } from '../../../shared/layer-copy.js';
+import { LayoutDraftBar } from '../LayoutDraftBar';
+import { LayerNameField } from '../LayerNameField';
 import { LayerGroupFolder } from '../LayerGroupFolder';
 import { LayoutShare } from '../LayoutShare';
+import { PhoneLayoutEditor, Held } from '../PhoneLayoutEditor';
 import { CommittedInput } from '../CommittedInput';
 import { fill, refusalWords } from '../../words';
 import { themeFromLayout } from '../../../shared/user-themes.js';
@@ -68,10 +74,10 @@ import { copyText } from '../../utils';
 import { ThemeConfig } from '../../types';
 import { pageLink } from '../../page-link';
 import {
-  Check, Copy, ExternalLink, Eye, EyeOff, Layers, Plus, Trash2, ArrowUp, ArrowDown, Lock, LockOpen, SquareDashed, Tag,
+  Undo2, Redo2, PencilLine, Check, Copy, ExternalLink, Eye, EyeOff, Layers, Plus, Trash2, ArrowUp, ArrowDown, Lock, LockOpen, SquareDashed, Tag,
   MessageSquare, Bell, Radio, Clock, Users, BarChart3, Headphones, Music, MonitorPlay, Monitor, IdCard, Image as ImageIcon, Target, ListOrdered, MessageCircleQuestion, Type, Square, CopyPlus, Gamepad2, Smile, Mic, X,
   TrainFront, Megaphone, Trophy, Gift, Folder, FolderPlus, FolderOutput, SquareCheck, Ungroup, Smartphone, Music2, RotateCcw, ChevronRight, Hash,
-  Clapperboard, Tv, MessageSquareQuote
+  Clapperboard, Tv, MessageSquareQuote, Maximize2
 } from 'lucide-react';
 
 /**
@@ -194,6 +200,29 @@ const layerDetail = (layer: CanvasLayer): string => {
   return '';
 };
 
+/**
+ * A screen held by a finger with no room for the canvas and its panel side by
+ * side: the page's canvas is then a picture that opens the full-screen editor
+ * (PhoneLayoutEditor), and nothing on it can be dragged by a finger that was
+ * only scrolling past.
+ */
+const PHONE_QUERY = '(pointer: coarse) and (max-width: 1279px)';
+const useOnPhone = () => {
+  const [on, setOn] = useState(() => { try { return window.matchMedia(PHONE_QUERY).matches; } catch { return false; } });
+  useEffect(() => {
+    let q: MediaQueryList;
+    try { q = window.matchMedia(PHONE_QUERY); } catch { return undefined; }
+    const update = () => setOn(q.matches);
+    update();
+    q.addEventListener('change', update);
+    return () => q.removeEventListener('change', update);
+  }, []);
+  return on;
+};
+
+/** What Ctrl+C took, kept while this page is open so it can be pasted into another layout or profile. */
+let copiedLayers: any = null;
+
 /** Settings that are the streamer's to change, greyed out and unchangeable for a moderator (2.0.0). */
 const Locked = ({ on, children }: { on: boolean; children: React.ReactNode }) => (on
   ? <fieldset disabled className="min-w-0 m-0 p-0 border-0" data-read-only>{children}</fieldset>
@@ -280,9 +309,30 @@ const SaveAsTheme = ({ layout, system, t }: { layout: CanvasLayout; system: any;
 };
 
 export const LayoutsView: React.FC<LayoutsViewProps> = ({
-  layouts, setLayouts, system, obsScenes = [], obsCurrentScene = '', obsConnected = false, activeTheme, t,
+  layouts: liveLayouts, setLayouts: saveLive, system, obsScenes = [], obsCurrentScene = '', obsConnected = false, activeTheme, t,
   listAssets, uploadAsset, readOnly = false,
 }) => {
+  /*
+    The layouts here are the live ones with their drafts' changes made to
+    them (shared/layout-drafts.js), and a save is taken apart: what goes live
+    now, and what waits to be put on stream. Everything below edits one list
+    and does not have to know which. A moderator changes nothing, so they
+    look at what is live.
+  */
+  const kept = readOnly ? null : (system?.layoutDrafts || null);
+  const drafts = kept?.drafts;
+  const draftsOn = Boolean(kept?.on);
+  const layouts: CanvasLayout[] = useMemo(() => (drafts ? seenLayouts(liveLayouts, drafts) : liveLayouts) as CanvasLayout[], [liveLayouts, drafts]);
+  const liveRef = useRef({ live: liveLayouts, drafts });
+  liveRef.current = { live: liveLayouts, drafts };
+  /** `inDraft`: start a draft for a layout that has none. */
+  const saveSeen = (list: CanvasLayout[], inDraft: boolean) => {
+    if (!kept) { saveLive(list); return; }
+    const parts = splitSave({ live: liveRef.current.live, drafts: liveRef.current.drafts, seen: layoutsRef.current, next: list, on: inDraft });
+    if (parts.live) saveLive(parts.live as CanvasLayout[]);
+    if (Object.keys(parts.drafts).length) kept.keep(parts.drafts);
+  };
+  let setLayouts = (list: CanvasLayout[]) => saveSeen(list, draftsOn);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   // The layer picked, on the canvas or anywhere: brought into view in the list of layers, which scrolls on its own.
@@ -398,6 +448,68 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     const stored = layoutsRef.current.find((l) => l.id === workingRef.current?.id);
     if (stored) applyWorking(viewOf(JSON.parse(JSON.stringify(stored)), formatRef.current));
   };
+  /*
+    What the full-screen editor's Undo goes back through: each save of a
+    layout, as it was before and after (shared/layout-undo.js), for as long as
+    this screen is open and the profile is the same one. A finger slips more
+    than a mouse does. Changes saved within a moment of each other, like a
+    slider being dragged, are one step.
+  */
+  const writeLayouts = setLayouts;
+  /** `draft`: made where viewers did not see it, so going back through it never shows it to them. */
+  type Step = { id: string; before: CanvasLayout; after: CanvasLayout; draft: boolean };
+  const past = useRef<Step[]>([]);
+  const future = useRef<Step[]>([]);
+  const lastSaved = useRef({ id: '', at: 0 });
+  // A copied profile's layouts have the ids of the one they came from, so its steps must not reach them.
+  const profileNow = String(((system?.data as any)?.profiles || []).find((g: any) => g.id === 'overlays')?.active || '');
+  const stepsOf = useRef(profileNow);
+  if (stepsOf.current !== profileNow) {
+    stepsOf.current = profileNow;
+    past.current = [];
+    future.current = [];
+    lastSaved.current = { id: '', at: 0 };
+  }
+  if (!readOnly) {
+    setLayouts = (list) => {
+      const id = workingRef.current?.id;
+      const before = layoutsRef.current.find((l) => l.id === id);
+      const as = list.find((l) => l.id === id);
+      /*
+        As the server will keep it: a deleted layer's place on the vertical
+        side goes with it. Remembered as sent, the step would look as if that
+        place had never gone, and undo would not bring it back.
+      */
+      const { vertical: _sent, ...rest } = (as || {}) as CanvasLayout;
+      const vertical: any = as && cleanVertical(as.vertical, as.layers.map((l) => l.uid));
+      const after = as && ({ ...rest, ...(vertical ? { vertical } : {}) } as CanvasLayout);
+      if (id && before && after && JSON.stringify(before) !== JSON.stringify(after)) {
+        const now = Date.now();
+        const last = past.current[past.current.length - 1];
+        const inDraft = draftsOn || Boolean(liveRef.current.drafts?.[id]);
+        if (last && lastSaved.current.id === id && now - lastSaved.current.at <= 600) past.current = [...past.current.slice(0, -1), { ...last, after, draft: last.draft || inDraft }];
+        else past.current = [...past.current.slice(-49), { id, before, after, draft: inDraft }];
+        lastSaved.current = { id, at: now };
+        future.current = [];
+      }
+      writeLayouts(list);
+    };
+  }
+  /** One step back, or forward again: what that step changed, on the layout as it is now, whoever changed the rest. */
+  const stepThrough = (way: 'undo' | 'redo') => {
+    const [from, to] = way === 'undo' ? [past, future] : [future, past];
+    const at = from.current.map((x) => x.id).lastIndexOf(workingRef.current?.id || '');
+    const now = layoutsRef.current.find((l) => l.id === workingRef.current?.id);
+    if (at < 0 || !now) return;
+    const step = from.current[at];
+    from.current = from.current.filter((_, i) => i !== at);
+    to.current = [...to.current, step];
+    lastSaved.current = { id: '', at: 0 };
+    const next = (way === 'undo' ? applyChange(now, step.after, step.before) : applyChange(now, step.before, step.after)) as CanvasLayout;
+    storedRef.current = next;
+    applyWorking(viewOf(next, formatRef.current));
+    saveSeen(layoutsRef.current.map((l) => (l.id === next.id ? next : l)), draftsOn || step.draft);
+  };
 
   const saved = layouts.find((l) => l.id === selectedId) || layouts[0] || null;
 
@@ -432,6 +544,10 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     if (!layout) return;
     setLayouts(layouts.map((l) => (l.id === layout.id ? toStored(layout) : l)));
   }, [layouts, setLayouts]);
+
+  // The latest one: a layer held for a while is saved over the layouts as they are when it is let go.
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
 
   /** Edit the other shape: the same layout, seen as that format. */
   const setFormat = (f: 'horizontal' | 'vertical') => {
@@ -754,10 +870,10 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
    * nudges otherwise. Holding Shift turns it off for the times you meant
    * to be two pixels off centre.
    */
-  const snap = (value: number, targets: number[], off: boolean) => {
+  const snap = (value: number, targets: number[], off: boolean, reach = SNAP_PX) => {
     if (off) return Math.round(value);
     for (const target of targets) {
-      if (Math.abs(value - target) < SNAP_PX) return Math.round(target);
+      if (Math.abs(value - target) < reach) return Math.round(target);
     }
     return Math.round(value);
   };
@@ -773,40 +889,60 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     e.preventDefault();
     e.stopPropagation();
     setSelectedLayer(layer.uid);
+    follow(e, holdLayer(layer.uid, mode));
+  };
 
-    const layout = workingRef.current;
-    if (!layout) return;
+  /** What is held follows the pointer until it is let go, or the browser takes the pointer away. */
+  const follow = (e: React.PointerEvent, held: Held | null) => {
+    if (!held) return;
     const startX = e.clientX;
     const startY = e.clientY;
-    const start = { ...layer };
-    dragging.current = true;
-
     const onMove = (ev: PointerEvent) => {
       // The stage is drawn scaled to fit the pane, so a drag of 10 screen
       // pixels is 10/scale pixels on the canvas.
       const k = scaleRef.current || 1;
-      const dx = (ev.clientX - startX) / k;
-      const dy = (ev.clientY - startY) / k;
-
-      if (mode === 'move') {
-        const x = snap(start.x + dx, [0, (layout.width - start.width) / 2, layout.width - start.width], ev.shiftKey);
-        const y = snap(start.y + dy, [0, (layout.height - start.height) / 2, layout.height - start.height], ev.shiftKey);
-        patchLayer(start.uid, { x, y });
-      } else {
-        // A layer held to a shape keeps it, whichever handle pulls it.
-        patchLayer(start.uid, holdAspect(start, pullEdges(start, mode, dx, dy, layout, ev.shiftKey), mode, aspectRatio(start.aspect)));
-      }
+      held.move((ev.clientX - startX) / k, (ev.clientY - startY) / k, ev.shiftKey);
     };
-
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      dragging.current = false;
-      commit();
+      window.removeEventListener('pointercancel', onUp);
+      held.drop();
     };
-
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  /** The end of a hold: saved where it is, or put back where it was. */
+  const letGo = (start: CanvasLayer[]) => ({
+    drop: () => { dragging.current = false; commitRef.current(); },
+    cancel: () => {
+      dragging.current = false;
+      patchMany(Object.fromEntries(start.map((l) => [l.uid, { x: l.x, y: l.y, width: l.width, height: l.height }])));
+    },
+  });
+
+  /** A layer held by its middle or by a handle, by a mouse here or a finger in PhoneLayoutEditor. */
+  const holdLayer = (uid: string, mode: 'move' | Grip, reach = SNAP_PX): Held | null => {
+    const layout = workingRef.current;
+    const found = layout?.layers.find((l) => l.uid === uid);
+    if (!layout || !found || found.locked) return null;
+    const start = { ...found };
+    dragging.current = true;
+    return {
+      move: (dx, dy, free = false) => {
+        if (mode === 'move') {
+          const x = snap(start.x + dx, [0, (layout.width - start.width) / 2, layout.width - start.width], free, reach);
+          const y = snap(start.y + dy, [0, (layout.height - start.height) / 2, layout.height - start.height], free, reach);
+          patchLayer(start.uid, { x, y });
+        } else {
+          // A layer held to a shape keeps it, whichever handle pulls it.
+          patchLayer(start.uid, holdAspect(start, pullEdges(start, mode, dx, dy, layout, free, reach), mode, aspectRatio(start.aspect)));
+        }
+      },
+      ...letGo([start]),
+    };
   };
 
   /*
@@ -818,21 +954,21 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     stops at 20px rather than turning inside out. A layer's box, or the box
     a group's layers fill between them.
   */
-  const pullEdges = (start: { x: number; y: number; width: number; height: number }, mode: Grip, dx: number, dy: number, layout: CanvasLayout, free: boolean) => {
+  const pullEdges = (start: { x: number; y: number; width: number; height: number }, mode: Grip, dx: number, dy: number, layout: CanvasLayout, free: boolean, reach = SNAP_PX) => {
     const MIN = 20;
     const right0 = start.x + start.width;
     const bottom0 = start.y + start.height;
     const xs = [0, layout.width / 2, layout.width];
     const ys = [0, layout.height / 2, layout.height];
     let { x, y, width, height } = start;
-    if (mode.includes('e')) width = Math.max(MIN, snap(right0 + dx, xs, free) - start.x);
+    if (mode.includes('e')) width = Math.max(MIN, snap(right0 + dx, xs, free, reach) - start.x);
     if (mode.includes('w')) {
-      x = Math.min(right0 - MIN, snap(start.x + dx, xs, free));
+      x = Math.min(right0 - MIN, snap(start.x + dx, xs, free, reach));
       width = right0 - x;
     }
-    if (mode.includes('s')) height = Math.max(MIN, snap(bottom0 + dy, ys, free) - start.y);
+    if (mode.includes('s')) height = Math.max(MIN, snap(bottom0 + dy, ys, free, reach) - start.y);
     if (mode.includes('n')) {
-      y = Math.min(bottom0 - MIN, snap(start.y + dy, ys, free));
+      y = Math.min(bottom0 - MIN, snap(start.y + dy, ys, free, reach));
       height = bottom0 - y;
     }
     return { x, y, width, height };
@@ -850,40 +986,31 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     e.stopPropagation();
     setSelectedLayer(null);
     setSelectedGroup(gid);
+    follow(e, holdGroup(gid, mode));
+  };
+
+  const holdGroup = (gid: string, mode: 'move' | Grip, reach = SNAP_PX): Held | null => {
     const layout = workingRef.current;
-    if (!layout) return;
+    if (!layout) return null;
     const start = layout.layers.filter((l) => l.group === gid).map((l) => ({ ...l }));
     const box0 = groupBox(start);
-    if (!box0 || start.some((l) => l.locked)) return;
-    const startX = e.clientX;
-    const startY = e.clientY;
+    if (!box0 || start.some((l) => l.locked)) return null;
     dragging.current = true;
-
-    const onMove = (ev: PointerEvent) => {
-      const k = scaleRef.current || 1;
-      const dx = (ev.clientX - startX) / k;
-      const dy = (ev.clientY - startY) / k;
-      const box = mode === 'move'
-        ? {
-          ...box0,
-          x: snap(box0.x + dx, [0, (layout.width - box0.width) / 2, layout.width - box0.width], ev.shiftKey),
-          y: snap(box0.y + dy, [0, (layout.height - box0.height) / 2, layout.height - box0.height], ev.shiftKey),
-        }
-        // A group holding a layer kept to a shape keeps its own, so stretching it cannot bend that one.
-        : holdAspect(box0, pullEdges(box0, mode, dx, dy, layout, ev.shiftKey), mode,
-          start.some((l) => aspectRatio(l.aspect)) ? box0.width / box0.height : null);
-      patchMany(fitGroup(start, box0, box));
+    return {
+      move: (dx, dy, free = false) => {
+        const box = mode === 'move'
+          ? {
+            ...box0,
+            x: snap(box0.x + dx, [0, (layout.width - box0.width) / 2, layout.width - box0.width], free, reach),
+            y: snap(box0.y + dy, [0, (layout.height - box0.height) / 2, layout.height - box0.height], free, reach),
+          }
+          // A group holding a layer kept to a shape keeps its own, so stretching it cannot bend that one.
+          : holdAspect(box0, pullEdges(box0, mode, dx, dy, layout, free, reach), mode,
+            start.some((l) => aspectRatio(l.aspect)) ? box0.width / box0.height : null);
+        patchMany(fitGroup(start, box0, box));
+      },
+      ...letGo(start),
     };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      dragging.current = false;
-      commit();
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   };
 
   /*
@@ -929,6 +1056,117 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     if (!layer || layer.locked) return;
     patchLayerAndSave(selectedLayer, { x: layer.x + move[0], y: layer.y + move[1] });
   };
+
+  /*
+    The keys every editor has: undo and redo, delete, copy, paste, duplicate,
+    and Escape to let go. Heard wherever the focus is on this screen, since a
+    layer is as often picked from the list as on the canvas, but never while
+    something is being typed, held, or asked in a dialog.
+  */
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!said) return undefined;
+    const gone = window.setTimeout(() => setSaid(''), 5000);
+    return () => window.clearTimeout(gone);
+  }, [said]);
+  const removeChosen = () => {
+    const w = workingRef.current;
+    const going = w?.layers.filter((l) => (selectedLayer ? l.uid === selectedLayer : selectedGroup && l.group === selectedGroup)) || [];
+    if (!w || !going.length) return;
+    if (going.some((l) => l.locked)) { setSaid(t.layoutKeyLocked || 'It is locked: unlock it first'); return; }
+    saveGroups(w.layers.filter((l) => !going.includes(l)), w.groups);
+    setSelectedLayer(null);
+    setSelectedGroup(null);
+    setSaid(t.layoutKeyDeleted || 'Deleted. Undo brings it back.');
+  };
+  const paste = (from: any) => {
+    const w = workingRef.current;
+    if (!w || !from) return;
+    const out = pasteInto(w, from, { max: MAX_LAYERS, repeats: (type: string) => Boolean(kindOf(type)?.repeatable), side: formatRef.current });
+    if (out.full) { setSaid(fill(t.layoutKeyFull || 'No room for it: {max} layers at most', { max: String(MAX_LAYERS) })); return; }
+    if (!out.uids.length) { setSaid(t.layoutKeyOnce || 'This layout already has one of those'); return; }
+    saveGroups(out.layers as CanvasLayer[], out.groups);
+    setSelectedLayer(out.group ? null : out.uids[0]);
+    setSelectedGroup(out.group);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const at = e.target as HTMLElement | null;
+    const field = at?.closest?.('input, textarea, select, [contenteditable="true"]') as HTMLInputElement | null;
+    const typing = Boolean(field) && !(field!.tagName === 'INPUT' && ['checkbox', 'radio', 'range', 'color', 'button'].includes(field!.type));
+    if (e.defaultPrevented || typing || dragging.current) return;
+    if ([...document.querySelectorAll('[role="dialog"]')].some((d) => !d.hasAttribute('data-phone-editor'))) return;
+    const key = e.key.toLowerCase();
+    if (key === 'escape') {
+      if (picking) { setPicking(null); setPicked([]); } else { setSelectedLayer(null); setSelectedGroup(null); }
+      return;
+    }
+    if (readOnly) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.altKey) return;
+      const chosenNow = () => copyOf(workingRef.current, selectedLayer, selectedGroup);
+      if (key === 'z' || (key === 'y' && !e.shiftKey)) { e.preventDefault(); stepThrough(key === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
+      if (e.shiftKey) return;
+      // Words picked on the page are what is being copied, then, not the layer.
+      if (key === 'c' && !String(window.getSelection() || '')) {
+        const copy = chosenNow();
+        if (!copy) return;
+        e.preventDefault();
+        copiedLayers = copy;
+        setSaid(t.layoutKeyCopied || 'Copied. Paste it here or in another layout.');
+      } else if (key === 'v' && copiedLayers) {
+        e.preventDefault();
+        paste(copiedLayers);
+      } else if (key === 'd' && (selectedLayer || selectedGroup)) {
+        e.preventDefault();
+        paste(chosenNow());
+      }
+      return;
+    }
+    if ((key === 'delete' || key === 'backspace') && !field && !picking && (selectedLayer || selectedGroup)) { e.preventDefault(); removeChosen(); }
+  };
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => onKeyRef.current(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+
+  // --------------------------------------------------------------- drafts
+
+  const waiting = layouts.filter((l) => drafts?.[l.id]).map((l) => l.id);
+  const [putting, setPutting] = useState(false);
+  const putOnStream = async (ids: string[]) => {
+    if (!kept || putting) return;
+    setPutting(true);
+    try {
+      await kept.publish(ids);
+      setSaid(t.layoutDraftDone || 'On stream now');
+    } catch (err: any) {
+      setSaid((err?.code && refusalWords(t, err)) || t.layoutDraftFailed || 'It could not be put on stream. The draft is still here: try again.');
+    } finally {
+      setPutting(false);
+    }
+  };
+  /** Back to how it is on stream: a step like any other, so Undo brings the draft back. */
+  const discardDraft = () => {
+    const live = liveRef.current.live.find((l) => l.id === workingRef.current?.id);
+    if (!live) return;
+    lastSaved.current = { id: '', at: 0 };
+    setLayouts(layoutsRef.current.map((l) => (l.id === live.id ? live : l)));
+    lastSaved.current = { id: '', at: 0 };
+  };
+  const draftBar = (touch: boolean) => (working && drafts?.[working.id] ? (
+    <LayoutDraftBar touch={touch} count={waiting.length} busy={putting} onPut={() => putOnStream([working.id])} onPutAll={() => putOnStream(waiting)} onDiscard={discardDraft} t={t} />
+  ) : null);
+  const draftHint = draftsOn
+    ? (t.layoutDraftOnHint || 'Draft is on: what you change waits here until you put it on stream. Press to have changes go on stream as you make them.')
+    : (t.layoutDraftOffHint || 'Changes go on stream as you make them. Press to keep them in a draft until you put them on stream.');
+  const switchDrafts = () => {
+    kept?.setOn(!draftsOn).then(() => setSaid(draftsOn ? '' : (t.layoutDraftOnHint || ''))).catch((err: any) => setSaid(refusalWords(t, err) || String(err?.message || err)));
+  };
+  const canUndo = past.current.some((s) => s.id === working?.id);
+  const canRedo = future.current.some((s) => s.id === working?.id);
 
   // -------------------------------------------------------------- scenes
 
@@ -1081,6 +1319,8 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
   */
   // A kind of layer by name, and what it is for, in the dashboard's language.
   const kindName = (type: string) => t[`layerKind_${type}`] || kindOf(type)?.label || type;
+  /** A layer as the editor calls it: the name it was given, or its kind. */
+  const nameFor = (layer: CanvasLayer) => layer.name || kindName(layer.type);
   const kindHint = (type: string) => t[`layerKindHint_${type}`] || kindOf(type)?.hint || '';
 
   const layerEditor = (layer: any) => {
@@ -1088,6 +1328,11 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
     return (
       <div className="flex flex-col gap-3 xl:grid xl:grid-cols-[210px_minmax(0,1.6fr)_minmax(0,1fr)] xl:gap-6 xl:items-start">
         <div className="flex flex-col gap-2 min-w-0">
+      <LayerNameField
+        key={layer.uid} name={layer.name || ''}
+        usual={[kindName(layer.type), layerDetail(layer)].filter(Boolean).join(' · ')}
+        onName={(name) => patchLayerAndSave(layer.uid, { name: name || undefined })} t={t}
+      />
       <div className="grid grid-cols-4 gap-1.5">
         {(['x', 'y', 'width', 'height'] as const).map((field) => (
           <label key={field} className="block">
@@ -1633,6 +1878,32 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
   // Another layout: nothing in the last one is chosen or being ticked any more.
   useEffect(() => { setSelectedGroup(null); setPicking(null); setPicked([]); }, [working?.id]);
 
+  // The full-screen editor, and the page's back button closing it (PhoneLayoutEditor).
+  const onPhone = useOnPhone();
+  const [phoneEditor, setPhoneEditor] = useState(false);
+  const openPhoneEditor = () => { window.history.pushState({ phoneEditor: true }, ''); setPhoneEditor(true); };
+  const phoneGuides = working && format === 'vertical' ? (
+    <>
+      {phoneGuide === 'zones' && PHONE_SAFE_ZONES.map((z) => (
+        <div
+          key={z.id}
+          data-safe-zone={z.id}
+          className="absolute pointer-events-none"
+          style={{
+            left: z.x * working.width, top: z.y * working.height, width: z.width * working.width, height: z.height * working.height,
+            background: 'repeating-linear-gradient(45deg, rgba(251,191,36,0.16) 0 14px, rgba(251,191,36,0.05) 14px 28px)',
+            outline: '2px dashed rgba(251,191,36,0.55)',
+          }}
+        />
+      ))}
+      {phoneGuide === 'tiktok' && <TikTokMock width={working.width} height={working.height} t={t} />}
+    </>
+  ) : null;
+
+  const groupWords = picking?.into
+    ? fill(t.layoutGroupAddTo || 'Add to {name} ({n})', { name: groupOf(picking.into)?.name || '', n: String(picked.length) })
+    : fill(t.layoutGroupMake || 'Make a group ({n})', { n: String(picked.length) });
+
   const groupChip = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900/60 border border-zinc-800 text-[9px] font-black uppercase tracking-widest text-zinc-400 hover:text-white hover:border-zinc-700 transition-all';
 
   /** Everything about a chosen group: its name, how it moves, and the ways in and out of it. */
@@ -1695,7 +1966,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
           )}
           <Icon size={14} className={`shrink-0 ${active ? 'text-current-accent' : 'text-zinc-500'}`} />
           <span className="flex-1 min-w-[6rem] text-[10px] font-black uppercase tracking-widest text-zinc-200 truncate">
-            {kindName(layer.type)}
+            {nameFor(layer)}
             {layer.type === 'counter' && !layerDetail(layer) && (
               <span className="ml-1.5 font-medium normal-case tracking-normal text-zinc-500" data-layer-counter>
                 {counterName(((system?.data as any)?.counterList || []).find((c: any) => c.id === (layer.config?.counter || 'deaths')), t) || t.counterGone || 'No counter: choose one'}
@@ -1731,10 +2002,10 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
           >
             {layer.visible ? <Eye size={13} /> : <EyeOff size={13} />}
           </button>
-          <button onClick={(e) => { e.stopPropagation(); moveLayer(layer.uid, 1); }} className="p-1 text-zinc-500 hover:text-white">
+          <button onClick={(e) => { e.stopPropagation(); moveLayer(layer.uid, 1); }} title={t.phoneEditFront || 'Bring forward'} className="p-1 text-zinc-500 hover:text-white">
             <ArrowUp size={13} />
           </button>
-          <button onClick={(e) => { e.stopPropagation(); moveLayer(layer.uid, -1); }} className="p-1 text-zinc-500 hover:text-white">
+          <button onClick={(e) => { e.stopPropagation(); moveLayer(layer.uid, -1); }} title={t.phoneEditBack || 'Send back'} className="p-1 text-zinc-500 hover:text-white">
             <ArrowDown size={13} />
           </button>
           {layer.group && (
@@ -1757,7 +2028,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
               <CopyPlus size={13} />
             </button>
           )}
-          <button onClick={(e) => { e.stopPropagation(); removeLayer(layer.uid); }} className="p-1 text-zinc-500 hover:text-rose-500">
+          <button onClick={(e) => { e.stopPropagation(); removeLayer(layer.uid); }} title={t.delete || 'Delete'} className="p-1 text-zinc-500 hover:text-rose-500">
             <Trash2 size={13} />
           </button>
           </div>
@@ -1791,6 +2062,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
               }`}
             >
               {l.name}
+              {drafts?.[l.id] && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-amber-400 align-middle" title={t.layoutDraftTab || 'Has a draft waiting'} data-draft-tab />}
               {omni?.enabled && omni.live === l.id && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 align-middle" title={t.omniLiveNow || 'Live now'} data-omnilayer-tab-live />}
             </button>
           ))}
@@ -1800,6 +2072,67 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
           {!readOnly && <Button icon={<Plus size={16} />} onClick={newLayout} disabled={atCapacity}>{t.layoutNew || 'New layout'}</Button>}
         </div>
       </div>
+
+      {working && onPhone && (
+        <button
+          type="button" onClick={openPhoneEditor}
+          className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-current-accent text-white text-left"
+          data-phone-edit-open
+        >
+          <Maximize2 size={20} className="shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-extrabold">{readOnly ? (t.phoneEditLook || 'Look at it on the full screen') : (t.phoneEditOpen || 'Edit on the full screen')}</span>
+            {!readOnly && <span className="block text-[11px] opacity-80">{t.phoneEditOpenHint || 'Tap to pick and drag layers with your fingers'}</span>}
+          </span>
+        </button>
+      )}
+      {working && phoneEditor && (
+        <PhoneLayoutEditor
+          layout={working}
+          layouts={layouts}
+          onLayout={(id) => { setSelectedId(id); setSelectedLayer(null); setSelectedGroup(null); }}
+          format={format}
+          onFormat={setFormat}
+          stage={(
+            <CanvasStage layout={{ ...working, layers: working.layers.filter((l) => shownIn(l, format)) }} system={system} t={t} showGuides onScale={(k) => { scaleRef.current = k; }}>
+              {phoneGuides}
+            </CanvasStage>
+          )}
+          selectedLayer={selectedLayer}
+          selectedGroup={selectedGroup}
+          pick={(layer, group) => { setSelectedLayer(layer); setSelectedGroup(layer ? null : group); }}
+          grab={(what, mode, reach) => (readOnly ? null : what.layer ? holdLayer(what.layer, mode, reach) : what.group ? holdGroup(what.group, mode, reach) : null)}
+          readOnly={readOnly}
+          nameOf={nameFor}
+          detailOf={layerDetail}
+          iconOf={(l) => kindOf(l.type)?.icon || Layers}
+          settings={<Locked on={readOnly}>{chosen ? layerEditor(chosen) : groupPanel}</Locked>}
+          addable={working.layers.length >= MAX_LAYERS ? [] : unused.map((k) => ({ type: k.type, name: kindName(k.type), icon: k.icon }))}
+          onAdd={addLayer}
+          onLock={(locked) => (selectedLayer ? patchLayerAndSave(selectedLayer, { locked }) : selectedGroup && patchGroup(selectedGroup, { locked }))}
+          onShow={(visible) => (selectedLayer ? patchLayerAndSave(selectedLayer, { visible }) : selectedGroup && patchGroup(selectedGroup, { visible }))}
+          onLockLayer={(uid, locked) => patchLayerAndSave(uid, { locked })}
+          onShowLayer={(uid, visible) => patchLayerAndSave(uid, { visible })}
+          onOrder={moveLayer}
+          grouping={picking && {
+            picked,
+            toggle: (uid) => setPicked((p) => (p.includes(uid) ? p.filter((u) => u !== uid) : [...p, uid])),
+            make: makeGroup,
+            cancel: () => { setPicking(null); setPicked([]); },
+            words: groupWords,
+          }}
+          onGroup={() => { setPicking({ into: null }); setPicked([]); }}
+          onLeaveGroup={leaveGroup}
+          onDuplicate={chosen && kindOf(chosen.type)?.repeatable ? duplicateLayer : null}
+          onRemove={removeLayer}
+          draft={kept && { on: draftsOn, hint: draftHint, onSwitch: switchDrafts, bar: draftBar(true) }}
+          said={said}
+          undo={canUndo ? () => stepThrough('undo') : null}
+          redo={canRedo ? () => stepThrough('redo') : null}
+          onClose={() => setPhoneEditor(false)}
+          t={t}
+        />
+      )}
 
       {!working ? (
         <div className="glass-panel rounded-3xl border border-zinc-800 p-12 flex flex-col items-center text-center">
@@ -1843,6 +2176,31 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                   </button>
                 ))}
                 <span className="text-[9px] font-mono text-zinc-600">{working.width}×{working.height}</span>
+                {!readOnly && (
+                  <div className="flex items-center gap-1" data-layout-steps>
+                    {([['undo', Undo2, t.phoneEditUndo || 'Undo', 'Ctrl+Z', canUndo], ['redo', Redo2, t.phoneEditRedo || 'Redo', 'Ctrl+Y', canRedo]] as const).map(([way, Icon, label, keys, can]) => (
+                      <button
+                        key={way} type="button" onClick={() => stepThrough(way)} disabled={!can} title={`${label} (${keys})`} aria-label={label}
+                        className="p-1.5 rounded-lg border bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white disabled:opacity-30"
+                        data-layout-step={way}
+                      >
+                        <Icon size={13} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {kept && (
+                  <button
+                    type="button" onClick={switchDrafts} title={draftHint} aria-pressed={draftsOn}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest border transition-all ${
+                      draftsOn ? 'bg-amber-500/15 border-amber-500/60 text-amber-300' : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                    }`}
+                    data-draft-switch={draftsOn ? 'on' : 'off'}
+                  >
+                    <PencilLine size={12} /> {t.layoutDraft || 'Draft'}
+                  </button>
+                )}
+                {said && !phoneEditor && <span className="text-[10px] text-zinc-300" role="status" data-layout-said>{said}</span>}
                 {format === 'vertical' && placedCount > 0 && (
                   <button
                     onClick={() => verticalAuto()}
@@ -1869,6 +2227,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                   </p>
                 )}
               </div>
+              {!phoneEditor && draftBar(onPhone)}
               <div
                 className="relative w-full mx-auto overflow-hidden"
                 style={{
@@ -1901,7 +2260,8 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                   outline: '1px solid #3f3f46',
                 }}
               >
-                <CanvasStage
+                {/* Not drawn twice: the full-screen editor is over it. */}
+                {!phoneEditor && <CanvasStage
                   // What this side's overlay draws: a layer kept to the other side is left off.
                   layout={{ ...working, layers: working.layers.filter((l) => shownIn(l, format)) }}
                   system={system}
@@ -1919,7 +2279,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                     // there is nothing over it to catch a drag meant for
                     // whatever sits on top.
                     // A moderator moves nothing, so there is nothing to grab: layers are picked from the list.
-                    .filter((l) => !readOnly && l.visible && !l.locked && shownIn(l, format))
+                    .filter((l) => !readOnly && !onPhone && l.visible && !l.locked && shownIn(l, format))
                     // The selected layer’s handle goes last, so it is on top and
                     // can always be grabbed. Without this an alerts layer — which
                     // covers the whole canvas by design — sits over everything
@@ -1963,7 +2323,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                               background: active ? '#f43f5e' : 'rgba(0,0,0,0.65)',
                             }}
                           >
-                            {kindName(layer.type)}{layer.aspect ? ` · ${layer.aspect}` : ''}
+                            {nameFor(layer)}{layer.aspect ? ` · ${layer.aspect}` : ''}
                           </span>
                         )}
                         {/*
@@ -1984,12 +2344,16 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                       </div>
                     );
                   })}
+                  {/* A locked layer picked from the list: nothing to hold, but shown, or there is no telling which one it is. */}
+                  {chosen?.locked && chosen.visible && shownIn(chosen, format) && !onPhone && (
+                    <div className="absolute pointer-events-none" style={{ left: chosen.x, top: chosen.y, width: chosen.width, height: chosen.height, outline: '3px solid #a1a1aa' }} data-locked-box />
+                  )}
                   {/*
                     The chosen group: one box round everything in it, on top,
                     with the same handles a layer has. Dragged, every layer in
                     it moves; pulled, every layer keeps its place in the box.
                   */}
-                  {chosenGroup && chosenBox && (
+                  {chosenGroup && chosenBox && !onPhone && (
                     <div
                       onPointerDown={(e) => startGroupDrag(e, chosenGroup.id, 'move')}
                       onDoubleClick={(e) => pickInGroup(e, chosenGroup.id, chosenBox)}
@@ -2023,20 +2387,11 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                     comments over a vertical stream: shaded, so nothing that has
                     to be read goes there. A guide in the editor only.
                   */}
-                  {format === 'vertical' && phoneGuide === 'zones' && PHONE_SAFE_ZONES.map((z) => (
-                    <div
-                      key={z.id}
-                      data-safe-zone={z.id}
-                      className="absolute pointer-events-none"
-                      style={{
-                        left: z.x * working.width, top: z.y * working.height, width: z.width * working.width, height: z.height * working.height,
-                        background: 'repeating-linear-gradient(45deg, rgba(251,191,36,0.16) 0 14px, rgba(251,191,36,0.05) 14px 28px)',
-                        outline: '2px dashed rgba(251,191,36,0.55)',
-                      }}
-                    />
-                  ))}
-                  {format === 'vertical' && phoneGuide === 'tiktok' && <TikTokMock width={working.width} height={working.height} t={t} />}
-                </CanvasStage>
+                  {phoneGuides}
+                </CanvasStage>}
+                {onPhone && (
+                  <button type="button" onClick={openPhoneEditor} className="absolute inset-0" title={t.phoneEditOpen || 'Edit on the full screen'} aria-label={t.phoneEditOpen || 'Edit on the full screen'} data-phone-edit-canvas />
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-3 mt-3 px-1">
                 <p className="flex-1 min-w-[10rem] text-[10px] text-zinc-500">
@@ -2109,7 +2464,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                   <div className="flex items-center gap-2 mb-4">
                     <ChosenIcon size={14} className="text-current-accent" />
                     <span className="text-[10px] font-black uppercase tracking-widest text-zinc-200">
-                      {kindName(chosen.type)}
+                      {nameFor(chosen)}
                     </span>
                     {Boolean(layerDetail(chosen)) && (
                       <span className="min-w-0 truncate text-[10px] text-zinc-500">{layerDetail(chosen)}</span>
@@ -2335,9 +2690,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                       data-layer-group-make
                     >
                       <FolderPlus size={11} />
-                      {picking.into
-                        ? fill(t.layoutGroupAddTo || 'Add to {name} ({n})', { name: groupOf(picking.into)?.name || '', n: String(picked.length) })
-                        : fill(t.layoutGroupMake || 'Make a group ({n})', { n: String(picked.length) })}
+                      {groupWords}
                     </button>
                     <button onClick={() => { setPicking(null); setPicked([]); }} className={groupChip}>
                       {t.cancel || 'Cancel'}

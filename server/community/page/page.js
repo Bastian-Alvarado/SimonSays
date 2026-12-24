@@ -347,6 +347,8 @@ function leaveFor(way, link = false) {
   to.search = new URLSearchParams({
     client_id: ways[way], redirect_uri: `${location.origin}/`, state,
     response_type: way === 'twitch' ? 'token' : 'code', scope: way === 'twitch' ? '' : 'identify',
+    // Always their own page first, with the account it is about: the browser may be signed in to another one.
+    ...(way === 'twitch' ? { force_verify: 'true' } : { prompt: 'consent' }),
   });
   location.assign(to);
 }

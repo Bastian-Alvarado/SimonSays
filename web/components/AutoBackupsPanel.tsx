@@ -9,7 +9,7 @@
  * launcher does it while the server is stopped), so it is confirmed first,
  * and what is there now is kept as a backup of its own.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { History, Loader2, RotateCcw, Check, AlertTriangle, X, Plus } from 'lucide-react';
 import { Button } from './Button';
 import { fill, refusalWords } from '../words';
@@ -23,12 +23,15 @@ const KIND_WORDS: Record<string, [string, string]> = {
   update: ['autoBackupUpdate', 'Before updating to {version}'],
   'bring-in': ['autoBackupBringIn', 'Before bringing a copy in'],
   restore: ['autoBackupRestore', 'Before putting a backup back'],
+  away: ['autoBackupAway', 'Brought back from a copy'],
 };
 
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
-export const AutoBackupsPanel = ({ act, language, light, t }: {
+export const AutoBackupsPanel = ({ act, brought = '', language, light, t }: {
   act: (op: 'list' | 'take' | 'restore' | 'dismiss', name?: string) => Promise<any>;
+  /** One just brought back from somewhere else (AwayBackupsPanel.tsx): listed at once, and marked. */
+  brought?: string;
   language: string;
   light: boolean;
   t: any;
@@ -42,7 +45,8 @@ export const AutoBackupsPanel = ({ act, language, light, t }: {
   const when = (at: number) => new Date(at).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
 
   const load = () => act('list').then(setState).catch(() => setState(null));
-  useEffect(() => { load(); }, []);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { load().then(() => { if (brought) root.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); }, [brought]);
   // Restarting to put one back: asked again until the server is back and says how it went.
   useEffect(() => {
     if (!restarting) return undefined;
@@ -67,7 +71,7 @@ export const AutoBackupsPanel = ({ act, language, light, t }: {
   const done = state.restored;
 
   return (
-    <div className={`mt-8 pt-6 border-t ${light ? 'border-zinc-200' : 'border-white/10'}`} data-auto-backups>
+    <div className={`mt-8 pt-6 border-t ${light ? 'border-zinc-200' : 'border-white/10'}`} ref={root} data-auto-backups>
       <div className="flex flex-wrap items-center gap-3">
         <History size={18} className="text-current-accent" />
         <h4 className="text-sm font-black uppercase tracking-widest flex-1 min-w-[10rem]">{t.autoBackupsTitle || 'Automatic backups'}</h4>
@@ -96,7 +100,7 @@ export const AutoBackupsPanel = ({ act, language, light, t }: {
       ) : (
         <ul className={`mt-4 divide-y ${light ? 'divide-zinc-200' : 'divide-white/5'} rounded-2xl border ${light ? 'border-zinc-200' : 'border-white/10'} max-h-80 overflow-y-auto`}>
           {state.list.map((b) => (
-            <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5" data-auto-backup={b.kind}>
+            <li key={b.name} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 ${b.name === brought ? 'bg-current-accent/10' : ''}`} data-auto-backup={b.kind}>
               <span className="text-xs font-bold min-w-[9rem]">{when(b.at)}</span>
               <span className={`text-xs flex-1 min-w-[8rem] ${muted}`}>{kindWords(b)}{b.version ? ` · ${b.version}` : ''} · {mb(b.bytes)}</span>
               {state.canRestore && b.restorable && (confirming === b.name ? (

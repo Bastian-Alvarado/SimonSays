@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0 AND LicenseRef-Commons-Clause-1.0
 */
 import React, { useEffect, useRef, useState } from 'react';
-import { refusalWords } from '../../words';
+import { fill, refusalWords } from '../../words';
+import { botInviteUrl } from '../../../shared/discord-invite.js';
 import { ThemeConfig, SyncLogEntry, LinkedUserData } from '../../types';
 import { Shield, Link as LinkIcon, Trash2, Clock, CheckCircle, RefreshCcw, Star, Diamond, Sword, Trophy, Search, Loader2, Heart, Award, Gem, List, User, Bot, Plus, X, ArrowRight, AlertTriangle, Filter, Gift, UploadCloud, Database } from 'lucide-react';
 import { Button } from '../Button';
@@ -932,6 +933,8 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                               <div className="space-y-2" data-mod-log>
                                   <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex items-center gap-1"><Sword size={10} className="text-rose-400" /> {t.modLogTitle || 'Mod log'}</h4>
                                   <p className="text-[10px] text-zinc-600 leading-relaxed">{t.modLogHint || 'Bans and timeouts on Twitch and in Discord, and people taken out of TikTok\'s chat, written in a private channel with every other account of theirs — and buttons for a moderator to do the same there. Nothing is done on its own.'}</p>
+                                  <p className="text-[10px] text-zinc-600 leading-relaxed" data-mod-log-who>{t.modLogWho || 'It says who did it and why. For Discord, the bot needs the View Audit Log permission; for Twitch, log out and back in once on Connections.'}{' '}
+                                      {botInviteUrl(system.connections.discordToken) && <a href={botInviteUrl(system.connections.discordToken)} target="_blank" rel="noopener noreferrer" className="text-[#aab4ff] underline">{t.botLinkAgain || 'Open the bot\'s link'}</a>}</p>
                                   <select value={modSettings?.logChannelId || ''} onChange={(e) => moderation('settings', { settings: { logChannelId: e.target.value } })} className="w-full bg-zinc-950 border border-zinc-800 text-zinc-300 text-[11px] rounded-lg px-2 py-1.5" data-mod-log-channel>
                                       <option value="">{t.modLogNowhere || 'Nowhere (off)'}</option>
                                       {(system.connections.discordChannels || []).filter((c: any) => c.type === 0).map((c: any) => <option key={c.id} value={c.id}>#{c.name}</option>)}
@@ -946,7 +949,10 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                                           <summary className="text-[10px] text-zinc-500 cursor-pointer">{t.modLogRecent || 'Recently'}</summary>
                                           <div className="mt-1 space-y-0.5 max-h-40 overflow-y-auto">
                                               {(moderationLog || []).slice(0, 30).map((l: any, i: number) => (
-                                                  <div key={i} className="text-[10px] text-zinc-400 truncate">{new Date(l.at).toLocaleString()} · {l.kind} · {l.platform} · {l.user}{l.done ? ' ✓' : ''}</div>
+                                                  <div key={i} className="text-[10px] text-zinc-400 leading-snug break-words">
+                                                      <span className="text-zinc-600">{new Date(l.at).toLocaleString()}</span> · <span className="text-zinc-200 font-bold">{l.user}</span> · {t[`modKind_${l.kind}`] || l.kind} · {PLATFORM_LABEL[l.platform as PickPlatform] || l.platform}
+                                                      {l.by && <> · {fill(t.modLogBy || 'by {name}', { name: l.by === 'el panel' ? (t.modLogPanel || 'this screen') : l.by })}</>}{l.reason && <> · “{l.reason}”</>}
+                                                  </div>
                                               ))}
                                           </div>
                                       </details>
@@ -1077,7 +1083,7 @@ export const RoleManagementViewConnected: React.FC<RoleManagementViewProps> = ({
                                                   {hasDiscord && (
                                                       <button
                                                         onClick={() => handleForceSync(syncKey)}
-                                                        className={`p-2 rounded-lg transition-colors ${isSyncing ? 'text-current-accent bg-current-accent/10' : 'text-zinc-600 hover:text-white hover:bg-zinc-700 opacity-0 group-hover:opacity-100'}`}
+                                                        className={`p-2 rounded-lg transition-colors ${isSyncing ? 'text-current-accent bg-current-accent/10' : 'text-zinc-600 hover:text-white hover:bg-zinc-700'}`}
                                                         title={t.roleSyncNow || 'Sync roles now'}
                                                         disabled={isSyncing}
                                                       >

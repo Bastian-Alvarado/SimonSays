@@ -5,7 +5,8 @@
  * Moderating Twitch chat from the app (2.0.0, "The moderators update"):
  * from a message in the dock — delete it, time its sender out, ban or unban
  * them — the chat's modes, what AutoMod holds back, and the same from an
- * action's steps.
+ * action's steps. From a message in YouTube's live chat too: delete it, time
+ * its sender out, ban or unban them (onYoutube).
  *
  * Done as whoever pressed. A moderator signed in with Twitch acts with their
  * own sign-in when it allows that (api/auth.js modActingToken), so Twitch's
@@ -23,6 +24,7 @@ import { bus, EVENTS } from '../core/bus.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import * as twitch from '../platforms/twitch.js';
+import * as youtube from '../platforms/youtube.js';
 import * as warnings from './chat-warnings.js';
 
 const log = createLogger('twitch-mod');
@@ -74,8 +76,24 @@ function onAutomod(kind, e) {
 
 const asFor = (identity, scope) => (identity?.role === 'mod' ? actingToken(identity, scope) : null);
 
+/**
+ * The same for a YouTube message ({ platform: 'youtube' }): always as the
+ * channel, whoever presses, since YouTube is signed in to by nobody else here.
+ */
+async function onYoutube({ op, userId, msgId, seconds, login }) {
+  if (op === 'list') return { list: youtube.bansHere() };
+  if (op === 'status') return youtube.moderating();
+  if (op === 'delete') return youtube.deleteMessage(String(msgId || ''));
+  if (!userId) throw refusal('unknown_request', 'nobody named');
+  if (op === 'timeout') return youtube.ban(userId, { seconds: Math.max(1, Math.round(Number(seconds) || 600)) });
+  if (op === 'ban') return youtube.ban(userId, { name: login });
+  if (op === 'unban') return youtube.unban(userId);
+  throw refusal('unknown_request', `no YouTube moderation op "${op}"`);
+}
+
 /** From the dock or the Chat dock screen (C2S.TWITCH_MOD): what to do, and as whom. */
 export async function control(identity, payload = {}) {
+  if (payload.platform === 'youtube') return onYoutube(payload);
   const op = payload.op;
   const userId = String(payload.userId || '');
   // Never the channel itself, which Twitch would refuse anyway, with less to say.

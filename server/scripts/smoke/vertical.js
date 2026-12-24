@@ -237,8 +237,9 @@ test('the vertical canvas can show a mock of TikTok LIVE instead of the shaded a
   */
   const v = read('../../web/components/views/LayoutsView.tsx');
   assert.ok(v.includes("useState<'zones' | 'tiktok' | 'off'>"), 'the shaded areas and the mock are two switches again');
-  assert.ok(v.includes("format === 'vertical' && phoneGuide === 'zones' && PHONE_SAFE_ZONES.map((z) => ("), 'the shaded areas show beside the mock');
-  assert.ok(v.includes("{format === 'vertical' && phoneGuide === 'tiktok' && <TikTokMock width={working.width} height={working.height} t={t} />}"), 'the mock is not drawn on the vertical canvas');
+  assert.ok(v.includes("const phoneGuides = working && format === 'vertical' ? (") && v.includes("phoneGuide === 'zones' && PHONE_SAFE_ZONES.map((z) => ("), 'the shaded areas show beside the mock');
+  assert.ok(v.includes("{phoneGuide === 'tiktok' && <TikTokMock width={working.width} height={working.height} t={t} />}"), 'the mock is not drawn on the vertical canvas');
+  assert.equal(v.split('{phoneGuides}').length - 1, 2, 'the page and the full-screen editor do not both draw the guides');
   assert.ok(v.includes("onClick={() => setPhoneGuide(phoneGuide === 'tiktok' ? 'off' : 'tiktok')}"));
   // Whoever had the shaded areas switched off keeps them off.
   assert.ok(v.includes("return localStorage.getItem('layout_safe_zones') === 'off' ? 'off' : 'zones';"));

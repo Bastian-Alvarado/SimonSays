@@ -5,6 +5,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { watchBars } from './windowBars';
 
 // Tailwind, the self-hosted fonts and the app's base styles. This used to be
 // three <script>/<link> tags pointing at third-party CDNs in index.html; it is
@@ -16,8 +17,13 @@ import './ss-ui.css';
 import './ss-concept.css';
 // The dock's second style, Simon Systems Minimal: only where data-dock-style="minimal". See ss-minimal.css.
 import './ss-minimal.css';
+// After both of the dock's styles: more room for a finger, on touch screens only.
+import './dock-touch.css';
 const uiMode = new URLSearchParams(window.location.search).get('mode');
-if (!uiMode || uiMode === 'dashboard' || uiMode === 'dock' || uiMode === 'dock-actions') document.documentElement.classList.add('ss-ui');
+if (!uiMode || uiMode === 'dashboard' || uiMode === 'dock' || uiMode === 'dock-actions') {
+  document.documentElement.classList.add('ss-ui');
+  watchBars();
+}
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

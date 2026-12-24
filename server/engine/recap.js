@@ -123,6 +123,8 @@ export function eventsLine(totals) {
     t.raids && `${fmt(t.raids)} ${t.raids === 1 ? 'raid' : 'raids'}${t.raiders ? ` (${fmt(t.raiders)})` : ''}`,
     t.members && `${fmt(t.members)} ${t.members === 1 ? 'membresía' : 'membresías'}`,
     money && `Super Chats ${money}`,
+    // How many, never how much: a Super Chat's amount was public, a tip's was not.
+    t.tipCount && `${fmt(t.tipCount)} ${t.tipCount === 1 ? 'propina' : 'propinas'}`,
     t.tiktokGifts && `${fmt(t.tiktokGifts)} ${t.tiktokGifts === 1 ? 'regalo' : 'regalos'} de TikTok`,
     t.redeems && `${fmt(t.redeems)} ${t.redeems === 1 ? 'canje' : 'canjes'}`,
   ].filter(Boolean).join(' · ');

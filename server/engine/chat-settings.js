@@ -119,6 +119,8 @@ export function cleanChatSettings(incoming, prev) {
       twitch: platforms.twitch !== false,
       youtube: platforms.youtube !== false,
       tiktok: platforms.tiktok !== false,
+      // Ko-fi, StreamElements and Streamlabs, as one.
+      tips: platforms.tips !== false,
     },
     // A rank with no colour chosen is not highlighted, so empty is a real
     // value here rather than something to fall back from.

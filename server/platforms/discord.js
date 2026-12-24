@@ -29,9 +29,9 @@ const GATEWAY = 'wss://gateway.discord.gg/?v=10&encoding=json';
   content. Voice states (1 << 7) are who is in which voice call — not
   privileged, and what the voice overlay reads (see discord-voice.js).
   Moderation (1 << 2) is bans, for a ban post in place of a goodbye; not
-  privileged either.
+  privileged either. Nor is (1 << 3): the server's emojis changing.
 */
-const INTENTS = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 7) | (1 << 9) | (1 << 10) | (1 << 15); // 34439
+const INTENTS = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3) | (1 << 7) | (1 << 9) | (1 << 10) | (1 << 15); // 34447
 
 /*
   Who counts as a moderator for commands only mods may use: whoever owns the
@@ -85,7 +85,34 @@ let sessionId = null;
 let resumeUrl = null;
 let status = 'disconnected';
 let botUserId = null;
+let botAppId = '';
 let reconnectTimer = null;
+/** Tries since the last good connection: each waits longer than the one before. */
+let tries = 0;
+/** Why the bot cannot connect until somebody changes something: 'token', 'intents' or 'refused'. '' when nothing is in its way. */
+let problem = '';
+/** Closed with this, Discord keeps the session to be resumed; a plain close (1000) ends it. */
+const KEEP_SESSION = 4900;
+/** Closed by Discord with these, the old session is over: the next connection starts a new one. */
+const SESSION_OVER = new Set([4003, 4007, 4009]);
+const RECONNECT_MS = 5000;
+const RECONNECT_MOST_MS = 30_000;
+/** How long to wait before try number `n` (0 is the first): 5 s, doubling up to half a minute. */
+export const reconnectWait = (n) => Math.min(RECONNECT_MOST_MS, RECONNECT_MS * 2 ** Math.min(n, 6));
+/** The front door, and how much of each wait is really waited: both only ever changed by the tests. */
+let frontDoor = GATEWAY;
+let pace = 1;
+export function gatewayForTests(url = GATEWAY, speed = 1) {
+  frontDoor = url;
+  pace = speed;
+}
+
+/** Nothing left to resume: the next connection says who it is from the start. */
+function forgetSession() {
+  sessionId = null;
+  resumeUrl = null;
+  sequence = null;
+}
 
 const restQueue = () => queue('discord-rest', 250);
 const roleQueue = () => queue('discord-roles', 300);
@@ -128,6 +155,7 @@ export const getStatus = () => {
   const { guildId, channelId } = settings?.get() ?? {};
   return {
     status,
+    problem,
     botUserId,
     guildId: guildId ?? '',
     channelId: channelId ?? '',
@@ -137,6 +165,8 @@ export const getStatus = () => {
   };
 };
 export const getCache = () => cache.get();
+/** The bot's application: what Discord said when it connected, or the Client ID given. */
+export const applicationId = () => botAppId || String(clientId() || '');
 
 /**
  * Settings plus the cached metadata, so any client can render Discord fully.
@@ -176,12 +206,17 @@ export function setSettings(patch) {
   if (clean.botToken && clean.botToken !== before.botToken) {
     log.info('bot token updated — reconnecting');
     try { disconnect(); } catch { /* nothing to tear down */ }
+    // Another token may be another bot, with another id.
+    botUserId = null;
+    botAppId = '';
+    problem = '';
     connect().catch((err) => log.error('connect after token change failed:', err.message));
   }
 
   // Selecting a different guild invalidates its channels/roles/emojis.
   if (patch.guildId && patch.guildId !== before.guildId) {
     refreshCache().catch((err) => log.warn(`could not refresh Discord metadata: ${err.message}`));
+    bus.emit('discord:server', { guildId: next.guildId });
   }
   return next;
 }
@@ -223,15 +258,25 @@ export async function refreshCache() {
 
 // -------------------------------------------------------------------- REST
 
+const REST_TIMEOUT_MS = 20_000;
+/** A picture going up from a phone on a slow line takes its time. */
+const UPLOAD_TIMEOUT_MS = 90_000;
+/** The request never left: no name found, or nobody picked up. Trying again cannot do the thing twice. */
+const NEVER_LEFT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'UND_ERR_CONNECT_TIMEOUT']);
+const neverLeft = (err) => NEVER_LEFT.has(err?.cause?.code || err?.code);
+
 /**
  * Discord REST call. Retries on 429 using the server-provided `retry_after`,
- * and on 5xx with a short fixed backoff.
+ * on 5xx and on a dropped connection with a short backoff — a POST only when
+ * it certainly never arrived, so nothing is posted twice.
  */
-export async function request(method, endpoint, { token, body, isMultipart = false, retries = 3 } = {}) {
+export async function request(method, endpoint, { token, body, isMultipart = false, retries = 3, reason = '' } = {}) {
   const auth = token ?? (botToken() ? `Bot ${botToken()}` : null);
   if (!auth) throw new Error('Discord: DISCORD_BOT_TOKEN is not set');
 
   const headers = { Authorization: auth };
+  // Shown in the server's own audit log. A header holds no accents or emoji as they are.
+  if (reason) headers['X-Audit-Log-Reason'] = encodeURIComponent(cutTo(String(reason), 100));
   let payload;
 
   if (isMultipart) {
@@ -242,7 +287,20 @@ export async function request(method, endpoint, { token, body, isMultipart = fal
   }
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
-    const res = await fetch(`${API}${endpoint}`, { method, headers, body: payload });
+    let res;
+    try {
+      res = await fetch(`${API}${endpoint}`, { method, headers, body: payload, signal: AbortSignal.timeout(isMultipart ? UPLOAD_TIMEOUT_MS : REST_TIMEOUT_MS) });
+    } catch (err) {
+      if (attempt < retries && (method !== 'POST' || neverLeft(err))) {
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+        continue;
+      }
+      // Said apart from a refusal: whoever asked may want to try later rather than give up.
+      const lost = new Error(`Discord could not be reached (${method} ${endpoint}): ${err?.cause?.code || err?.message}`);
+      lost.offline = true;
+      lost.neverLeft = neverLeft(err);
+      throw lost;
+    }
 
     if (res.status === 429) {
       const info = await res.json().catch(() => ({}));
@@ -260,10 +318,12 @@ export async function request(method, endpoint, { token, body, isMultipart = fal
     if (res.status === 204) return null;
 
     const text = await res.text();
-    const json = text ? JSON.parse(text) : null;
+    let json = null;
+    // A gateway in between answers trouble with a web page.
+    try { json = text ? JSON.parse(text) : null; } catch { if (res.ok) throw new Error(`Discord answered ${method} ${endpoint} with something that is not JSON`); }
 
     if (!res.ok) {
-      const err = new Error(`Discord ${res.status} on ${method} ${endpoint}: ${json?.message || text}`);
+      const err = new Error(`Discord ${res.status} on ${method} ${endpoint}: ${json?.message || text.slice(0, 200)}`);
       err.code = json?.code;
       err.status = res.status;
       throw err;
@@ -298,12 +358,15 @@ export async function connect() {
     return;
   }
 
-  disconnect();
+  problem = '';
+  hangUp(true);
   setStatus('connecting');
 
-  gateway = new WebSocket(resumeUrl ? `${resumeUrl}/?v=10&encoding=json` : GATEWAY);
+  const socket = new WebSocket(sessionId && resumeUrl ? `${resumeUrl}/?v=10&encoding=json` : frontDoor);
+  let opened = false;
+  gateway = socket;
 
-  gateway.on('open', () => log.debug('gateway socket open'));
+  gateway.on('open', () => { opened = true; log.debug('gateway socket open'); });
   gateway.on('message', (raw) => {
     let msg;
     try {
@@ -324,12 +387,22 @@ export async function connect() {
       // Deliberately no reconnect: this would fail identically every time,
       // and a 5s retry loop buries the one line explaining how to fix it.
       log.error(`gateway closed (${code}): ${fatal}`);
+      problem = { 4004: 'token', 4014: 'intents' }[code] || 'refused';
+      forgetSession();
       setStatus('disconnected');
       bus.emit('discord:closed');
       return;
     }
 
     log.warn(`gateway closed (${code})`);
+    if (SESSION_OVER.has(code)) forgetSession();
+    /*
+      The address to resume at names one of Discord's own machines, and that
+      one can be the part that is gone. It is given up once it cannot be
+      reached, and Discord's front door asked instead — the session with it,
+      as only that address may resume it.
+    */
+    else if (!opened && resumeUrl && tries >= 3) forgetSession();
     setStatus('disconnected');
     bus.emit('discord:closed');
     scheduleReconnect();
@@ -338,21 +411,34 @@ export async function connect() {
   gateway.on('error', (err) => log.error('gateway error:', err.message));
 }
 
+/** Stop the bot, for good as far as Discord is concerned: it shows offline at once, and the next connection starts afresh. */
 export function disconnect() {
+  hangUp(false);
+  forgetSession();
+  tries = 0;
+}
+
+/** Close the connection. `keep`: only to open another, so Discord keeps the session to pick up where it was. */
+function hangUp(keep) {
   clearTimeout(reconnectTimer);
   clearInterval(heartbeat);
   awaitingHeartbeatAck = false;
   if (gateway) {
     gateway.removeAllListeners();
-    try { gateway.close(); } catch { /* already closed */ }
+    // Closing one that is still connecting raises an error of its own, and an error nobody hears is a crash.
+    gateway.on('error', () => {});
+    try { gateway.close(keep && sessionId ? KEEP_SESSION : 1000); } catch { /* already closed */ }
     gateway = null;
+    // Its own 'close' is not heard any more, so it is said here.
+    bus.emit('discord:closed');
   }
   setStatus('disconnected');
 }
 
-function scheduleReconnect() {
+function scheduleReconnect(ms = reconnectWait(tries)) {
   clearTimeout(reconnectTimer);
-  reconnectTimer = setTimeout(() => connect().catch(() => {}), 5000);
+  tries += 1;
+  reconnectTimer = setTimeout(() => connect().catch((err) => log.warn(`could not reconnect: ${err.message}`)), ms * pace);
 }
 
 function send(op, d) {
@@ -408,16 +494,16 @@ function handleGatewayFrame(msg) {
 
     case 7: // RECONNECT
       log.info('gateway asked us to reconnect');
-      disconnect();
-      connect().catch(() => {});
+      hangUp(true);
+      connect().catch((err) => log.warn(`could not reconnect: ${err.message}`));
       return;
 
-    case 9: // INVALID SESSION
-      log.warn('session invalidated — re-identifying');
-      sessionId = null;
-      resumeUrl = null;
-      disconnect();
-      setTimeout(() => connect().catch(() => {}), 2000);
+    case 9: // INVALID SESSION: `d` says whether it can still be resumed
+      log.warn(d === true ? 'session interrupted — resuming' : 'session invalidated — re-identifying');
+      if (d !== true) forgetSession();
+      hangUp(true);
+      // Discord asks for a pause of one to five seconds here. On the reconnect timer, so stopping the bot stops this too.
+      scheduleReconnect(2000);
       return;
 
     case 0: // DISPATCH
@@ -444,6 +530,8 @@ function handleDispatch(type, d) {
       sessionId = d.session_id;
       resumeUrl = d.resume_gateway_url;
       botUserId = d.user?.id;
+      botAppId = String(d.application?.id || '');
+      tries = 0;
       setStatus('connected');
       log.info(`connected as ${d.user?.username}`);
       // A new session: a voice call the bot was in went with the old one.
@@ -454,6 +542,7 @@ function handleDispatch(type, d) {
       return;
 
     case 'RESUMED':
+      tries = 0;
       setStatus('connected');
       log.info('gateway session resumed');
       bus.emit('discord:resumed');
@@ -466,6 +555,33 @@ function handleDispatch(type, d) {
       bus.emit(message.where === 'stream' ? EVENTS.CHAT : 'discord:message_elsewhere', message.chat);
       return;
     }
+
+    /*
+      A message taken down in Discord goes from the chat here as well — the
+      dock, the overlay, a question waiting — as one on Twitch or YouTube
+      does. By its id, so a message nobody kept costs nothing.
+    */
+    case 'MESSAGE_DELETE':
+    case 'MESSAGE_DELETE_BULK': {
+      const cfg = settings.get();
+      if (cfg.guildId && d.guild_id && d.guild_id !== cfg.guildId) return;
+      const ids = (d.ids || [d.id]).filter(Boolean).map(String);
+      if (!ids.length) return;
+      bus.emit(EVENTS.CHAT_DELETE, { platform: 'discord', msgIds: ids, userIds: [] });
+      bus.emit('discord:message_delete', { channelId: String(d.channel_id || ''), ids });
+      return;
+    }
+
+    // Channels and emojis made, renamed or deleted: the lists on every screen follow, without a restart.
+    case 'CHANNEL_CREATE':
+    case 'CHANNEL_UPDATE':
+    case 'CHANNEL_DELETE':
+      if (d.guild_id === settings.get().guildId) channelsChanged(type, d);
+      return;
+
+    case 'GUILD_EMOJIS_UPDATE':
+      if (d.guild_id === settings.get().guildId && Array.isArray(d.emojis)) keepCache({ emojis: d.emojis });
+      return;
 
     case 'GUILD_MEMBER_ADD':
       bus.emit('discord:member_join', d);
@@ -503,6 +619,8 @@ function handleDispatch(type, d) {
 
     // A member changed: a nickname, roles — or a boost, which is how one is seen (welcome.js).
     case 'GUILD_MEMBER_UPDATE':
+      // The bot itself: its roles decide which ones it can give, which the screens say.
+      if (d.user?.id === botUserId && d.guild_id === settings.get().guildId) keepCache({ botMember: { ...(cache.get().botMember || {}), roles: d.roles, nick: d.nick, user: d.user } });
       bus.emit('discord:member_update', d);
       return;
 
@@ -512,6 +630,11 @@ function handleDispatch(type, d) {
 
     case 'GUILD_BAN_REMOVE':
       bus.emit('discord:member_unban', d);
+      return;
+
+    // The server's audit log as it is written, for the mod log's who and why. Only comes with View Audit Log.
+    case 'GUILD_AUDIT_LOG_ENTRY_CREATE':
+      bus.emit('discord:audit', d);
       return;
 
     case 'MESSAGE_REACTION_ADD':
@@ -541,6 +664,8 @@ function handleDispatch(type, d) {
  */
 export function messageFromGateway(d, cfg = settings?.get() || {}) {
   if (!d?.author || d.author.bot) return null;
+  // The bot may sit in other servers: with no channel chosen yet, theirs is still not this stream's chat.
+  if (cfg.guildId && d.guild_id && d.guild_id !== cfg.guildId) return null;
   const elsewhere = Boolean(cfg.channelId) && d.channel_id !== cfg.channelId;
   if (elsewhere && (!d.guild_id || (cfg.guildId && d.guild_id !== cfg.guildId))) return null;
 
@@ -554,6 +679,8 @@ export function messageFromGateway(d, cfg = settings?.get() || {}) {
 
   const chat = normaliseChat({
     platform: 'discord',
+    // Discord's own id, so taking the message down there finds it here.
+    id: d.id ? String(d.id) : null,
     user: d.member?.nick || d.author.global_name || d.author.username,
     userId: d.author.id,
     msg: d.content || '',
@@ -632,7 +759,19 @@ function rolesChanged(d) {
     : roles.some((r) => r.id === d.role?.id)
       ? roles.map((r) => (r.id === d.role.id ? d.role : r))
       : [...roles, d.role].filter(Boolean);
-  cache.set({ ...cache.get(), roles: next });
+  keepCache({ roles: next });
+}
+
+function channelsChanged(type, d) {
+  const channels = cache.get().channels || [];
+  const rest = channels.filter((c) => c.id !== d.id);
+  if (type === 'CHANNEL_DELETE') { keepCache({ channels: rest }); return; }
+  // In the place it had, so nothing on a screen jumps; a new one goes last.
+  keepCache({ channels: channels.some((c) => c.id === d.id) ? channels.map((c) => (c.id === d.id ? d : c)) : [...channels, d] });
+}
+
+function keepCache(patch) {
+  cache.set({ ...cache.get(), ...patch });
   bus.emit(EVENTS.STATUS, { platform: 'discord', status });
 }
 
@@ -650,10 +789,19 @@ export function sanitise(text, max = 200) {
     .replace(/@(everyone|here)/gi, '@​$1');
 }
 
+/** Discord refuses a message past its length whole, so one goes out cut short instead. Never through the middle of an emoji. */
+export function cutTo(text, max) {
+  const s = String(text ?? '');
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`;
+}
+const CONTENT_MAX = 2000;
+
 export function sendMessage(channelId, content, embed, components, files, extra = {}) {
   if (!channelId) return Promise.resolve(null);
   // extra: anything else the message carries — allowed_mentions, above all.
-  const body = { content: content ?? '', ...extra };
+  const body = { content: cutTo(content, CONTENT_MAX), ...extra };
   if (embed) body.embeds = [toEmbed(embed)];
   // Rows of buttons, for a button role menu.
   if (components?.length) body.components = components;
@@ -675,7 +823,7 @@ export function sendMessage(channelId, content, embed, components, files, extra 
 /** Replace the content and embed of a message the bot already posted. */
 export function editMessage(channelId, messageId, content, embed, components, extra = {}) {
   if (!channelId || !messageId) return Promise.resolve(null);
-  const body = { content: content ?? '', ...extra };
+  const body = { content: cutTo(content, CONTENT_MAX), ...extra };
   // Explicitly empty rather than omitted: leaving it out keeps the old embed,
   // so a menu that dropped its embed would never lose it.
   body.embeds = embed ? [toEmbed(embed)] : [];
@@ -838,8 +986,56 @@ export function getGuilds() {
   return request('GET', '/users/@me/guilds');
 }
 
-/** Post to an incoming webhook. Used by the `discord_webhook` action step. */
-export async function postWebhook(url, content) {
+/** What somebody is called in a server, or as an account when they have left it; '' when Discord does not say soon. */
+const names = new Map();
+export async function memberName(guildId, userId, soonMs = 2_000) {
+  const id = String(userId || '');
+  if (!id) return '';
+  const known = names.get(`${guildId}:${id}`);
+  if (known && Date.now() - known.at < 10 * 60_000) return known.name;
+  const ask = async () => {
+    const m = guildId ? await request('GET', `/guilds/${guildId}/members/${id}`, { retries: 0 }).catch(() => null) : null;
+    const u = m?.user || await request('GET', `/users/${id}`, { retries: 0 }).catch(() => null);
+    const name = m?.nick || u?.global_name || u?.username || '';
+    if (names.size > 300) names.clear();
+    if (name) names.set(`${guildId}:${id}`, { name, at: Date.now() });
+    return name;
+  };
+  let timer;
+  const soon = new Promise((r) => { timer = setTimeout(() => r(''), soonMs); });
+  try { return await Promise.race([ask(), soon]); } finally { clearTimeout(timer); }
+}
+
+/**
+ * The language of whoever pressed: Discord says which one their app is in.
+ * Spanish for Spanish, and when it does not say, as the posts are; English for
+ * every other. Only for what they alone see — a post is one for everybody.
+ */
+export const langOf = (i) => (!i?.locale || /^es\b/i.test(String(i.locale)) ? 'es' : 'en');
+
+/**
+ * A press answered in two halves. Discord gives three seconds for the first
+ * answer and then tells the presser it failed, however well the thing itself
+ * went; what may take longer — a role, a purchase that runs an action, a
+ * picture drawn on a phone — says "a moment" first, and the answer replaces
+ * it. Only the presser sees either.
+ */
+export async function answerSoon(i) {
+  try {
+    await request('POST', `/interactions/${i.id}/${i.token}/callback`, { body: { type: 5, data: { flags: 64 } } });
+  } catch (err) {
+    log.warn(`could not acknowledge a press: ${err.message}`);
+    // Nothing to replace later. What was asked for is still worth doing.
+    return async () => {};
+  }
+  // Good for fifteen minutes, however long the thing takes.
+  return (body, isMultipart = false) => request('PATCH', `/webhooks/${i.application_id || clientId()}/${i.token}/messages/@original`, {
+    body: isMultipart ? body : { content: String(body).slice(0, CONTENT_MAX), allowed_mentions: { parse: [] } }, isMultipart,
+  }).catch((err) => log.warn(`could not answer a press: ${err.message}`));
+}
+
+/** Post to an incoming webhook. Used by the `discord_webhook` action step. `allowed`: who it may ping (mentionsFrom). */
+export async function postWebhook(url, content, allowed = { parse: ['users'] }) {
   // Only accept genuine Discord webhook URLs — this value comes from user
   // config and would otherwise be an arbitrary outbound POST.
   let parsed;
@@ -855,7 +1051,8 @@ export async function postWebhook(url, content) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: String(content).slice(0, 2000) }),
+    body: JSON.stringify({ content: cutTo(content, CONTENT_MAX), allowed_mentions: allowed }),
+    signal: AbortSignal.timeout(REST_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Discord webhook failed: ${res.status}`);
 }
@@ -875,17 +1072,21 @@ export function smallPrint(text, key, max) {
   return { [key]: words.slice(0, max), icon_url: `https://cdn.discordapp.com/emojis/${first[2]}.${first[1] ? 'gif' : 'png'}` };
 }
 
-function toEmbed(e) {
+/** A picture Discord can fetch, or one sent with the message. One of this server's uploads by address is neither, and would have the whole message refused. */
+const pictureFor = (url) => (/^(https?|attachment):\/\/\S+$/.test(String(url || '')) ? { url: String(url) } : undefined);
+
+export function toEmbed(e) {
   const embed = {};
-  if (e.title) embed.title = e.title;
+  if (e.title) embed.title = cutTo(e.title, 256);
   // The title as a link, and a line of small print at the top.
   if (e.url && /^https?:\/\//.test(e.url)) embed.url = e.url;
   if (e.author) embed.author = smallPrint(e.author, 'name', 256);
-  if (e.description) embed.description = e.description;
+  if (e.description) embed.description = cutTo(e.description, 4096);
   if (e.footer) embed.footer = smallPrint(e.footer, 'text', 2048);
-  if (e.thumbnail) embed.thumbnail = { url: e.thumbnail };
-  if (e.image) embed.image = { url: e.image };
-  if (e.fields?.length) embed.fields = e.fields;
+  if (pictureFor(e.thumbnail)) embed.thumbnail = pictureFor(e.thumbnail);
+  if (pictureFor(e.image)) embed.image = pictureFor(e.image);
+  // A field with an empty half is refused too; an invisible space stands in for it.
+  if (e.fields?.length) embed.fields = e.fields.slice(0, 25).map((f) => ({ ...f, name: cutTo(f.name, 256) || '\u200b', value: cutTo(f.value, 1024) || '\u200b' }));
   if (e.color) {
     const n = Number.parseInt(String(e.color).replace('#', ''), 16);
     if (!Number.isNaN(n)) embed.color = n;

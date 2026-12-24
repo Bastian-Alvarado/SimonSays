@@ -19,6 +19,7 @@ import { createLogger } from '../core/logger.js';
 import * as twitch from '../platforms/twitch.js';
 import { pickLine } from '../../shared/pick-line.js';
 import * as ads from './ad-breaks.js';
+import * as writing from './stream-schedule.js';
 
 const log = createLogger('twitch-extras');
 
@@ -57,6 +58,8 @@ export const EXTRA_SCOPES = {
   marker: 'channel:manage:broadcast',
   // Banning and timing out from the mod log and Role Management (moderation.js).
   moderation: 'moderator:manage:banned_users',
+  // Who banned somebody, and why, for the mod log (moderation.js).
+  modLog: 'channel:moderate',
   // Warning somebody in chat (chat-warnings.js).
   warn: 'moderator:manage:warnings',
   raid: 'channel:manage:raids',
@@ -65,6 +68,8 @@ export const EXTRA_SCOPES = {
   snooze: 'channel:manage:ads',
   runAds: 'channel:edit:commercial',
   rewards: 'channel:manage:redemptions',
+  // Writing the stream schedule (stream-schedule.js).
+  schedule: 'channel:manage:schedule',
 };
 
 const SCHEDULE_EVERY_MS = 15 * 60 * 1000;
@@ -77,7 +82,9 @@ let store = null;
 let hype = null;
 let card = null;
 let cardTimer = null;
-let schedule = { segments: [], fetchedAt: null, error: null };
+const NO_SCHEDULE = { segments: [], streams: { weekly: [], once: [] }, vacation: null, fetchedAt: null, error: null };
+let schedule = NO_SCHEDULE;
+let asked = 0;
 let scopes = null;
 let scheduleTimer = null;
 const shoutedAt = new Map();
@@ -366,14 +373,31 @@ function publishSchedule() {
   bus.emit(EVENTS.CONFIG, { key: 'twitchSchedule', value: { ...schedule, next: nextStream() } });
 }
 
-/** Ask Twitch again for the schedule, and which permissions the login has. */
-export async function refreshSchedule() {
+/** How many of the next streams what shows the schedule is given. */
+const COMING = 5;
+
+/** What is really coming: not what was cancelled, nor what falls on days off. */
+export const comingUp = (segments, vacation) => segments
+  .filter((s) => !s.canceled && !(vacation && Date.parse(s.start) >= Date.parse(vacation.start) && Date.parse(s.start) < Date.parse(vacation.end)))
+  .slice(0, COMING);
+
+/** Read the schedule from Twitch. Of two at once, the one asked last is the one that counts. */
+async function readSchedule() {
+  const mine = asked += 1;
   try {
-    schedule = { segments: await api.fetchSchedule(), fetchedAt: Date.now(), error: null };
+    const { segments, vacation } = await api.fetchSchedule();
+    if (mine !== asked) return;
+    schedule = { segments: comingUp(segments, vacation), streams: writing.streamsOf(segments), vacation, fetchedAt: Date.now(), error: null };
   } catch (err) {
+    if (mine !== asked) return;
     schedule = { ...schedule, error: /not authenticated|no client id/i.test(err.message) ? 'Twitch is not connected' : err.message };
   }
   publishSchedule();
+}
+
+/** Ask Twitch again for the schedule, and which permissions the login has. */
+export async function refreshSchedule() {
+  await readSchedule();
   try {
     const have = await api.tokenScopes();
     scopes = have ? { have, missing: [...new Set(Object.values(EXTRA_SCOPES))].filter((s) => !have.includes(s)) } : null;
@@ -403,6 +427,8 @@ export async function control(payload = {}) {
     case 'marker': return marker(payload.description);
     case 'schedule': return refreshSchedule();
     case 'test_hype': return testHypeTrain();
+    case 'schedule_save': case 'schedule_remove': case 'schedule_skip': case 'schedule_vacation':
+      return writing.control(payload, { api, streams: () => schedule.streams, refresh: readSchedule });
     case 'ads_settings': case 'ads_test': case 'ads_snooze': case 'ads_run': return ads.control(payload);
     default: return { ok: false, error: `unknown op ${payload.op}` };
   }
@@ -427,5 +453,5 @@ export function resetForTests() {
   clearTimeout(cardTimer);
   testTimers.forEach(clearTimeout);
   shoutedAt.clear();
-  schedule = { segments: [], fetchedAt: null, error: null };
+  schedule = NO_SCHEDULE;
 }

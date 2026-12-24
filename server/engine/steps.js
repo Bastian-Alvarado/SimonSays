@@ -22,6 +22,7 @@ import { changeStep as changePoints } from './points-use.js';
 import { createLogger } from '../core/logger.js';
 import { bus, EVENTS } from '../core/bus.js';
 import { pickLine } from '../../shared/pick-line.js';
+import { ownSongReplies, ownSongReply } from '../../shared/song-replies.js';
 import { OVERLAY_VARS } from '../../shared/overlay-vars.js';
 import { youtubeCategoryName } from '../../shared/youtube-categories.js';
 
@@ -101,6 +102,9 @@ export function stepTarget(step) {
 */
 const NOTHING_YET = new Set(['condition', 'trigger_action', 'wait', 'stop', 'repeat', 'random_pick', 'random_choice', 'web_request', 'points_change', 'twitch_chat', 'discord_send', 'discord_webhook', 'browser_tts', 'spotify_control']);
 
+/** Steps that only decide what runs: what came of them is what came of the steps inside. For what a deck button says, where a line in chat is something done. */
+const ONLY_DECIDES = new Set(['condition', 'trigger_action', 'wait', 'stop', 'repeat', 'random_pick', 'random_choice']);
+
 /**
  * @param {Array} steps
  * @param {object} ctx      evaluation context from buildContext()
@@ -121,15 +125,51 @@ export async function runSteps(steps, ctx, services, runState = { depth: 0, visi
   for (const step of steps) {
     // "Stop here" ends the action: the rest of this list, and every list it sits in.
     if (runState.stopped) return;
+    const before = ctx?.troubles?.length || 0;
     try {
       await runStep(step, ctx, services, runState);
       if (ctx && !NOTHING_YET.has(step.type)) ctx.happened = true;
+      if (ctx && !ONLY_DECIDES.has(step.type) && (ctx.troubles?.length || 0) === before) ctx.did = true;
     } catch (err) {
       if (ctx) ctx.failed = true;
+      // The steps inside this one have said theirs already.
+      if ((ctx?.troubles?.length || 0) === before) trouble(ctx, err);
       log.error(`step "${step?.type}"${stepTarget(step)} failed:`, err);
     }
   }
 }
+
+/**
+ * Something a step did not manage, kept for whoever pressed the button to be
+ * told (engine/index.js, runDockAction): the errors, and what a step passes
+ * over in silence everywhere else. `mild` is only worth saying when nothing
+ * else in the action did anything either.
+ */
+function trouble(ctx, { code = '', message = '', error = '', vars } = {}, { mild = false } = {}) {
+  if (!ctx) return;
+  (ctx.troubles ||= []).push({ code, message: message || error, ...(vars ? { vars } : {}), ...(mild ? { mild } : {}) });
+}
+
+/** Going live with a layout, from a step: what Omnilayer could not do is kept, as it only shows it on its own card. */
+async function layoutLive(ctx, go, what) {
+  try {
+    const now = await go();
+    const found = (now?.problems || []).find((p) => LAYOUT_TROUBLE[p.code]);
+    // The overlay did change: it is OBS's side of it that did not.
+    if (found) { trouble(ctx, LAYOUT_TROUBLE[found.code](found)); if (ctx) ctx.did = true; }
+  } catch (err) {
+    // Off, it does nothing, as its editor says; anything else is worth the log.
+    if (err?.code === 'omnilayer_off') { trouble(ctx, err, { mild: true }); return; }
+    // A profile with nothing of that type is a setup still being made, not a fault: one line, and the Omnilayer card says it too.
+    if (err?.code === 'no_type_layout') { trouble(ctx, err); log.warn(`${what}: ${err.message}`); return; }
+    throw err;
+  }
+}
+const LAYOUT_TROUBLE = {
+  obs_offline: () => ({ code: 'obs_offline', message: 'OBS is not connected' }),
+  no_scene: () => ({ code: 'omni_no_scene', message: 'Omnilayer has no OBS scene to work in' }),
+  scene_missing: (p) => ({ code: 'omni_scene_missing', message: `OBS has no scene called ${p.scene}`, vars: { scene: p.scene || '' } }),
+};
 
 /**
  * A fresh run of one action's steps.
@@ -200,10 +240,38 @@ export function chatDestination(sendTo, ctx) {
   return ['youtube', 'both'].includes(sendTo) ? sendTo : 'twitch';
 }
 
+/** One line to chat, as a chat step sends it: `cfg` is that step's own, for the account and the place. */
+async function sayInChat(text, cfg, ctx, { twitch, youtube, discord }) {
+  const to = chatDestination(cfg.sendTo, ctx);
+  if (to === 'twitch' || to === 'both') {
+    await twitch.say(text, {
+      useBot: Boolean(cfg.useBotAccount),
+      fallbackToMain: cfg.fallbackToMain !== false,
+    });
+  }
+  if ((to === 'youtube' || to === 'both') && youtube?.say) {
+    try {
+      await youtube.say(text, { cut: true });
+    } catch (err) {
+      log.warn(`YouTube chat: ${err.message}`);
+      // Said to both, Twitch has it: not a button's warning every time YouTube is not live.
+      if (to === 'youtube') trouble(ctx, err);
+    }
+  }
+  if (to === 'discord' && discord?.sendMessage) {
+    try {
+      await discord.sendMessage(ctx.discordChannelId, text.slice(0, 2000), undefined, undefined, undefined, { allowed_mentions: { parse: [] } });
+    } catch (err) {
+      log.warn(`Discord answer: ${err.message}`);
+    }
+  }
+}
+
 /*
   A song request that added nothing (no song typed, none found, too long, over
   their limit: song-requests.js whyNot) leaves the steps after it with no song to name: "Rita asked for
-  by". A chat line that names the song says what went wrong instead, and
+  by". A chat line that names the song says what went wrong instead — unless the
+  step that adds it has words of its own for that, and has said them already — and
   anything else that names it is not run. Lines that do not name it are as they were.
 */
 const NAMES_THE_SONG = /\{spotify\.queued/;
@@ -211,7 +279,7 @@ const SAYS_THE_SONG = new Set(['twitch_chat', 'discord_send', 'discord_webhook',
 async function runStep(step, ctx, services, runState) {
   let cfg = step.config || {};
   if (ctx?.noSong && SAYS_THE_SONG.has(step.type) && NAMES_THE_SONG.test(JSON.stringify(cfg))) {
-    if (step.type !== 'twitch_chat') return;
+    if (step.type !== 'twitch_chat' || ctx.noSongAnswered) return;
     ctx.noSongSaid = ctx.noSong;
     cfg = { ...cfg, message: '@{user} {noSongSaid}' };
   }
@@ -241,6 +309,7 @@ async function runStep(step, ctx, services, runState) {
       const target = actions.getById(cfg.actionId);
       if (!target) {
         log.warn(`trigger_action: no action with id ${cfg.actionId}`);
+        trouble(ctx, { code: 'action_gone', message: 'the action it runs is gone' });
         return;
       }
 
@@ -349,6 +418,8 @@ async function runStep(step, ctx, services, runState) {
       let host = '';
       try { host = new URL(url).host; } catch { /* not an address: the error says so */ }
       if (!res.ok) log.warn(`web request to ${host || 'an unreadable address'} failed: ${res.error || res.status}`);
+      // The steps after it can read {response} and put it right, so it is only said when nothing else was done.
+      if (!res.ok) trouble(ctx, { message: `${host || cfg.url || ''}: ${res.error || res.status}` }, { mild: true });
       return;
     }
 
@@ -361,28 +432,7 @@ async function runStep(step, ctx, services, runState) {
     */
     case 'twitch_chat': {
       const text = interpolate(pickLine(cfg.message), ctx);
-      if (!text) return;
-      const to = chatDestination(cfg.sendTo, ctx);
-      if (to === 'twitch' || to === 'both') {
-        await twitch.say(text, {
-          useBot: Boolean(cfg.useBotAccount),
-          fallbackToMain: cfg.fallbackToMain !== false,
-        });
-      }
-      if ((to === 'youtube' || to === 'both') && youtube?.say) {
-        try {
-          await youtube.say(text, { cut: true });
-        } catch (err) {
-          log.warn(`YouTube chat: ${err.message}`);
-        }
-      }
-      if (to === 'discord' && discord?.sendMessage) {
-        try {
-          await discord.sendMessage(ctx.discordChannelId, text.slice(0, 2000), undefined, undefined, undefined, { allowed_mentions: { parse: [] } });
-        } catch (err) {
-          log.warn(`Discord answer: ${err.message}`);
-        }
-      }
+      if (text) await sayInChat(text, cfg, ctx, services);
       return;
     }
 
@@ -408,6 +458,7 @@ async function runStep(step, ctx, services, runState) {
         await (isTitle ? youtube.setTitle(text) : youtube.setDescription(text));
       } catch (err) {
         log.warn(err.message);
+        trouble(ctx, err);
       }
       return;
     }
@@ -424,6 +475,7 @@ async function runStep(step, ctx, services, runState) {
         ctx.youtube = { ...(ctx.youtube || {}), category: youtubeCategoryName(now) };
       } catch (err) {
         log.warn(err.message);
+        trouble(ctx, err);
       }
       return;
     }
@@ -518,9 +570,11 @@ async function runStep(step, ctx, services, runState) {
 
     // ---------- Discord ----------
     case 'discord_webhook': {
-      const content = interpolate(pickLine(cfg.message), ctx);
+      const template = pickLine(cfg.message);
+      const content = interpolate(template, ctx);
       if (!cfg.webhookUrl || !content) return;
-      await discord.postWebhook(cfg.webhookUrl, content);
+      // Only the pings written into the step, as with the bot's own message below: a viewer's words can say @everyone.
+      await discord.postWebhook(cfg.webhookUrl, content, discord.mentionsFrom?.(template));
       return;
     }
 
@@ -555,12 +609,28 @@ async function runStep(step, ctx, services, runState) {
         const { songs } = services;
         const u = ctx.user || {};
         let queued = null;
+        const typed = interpolate(cfg.spotifyUri, ctx);
         ctx.noSong = '';
+        ctx.noSongAnswered = false;
         try {
-          queued = await songs.request(interpolate(cfg.spotifyUri, ctx), { id: u.id, name: u.name, platform: u.platform, avatar: u.avatar }, { free: Boolean(u.isMod || u.isBroadcaster || !u.platform || u.platform === 'system') });
+          queued = await songs.request(typed, { id: u.id, name: u.name, platform: u.platform, avatar: u.avatar }, { free: Boolean(u.isMod || u.isBroadcaster || !u.platform || u.platform === 'system') });
         } catch (err) {
           ctx.noSong = songs.whyNot(err, ctx.command?.trigger);
           log.info(err.message);
+          trouble(ctx, err);
+          /*
+            Their own replies on the step: said here, where it was asked, and only
+            to a viewer, who has an id. OBS starting, a new song on Spotify and a
+            press on the deck have a name at most; and somebody at the points shop
+            in Discord is answered by the shop, not in Twitch chat.
+          */
+          const viewer = u.id && u.name && u.platform && u.platform !== 'system' && (u.platform !== 'discord' || ctx.discordChannelId);
+          if (viewer && ownSongReplies(cfg.songReplies)) {
+            const line = pickLine(ownSongReply(cfg.songReplies, err.why)) || '@{user} {noSong}';
+            ctx.noSongAnswered = true;
+            ctx.noSongSaid = ctx.noSong;
+            await sayInChat(flat(interpolate(line, { ...ctx, ...songs.replyVars(err, ctx.command?.trigger, typed) })), { sendTo: 'origin', useBotAccount: true }, ctx, services);
+          }
         }
         // Steps share one context, so a later chat step in the same action can
         // name what was added — the point of V2's {spotify.queuedTrack}.
@@ -604,6 +674,7 @@ async function runStep(step, ctx, services, runState) {
         // generic handler cannot, and an action with several camera steps is
         // otherwise indistinguishable in the log.
         log.warn(`droidcam ${cfg.droidcamOperation} failed: ${err.message}`);
+        trouble(ctx, err);
       }
       return;
     }
@@ -672,15 +743,15 @@ async function runStep(step, ctx, services, runState) {
 
     // The giveaway (giveaway.js). A refusal — nothing to draw, no prize — is the log's, not the action's end.
     case 'giveaway_open':
-      await Promise.resolve(giveaway?.open?.(flat(interpolate(cfg.prize ?? '', ctx)))).catch((err) => log.warn(`giveaway: ${err.message}`));
+      await Promise.resolve(giveaway?.open?.(flat(interpolate(cfg.prize ?? '', ctx)))).catch((err) => { trouble(ctx, err); log.warn(`giveaway: ${err.message}`); });
       return;
 
     case 'giveaway_close':
-      await Promise.resolve(giveaway?.close?.()).catch((err) => log.warn(`giveaway: ${err.message}`));
+      await Promise.resolve(giveaway?.close?.()).catch((err) => { trouble(ctx, err); log.warn(`giveaway: ${err.message}`); });
       return;
 
     case 'giveaway_draw':
-      await Promise.resolve(giveaway?.draw?.()).catch((err) => log.warn(`giveaway: ${err.message}`));
+      await Promise.resolve(giveaway?.draw?.()).catch((err) => { trouble(ctx, err); log.warn(`giveaway: ${err.message}`); });
       return;
 
     // ---------- The avatars ----------
@@ -706,7 +777,11 @@ async function runStep(step, ctx, services, runState) {
     */
     case 'twitch_shoutout': {
       const target = flat(interpolate(cfg.target ?? '{input}', ctx));
-      if (target.trim()) await services.twitchExtras?.shoutout?.(target);
+      if (!target.trim()) return;
+      const r = await services.twitchExtras?.shoutout?.(target);
+      if (r?.ok === false) trouble(ctx, r);
+      // Twitch's own shoutout and the line in chat go separately, and one can go without the other.
+      else if (r?.failures?.length) { trouble(ctx, r.failures[0]); if (ctx) ctx.did = true; }
       return;
     }
 
@@ -793,13 +868,16 @@ async function runStep(step, ctx, services, runState) {
 
     case 'twitch_clip': {
       const made = await services.twitchExtras?.clip?.();
+      if (made?.ok === false) trouble(ctx, made);
       ctx.clip = made?.ok ? { url: made.url, id: made.id } : { url: '', id: '', error: made?.error || '' };
       return;
     }
 
-    case 'twitch_marker':
-      await services.twitchExtras?.marker?.(flat(interpolate(cfg.description ?? '{input}', ctx)));
+    case 'twitch_marker': {
+      const made = await services.twitchExtras?.marker?.(flat(interpolate(cfg.description ?? '{input}', ctx)));
+      if (made?.ok === false) trouble(ctx, made);
       return;
+    }
 
     /*
       Every pixel avatar on screen does something once: drinks a glass of
@@ -876,16 +954,8 @@ async function runStep(step, ctx, services, runState) {
       // A type since deleted falls back to the layout the step named before it named the type.
       const byType = Boolean(cfg.sceneType && services.omnilayer?.goLiveType && (!services.omnilayer.hasType || services.omnilayer.hasType(cfg.sceneType)));
       if (!byType && (!services.omnilayer?.goLive || !cfg.layoutId)) return;
-      try {
-        if (byType) await services.omnilayer.goLiveType(cfg.sceneType, { transition: cfg.transition || '' });
-        else await services.omnilayer.goLive(cfg.layoutId, { transition: cfg.transition || '' });
-      } catch (err) {
-        // Off, it does nothing, as its editor says; anything else is worth the log.
-        if (err?.code === 'omnilayer_off') return;
-        // A profile with nothing of that type is a setup still being made, not a fault: one line, and the Omnilayer card says it too.
-        if (err?.code === 'no_type_layout') { log.warn(`go live with a type: ${err.message}`); return; }
-        throw err;
-      }
+      const how = { transition: cfg.transition || '' };
+      await layoutLive(ctx, () => (byType ? services.omnilayer.goLiveType(cfg.sceneType, how) : services.omnilayer.goLive(cfg.layoutId, how)), 'go live with a type');
       return;
     }
 
@@ -903,15 +973,10 @@ async function runStep(step, ctx, services, runState) {
       const rp = services.remotePlayers;
       if (!rp?.putOnScreen) return;
       const n = rp.putOnScreen(flat(interpolate(String(cfg.player ?? '{input}'), ctx)));
+      if (!n) trouble(ctx, { code: 'remote_no_seat', message: 'there is no seat like that' });
       if (!n || !cfg.sceneType || !services.omnilayer?.goLiveType) return;
       if (cfg.anyLayout !== true && !rp.liveShowsPlayers()) return;
-      try {
-        await services.omnilayer.goLiveType(cfg.sceneType, { transition: cfg.transition || '' });
-      } catch (err) {
-        if (err?.code === 'omnilayer_off') return;
-        if (err?.code === 'no_type_layout') { log.warn(`player on screen: ${err.message}`); return; }
-        throw err;
-      }
+      await layoutLive(ctx, () => services.omnilayer.goLiveType(cfg.sceneType, { transition: cfg.transition || '' }), 'player on screen');
       return;
     }
 
@@ -1034,6 +1099,11 @@ async function runStep(step, ctx, services, runState) {
       await services.speech.control({ op });
       return;
     }
+
+    // The panic button (engine/panic.js), so a command only moderators may use can press it from chat.
+    case 'chat_panic':
+      services.panic({ op: ['start', 'stop', 'toggle'].includes(cfg.panicOp) ? cfg.panicOp : 'start' }, { name: ctx.user?.platform === 'system' ? '' : ctx.user?.name || '' });
+      return;
 
     default:
       log.warn(`unknown step type "${step.type}"`);

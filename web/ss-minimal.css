@@ -307,8 +307,8 @@
    every message is the same width. */
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu] { position: relative !important; inset: auto !important; flex: none; width: 26px; display: flex; justify-content: center; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :is([data-chat="row"], [data-chat="highlight"]) { margin-right: 30px; }
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > :has(> [data-mod-menu]) { gap: 4px !important; }
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] :has(> [data-mod-menu]) span.select-none.ml-auto { margin-right: 0; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="flex-col-reverse"] > [data-chat-line] { gap: 4px !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-chat-line] span.select-none.ml-auto { margin-right: 0; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [data-mod-menu-open] { color: var(--m-stone) !important; background: transparent !important; opacity: 1 !important; }
 
 /* ---------------------------------------------------------------- Writing */
@@ -438,25 +438,25 @@
 
 /* Picked, primary, on: cream with zinc words, never a stripe. A switch's
    track (it holds its knob) is drawn further down. */
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(:has(> .absolute), .ss-cap) {
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(.relative, .ss-cap) {
   background-color: var(--m-cream) !important;
   color: var(--m-zinc) !important;
   box-shadow: none !important;
 }
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(:has(> .absolute), .ss-cap) :is(span, svg, svg *) { color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .bg-current-accent:not(.relative, .ss-cap) :is(span, svg, svg *) { color: var(--m-zinc) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .text-current-accent:not(svg, svg *) { color: var(--m-cream) !important; background-color: transparent !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] svg.text-current-accent { color: var(--m-cream) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] [class*="bg-current-accent/"] { background-color: var(--m-well) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .border-current-accent { border-color: transparent !important; outline: 2px solid var(--m-cream); outline-offset: -2px; }
 /* Buttons that are picked by a lighter fill, like the event filters. */
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] button[class*="bg-zinc-700"]:not(:has(> .absolute)) { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] button[class*="bg-zinc-700"]:not(.relative) { background: var(--m-cream) !important; color: var(--m-zinc) !important; }
 /* A switch: a square track, on in cream with a jade knob. */
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span:is(.bg-current-accent, [class*="bg-zinc-7"]):has(> span.absolute) {
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span:is(.bg-current-accent, [class*="bg-zinc-7"]).relative:not(i) {
   border: 2px solid var(--m-stone);
   background: var(--m-well) !important;
   box-sizing: content-box;
 }
-:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span.bg-current-accent:has(> span.absolute) { border-color: var(--m-cream); background: var(--m-cream) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span.bg-current-accent.relative:not(i) { border-color: var(--m-cream); background: var(--m-cream) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span:is(.bg-current-accent, [class*="bg-zinc-7"]) > span.absolute { background: var(--m-stone) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] span.bg-current-accent > span.absolute { background: var(--m-jade) !important; }
 
@@ -491,6 +491,11 @@
   background: currentColor;
 }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:not([class*="text-"]):not([style*="color"])::before { content: none; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-color]::before { background: var(--cap) !important; }
+/* A clock takes the width the square sits in. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-clock]:not([data-cap-color])::before { content: none; }
+/* On now: its own colour behind it, and the lamp. */
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-lit] { background-color: color-mix(in srgb, var(--cap, #4ade80) 24%, var(--m-well)) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:hover:not(:disabled) { outline: 2px solid var(--m-cream); outline-offset: -2px; box-shadow: none !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:active:not(:disabled) { transform: translate(1px, 1px) !important; box-shadow: none !important; }
 /* Running and done are framed in cream; done's mark is a mint tick. A failure
@@ -498,6 +503,10 @@
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap:has(.animate-spin) { outline: 2px solid var(--m-cream); outline-offset: -2px; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-green-"] { outline: 2px solid var(--m-cream); outline-offset: -2px; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-green-"] > :first-child :is(svg, svg *) { color: var(--m-mint) !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-state="armed"] { outline: 2px solid #7DD3FC; outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-state="armed"] > [data-cap-glyph] :is(svg, svg *) { color: #7DD3FC !important; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-amber-"][data-cap-state="partly"] { outline: 2px solid var(--m-mari); outline-offset: -2px; }
+:root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[data-cap-state="partly"] > [data-cap-glyph] :is(svg, svg *) { color: var(--m-mari) !important; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-red-"] { outline: 2px solid var(--m-mari); outline-offset: -2px; }
 :root.ss-ui [data-dock-style="minimal"][data-dock-style="minimal"] .ss-cap[class*="border-red-"] > :first-child :is(svg, svg *) { color: var(--m-mari) !important; }
 /* Pages: numbered squares, the open one in cream. */

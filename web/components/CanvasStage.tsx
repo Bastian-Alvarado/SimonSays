@@ -77,6 +77,8 @@ export interface CanvasLayer {
   animateSpeed?: number;
   /** Which layer this is. Several layers can share a type. */
   uid: string;
+  /** What the streamer calls it, in the editor only. */
+  name?: string;
   x: number;
   y: number;
   width: number;
@@ -351,13 +353,17 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
   const cfg = layer.config || {};
 
   switch (layer.type) {
-    case 'chat':
+    case 'chat': {
+      // The panic button takes chat off the stream; and what was said until it was let go of does not come back.
+      const panic = (system.data as any).panic;
+      if (panic?.on && panic.hideChat) return null;
       // Its settings are the layer's own, whole — the server fills them out —
       // so the defaults are only there for a layout saved by an older version.
       // Never this device's: those are the dock's, which is a different chat.
+      const said = panic?.chatFrom ? system.data.chatMessages.filter((m: any) => !(m.at < panic.chatFrom)) : system.data.chatMessages;
       return (
         <ChatLog
-          messages={withoutVotes(system.data.chatMessages, (system.data as any).poll, (system.data as any).pollSettings)}
+          messages={withoutVotes(said, (system.data as any).poll, (system.data as any).pollSettings)}
           settings={{ ...CHAT_DEFAULTS, ...cfg } as any}
           gap={cfg.gap ?? cfg.messageGap ?? 0}
           t={t}
@@ -367,6 +373,7 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
           onStream
         />
       );
+    }
 
     case 'runcard':
       // What is being played, from the one record the whole app shares.
@@ -597,6 +604,22 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
 }
 
 /**
+ * What is inside a layer's box, drawn again only when something it shows has
+ * changed. Its place is not one of those things, so dragging a layer in the
+ * editor moves boxes and leaves every chat, picture and avatar in them alone.
+ * The avatar is the exception: it looks toward the other layers, so it is told
+ * where they all are.
+ */
+interface LayerContentsProps { layer: CanvasLayer; system: any; t: any; accent?: string; layers: CanvasLayer[] }
+const LayerContents = React.memo(
+  ({ layer, system, t, accent, layers }: LayerContentsProps) => renderLayer(layer, system, t, accent, layers),
+  (was, is) => was.system === is.system && was.t === is.t && was.accent === is.accent
+    && (was.layer === is.layer || (is.layer.type !== 'avatar' && was.layer.type === is.layer.type && was.layer.config === is.layer.config))
+    && (is.layer.type !== 'avatar' || sameLayers(was.layers, is.layers)),
+);
+const sameLayers = (a: CanvasLayer[], b: CanvasLayer[]) => a.length === b.length && a.every((l, i) => l === b[i]);
+
+/**
  * The words on stream. A canvas is what viewers see, and the stream is in
  * Spanish — whatever language the screen showing it is set to. An OBS
  * browser source has never been told a language, so going by the device
@@ -687,7 +710,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   <LayerStyle css={layer.css} motionCss={layer.motionCss} vars={layer.cssVars} />
                   {/* An OBS source's slot shows as a box in the editor, and as nothing on stream. */}
                   {layer.type === 'source' && showGuides && <SourceSlot layer={layer} />}
-                  {renderLayer(layer, system, STREAM_WORDS, layout.accent, layout.layers)}
+                  <LayerContents layer={layer} system={system} t={STREAM_WORDS} accent={layout.accent} layers={layout.layers} />
                 </div>
               </div>
             );

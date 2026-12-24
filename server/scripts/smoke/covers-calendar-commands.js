@@ -63,6 +63,10 @@ calls.length = 0;
 schedule();
 await settle();
 const unchanged = calls.length;
+// Twitch could not be asked, as when the first look after a restart fails: the events stay.
+bus.emit(EVENTS.CONFIG, { key: 'twitchSchedule', value: { segments: [], error: 'Twitch Helix 503' } });
+await settle();
+const takenByError = calls.filter((c) => c.method === 'DELETE').length;
 se.setScheduleEvents({ coverPicture: '/media/cover-test.png' });
 await settle();
 const newCover = calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
@@ -83,6 +87,10 @@ se.setScheduleEvents({ enabled: false, cover: 'twitch', coverPicture: '', descri
 globalThis.fetch = realFetch;
 config.discord.botToken = realToken;
 discordSettings.set(settingsBefore);
+
+test('a schedule that could not be read takes no Discord event off', () => {
+  assert.equal(takenByError, 0);
+});
 
 test('an event is made with its cover, and the picture is sent again only when the cover changes', () => {
   assert.ok(madeWith?.image?.startsWith('data:image/png;base64,'), 'the event was made without its cover');

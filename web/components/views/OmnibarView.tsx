@@ -394,7 +394,7 @@ export const OmnibarView: React.FC<OmnibarViewProps> = ({
                           <div>
                             <label className={head}>{t.omnibarGoalSource || 'Counts'}</label>
                             <select value={g.goalSource || 'followers'} onChange={(e) => editField({ goalSource: e.target.value as any })} className={field}>
-                              {GOAL_SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                              {GOAL_SOURCES.map((s) => <option key={s.value} value={s.value}>{s.value === 'tips' ? t.goalSourceTips : s.label}</option>)}
                             </select>
                           </div>
                           <div>

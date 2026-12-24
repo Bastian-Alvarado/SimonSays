@@ -6,6 +6,9 @@
 import React, { useState, useEffect } from 'react';
 import { refusalWords } from '../../words';
 import { Button } from '../Button';
+import { DiscordCheck } from '../DiscordCheck';
+import { StreamGuardSettings } from '../StreamGuard';
+import { TipsSettings } from '../TipsSettings';
 import { ThemeConfig, RelayConfig, SpotifyState } from '../../types';
 import { AlertTriangle, Bot, Copy, ExternalLink, Info, LogOut, Mic, Monitor, Wifi, WifiOff, X, ToggleRight, ToggleLeft, Hash, Server, Camera, UserPlus } from 'lucide-react';
 import { botInviteUrl } from '../../../shared/discord-invite.js';
@@ -112,6 +115,9 @@ interface ConnectionsViewProps {
   connectDiscord: (clientId: string) => void;
   disconnectDiscord: () => void;
   discordUser: any;
+  discordProblem?: string;
+  discordCheck?: () => Promise<any>;
+  openView?: (view: string) => void;
   guilds: any[];
   channels: any[];
   fetchChannels: (guildId: string) => void;
@@ -127,6 +133,10 @@ interface ConnectionsViewProps {
   setRelayConfig: (config: Partial<RelayConfig>) => void;
 
   // OBS
+  /** The stream guard's settings, shown with OBS's (components/StreamGuard.tsx). */
+  guard?: { settings?: any; layouts?: any[]; types?: any[]; request: (payload: Record<string, any>) => Promise<any> };
+  /** Tips from Ko-fi, StreamElements and Streamlabs (components/TipsSettings.tsx). */
+  tips?: { state?: any; request: (payload: Record<string, any>) => Promise<any>; openPage: () => void; lang: string };
   obsStatus: 'disconnected' | 'connecting' | 'connected';
   obsHost: string; setObsHost: (h: string) => void;
   obsPort: string; setObsPort: (p: string) => void;
@@ -191,9 +201,9 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
   twitchUser, twitchStatus, handleTwitchLogin, handleTwitchConnect, handleTwitchLogout,
   twitchBotUser, twitchBotStatus, handleTwitchBotConnect, handleTwitchBotLogout,
   tiktokUrl, setTiktokUrl, tiktokProxyUrl, setProxyUrl, tiktokStatus, handleTikTokConnect, tiktokError, tiktokWatch,
-  discordToken, setDiscordToken, discordChannelId, setDiscordChannelId, discordStatus, connectDiscord, disconnectDiscord, discordUser, guilds, channels, fetchChannels, handleDiscordConnect, discordGuildId, setDiscordGuildId, discordCommandsEverywhere = true, setDiscordCommandsEverywhere,
+  discordToken, setDiscordToken, discordChannelId, setDiscordChannelId, discordStatus, connectDiscord, disconnectDiscord, discordUser, discordProblem, discordCheck, openView, guilds, channels, fetchChannels, handleDiscordConnect, discordGuildId, setDiscordGuildId, discordCommandsEverywhere = true, setDiscordCommandsEverywhere,
   relayConfig, setRelayConfig,
-  obsStatus, obsHost, setObsHost, obsPort, setObsPort, obsPassword, setObsPassword, handleObsConnect, obsData, obsError, hasInsecureBlocked, setInsecureAcknowledgeMode, setShowInsecureModal,
+  guard, tips, obsStatus, obsHost, setObsHost, obsPort, setObsPort, obsPassword, setObsPassword, handleObsConnect, obsData, obsError, hasInsecureBlocked, setInsecureAcknowledgeMode, setShowInsecureModal,
   spotify, spotifyClientId, setSpotifyClientId,
   spotifyClientSecret, setSpotifyClientSecret, spotifyHasSecret,
   youtube, youtubeStatus, youtubeClientId, youtubeHasSecret, youtubeAuthorised, youtubeCanEdit, youtubeHealth, youtubeLastMessageAt, youtubeChannel,
@@ -457,6 +467,13 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                  </div>
              </div>
              
+             {discordProblem && (
+                 <p className="mb-5 text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-2xl px-4 py-3 relative z-10" data-discord-problem={discordProblem}>
+                     {discordProblem === 'token' ? (t.discordProblemToken || 'Discord does not accept the bot token. Copy a new one from the Developer Portal and paste it here.')
+                         : discordProblem === 'intents' ? (t.discordProblemIntents || 'Discord refused the bot. In the Developer Portal, on its Bot page, switch on Server Members Intent and Message Content Intent.')
+                             : (t.discordProblemRefused || 'Discord refused the connection. The log says why.')}
+                 </p>
+             )}
              <div className="space-y-6 relative z-10">
                  {!discordUser ? (
                     <div className="bg-zinc-900/50 rounded-2xl p-6 border border-zinc-800 text-center">
@@ -571,6 +588,8 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                         </div>
                     </div>
                  )}
+                 {/* Outside signing in: it is the bot that is looked at, and that needs only its token. */}
+                 {discordCheck && discordHasBotToken && <DiscordCheck check={discordCheck} open={openView} clientId={discordToken} t={t} />}
              </div>
           </div>
 
@@ -848,8 +867,11 @@ export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
                     )}
                  </div>
              </div>
+             {guard && <StreamGuardSettings settings={guard.settings} sources={obsData?.sources} layouts={guard.layouts} types={guard.types} request={guard.request} t={t} />}
           </div>
        </div>
+
+       {tips && <TipsSettings tips={tips.state} request={tips.request} openPage={tips.openPage} lang={tips.lang} t={t} />}
 
        {/* DroidCam. Not an account either — just an address on the LAN, so the
            only useful feedback is whether the phone actually answers. */}

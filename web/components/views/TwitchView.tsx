@@ -3,16 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0 AND LicenseRef-Commons-Clause-1.0
  *
  * Twitch, beyond chat and alerts: shouting out whoever raids, the Hype Train
- * on stream, clips and stream markers from here or the dock, and the stream
- * schedule that text layers and the Discord posts read "next stream" from.
+ * on stream, clips and stream markers from here or the dock, and writing the
+ * stream schedule that text layers and the Discord posts read "next stream" from.
  *
  * The layers that draw these (Hype Train, Shoutout) are on the Overlays
  * screen; this is where they are set off and tried.
  */
 import React, { useState } from 'react';
-import { Twitch, Megaphone, TrainFront, Scissors, MapPin, CalendarClock, RefreshCcw, AlertTriangle, Ticket, Tv, ShieldAlert } from 'lucide-react';
+import { Twitch, Megaphone, TrainFront, Scissors, MapPin, CalendarClock, AlertTriangle, Ticket, Tv, ShieldAlert } from 'lucide-react';
 import { CommittedInput } from '../CommittedInput';
 import { TwitchAds } from '../TwitchAds';
+import { ScheduleEditor, type StreamSchedule } from '../ScheduleEditor';
 import { ChatWarnings, type WarnSettings, type Warned } from '../ChatWarnings';
 import { ChannelRewards, TwitchRewards } from '../TwitchRewards';
 import { AdBreaks } from '../AdBreakLayer';
@@ -21,7 +22,8 @@ import { refusalWords, shoutoutWords } from '../../words';
 interface Props {
   settings?: any;
   hype?: any;
-  schedule?: { segments?: { start: string; title: string; category: string }[]; next?: any; error?: string | null; fetchedAt?: number | null } | null;
+  schedule?: StreamSchedule | null;
+  searchCategories: (query: string) => Promise<any[] | null>;
   scopes?: { have: string[]; missing: string[] } | null;
   request: (payload: Record<string, any>) => Promise<any>;
   ads?: AdBreaks | null;
@@ -47,11 +49,13 @@ const SCOPE_NAMES: Record<string, [string, string]> = {
   'clips:edit': ['twitchScopeClips', 'clips'],
   'channel:manage:broadcast': ['twitchScopeMarkers', 'stream markers'],
   'channel:manage:raids': ['twitchScopeRaids', 'raids from an action'],
+  'channel:moderate': ['twitchScopeModLog', 'who bans and why, in the mod log'],
   'moderator:manage:warnings': ['twitchScopeWarnings', 'chat warnings'],
   'channel:read:ads': ['twitchScopeAds', 'when ads come'],
   'channel:manage:ads': ['twitchScopeAdsSnooze', 'putting ads off'],
   'channel:edit:commercial': ['twitchScopeAdsRun', 'running ads'],
   'channel:manage:redemptions': ['twitchScopeRewards', 'channel point rewards'],
+  'channel:manage:schedule': ['twitchScopeSchedule', 'writing your stream schedule'],
 };
 
 const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) => (
@@ -71,7 +75,7 @@ const Check = ({ on, set, text }: { on: boolean; set: (v: boolean) => void; text
   </label>
 );
 
-export const TwitchView = ({ settings, hype, schedule, scopes, request, ads, adSettings, rewards, rewardsAsk, warnSettings, warned, modAsk, isMod, language, t }: Props) => {
+export const TwitchView = ({ settings, hype, schedule, searchCategories, scopes, request, ads, adSettings, rewards, rewardsAsk, warnSettings, warned, modAsk, isMod, language, t }: Props) => {
   const so = settings?.shoutout || {};
   const clip = settings?.clip || {};
   const save = (part: 'shoutout' | 'clip', patch: Record<string, any>) => request({ op: 'settings', settings: { [part]: { ...(part === 'shoutout' ? so : clip), ...patch } } });
@@ -86,7 +90,6 @@ export const TwitchView = ({ settings, hype, schedule, scopes, request, ads, adS
       setSaid((s) => ({ ...s, [key]: `✗ ${refusalWords(t, err)}` }));
     }
   };
-  const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const missing = scopes?.missing || [];
 
   return (
@@ -106,6 +109,10 @@ export const TwitchView = ({ settings, hype, schedule, scopes, request, ads, adS
       )}
 
       <div className="grid md:grid-cols-2 gap-6">
+        <Card icon={<CalendarClock size={16} />} title={t.twitchSchedule || 'Stream schedule'}>
+          <ScheduleEditor schedule={schedule} request={request} search={searchCategories} allowed={!missing.includes('channel:manage:schedule')} isMod={isMod} language={language} t={t} />
+        </Card>
+
         <Card icon={<Megaphone size={16} />} title={t.twitchShoutouts || 'Shoutouts'}>
           <Check on={so.onRaid !== false} set={(v) => save('shoutout', { onRaid: v })} text={t.twitchShoutoutOnRaid || 'Shout out whoever raids, as the raid lands'} />
           <div className="grid grid-cols-2 gap-3">
@@ -179,24 +186,6 @@ export const TwitchView = ({ settings, hype, schedule, scopes, request, ads, adS
             </label>
           )}
           <p className="text-[10px] text-zinc-600 leading-relaxed">{t.twitchClipsHint || 'Both need the stream live. They are dock buttons too (Dock Actions → Twitch), and action steps: "Twitch: clip" makes {clip.url} for the steps after it — a Discord post, say — and "Twitch: marker" takes a note, {input} by default.'}</p>
-        </Card>
-
-        <Card icon={<CalendarClock size={16} />} title={t.twitchSchedule || 'Stream schedule'}>
-          {schedule?.error ? (
-            <p className="text-[11px] text-rose-400">{schedule.error}</p>
-          ) : (schedule?.segments || []).length === 0 ? (
-            <p className="text-[11px] text-zinc-500">{t.twitchScheduleEmpty || 'Nothing on your Twitch schedule. Add streams to it on Twitch (Creator Dashboard → Settings → Stream schedule).'}</p>
-          ) : (
-            <ul className="space-y-1.5" data-twitch-schedule>
-              {(schedule?.segments || []).slice(0, 5).map((s) => (
-                <li key={s.start} className={`text-[11px] ${schedule?.next?.start === s.start ? 'text-white font-bold' : 'text-zinc-400'}`}>
-                  {when(s.start)}{s.title ? ` — ${s.title}` : ''}{s.category ? ` · ${s.category}` : ''}
-                </li>
-              ))}
-            </ul>
-          )}
-          <button className={button} onClick={() => run('schedule', { op: 'schedule' }, () => '✓')}><RefreshCcw size={12} /> {t.twitchScheduleRefresh || 'Ask Twitch again'}</button>
-          <p className="text-[10px] text-zinc-600 leading-relaxed">{t.twitchScheduleHint || 'The one in white is "next stream". Text layers can show it with {nextStream}, {nextStreamDay}, {nextStreamTime}, {nextStreamIn}, {nextStreamTitle} and {nextStreamGame}; the Discord posts on the Go live screen with {next}, {nextTitle} and {nextGame}. Checked every 15 minutes.'}</p>
         </Card>
       </div>
     </div>

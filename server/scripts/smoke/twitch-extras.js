@@ -34,7 +34,7 @@ const fake = {
   createMarker: async (d) => { if (!live) throw new Error('Twitch Helix 404: stream is offline'); return { id: 'm1', at: 125, description: d }; },
   startRaid: async (id) => { calls.push(['raid', id]); if (raidWhy) throw Object.assign(new Error(`Twitch Helix: ${raidWhy}`), { why: raidWhy }); },
   cancelRaid: async () => { calls.push(['raid_off']); if (raidWhy) throw Object.assign(new Error(`Twitch Helix: ${raidWhy}`), { why: raidWhy }); },
-  fetchSchedule: async () => [],
+  fetchSchedule: async () => ({ segments: [], vacation: null }),
   tokenScopes: async () => ['chat:read', 'clips:edit'],
 };
 x.useTwitchForTests(fake);

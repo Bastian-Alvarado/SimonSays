@@ -18,6 +18,7 @@ export const VIEWER_EVENT_TYPES = [
   'twitch_follow', 'twitch_sub', 'twitch_sub_gift_bulk', 'twitch_cheer', 'twitch_raid', 'twitch_redemption',
   'youtube_cheer', 'youtube_sub', 'youtube_sub_gift_bulk',
   'tiktok_follow', 'tiktok_sub', 'tiktok_gift', 'tiktok_share',
+  'tip_cheer',
 ];
 
 /** How many are kept. Enough for a stream's worth of what matters. */
@@ -46,7 +47,7 @@ export function kindOf(type) {
   switch (type) {
     case 'twitch_follow': case 'tiktok_follow': return 'follow';
     case 'twitch_sub': case 'twitch_sub_gift_bulk': case 'tiktok_sub': case 'youtube_sub': case 'youtube_sub_gift_bulk': return 'sub';
-    case 'twitch_cheer': case 'youtube_cheer': case 'tiktok_gift': return 'support';
+    case 'twitch_cheer': case 'youtube_cheer': case 'tiktok_gift': case 'tip_cheer': return 'support';
     case 'twitch_raid': return 'raid';
     case 'twitch_redemption': return 'redeem';
     case 'tiktok_share': return 'share';
@@ -70,7 +71,9 @@ export function readMoney(shown) {
   // "1.234,56" and "1,234.56": the last separator is the decimal one.
   const lastDot = number.lastIndexOf('.');
   const lastComma = number.lastIndexOf(',');
-  if (lastComma > lastDot) number = number.replace(/\./g, '').replace(',', '.');
+  // "5,000" and "1.500.000": only one kind of separator, with three digits after it, is thousands — a currency without cents.
+  if (/^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/.test(number)) number = number.replace(/[.,]/g, '');
+  else if (lastComma > lastDot) number = number.replace(/\./g, '').replace(',', '.');
   else number = number.replace(/,/g, '');
   const value = Number(number);
   return Number.isFinite(value) ? { currency, value } : null;
@@ -86,6 +89,9 @@ export const emptyTotals = (startedAt = null) => ({
   raiders: 0,
   members: 0,
   superChat: {},
+  /** Tips from Ko-fi and the rest: how many, and how much in each currency. */
+  tipCount: 0,
+  tips: {},
   redeems: 0,
   tiktokGifts: 0,
   shares: 0,
@@ -93,8 +99,9 @@ export const emptyTotals = (startedAt = null) => ({
 
 /** The totals with one more event in them. */
 export function addToTotals(totals, event) {
-  if (!isViewerEvent(event)) return totals;
-  const t = { ...emptyTotals(), ...totals, superChat: { ...(totals?.superChat || {}) } };
+  // A tip sent to try it counts nowhere.
+  if (!isViewerEvent(event) || event.data?.test) return totals;
+  const t = { ...emptyTotals(), ...totals, superChat: { ...(totals?.superChat || {}) }, tips: { ...(totals?.tips || {}) } };
   const d = event.data || {};
   const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   switch (event.type) {
@@ -113,6 +120,12 @@ export function addToTotals(totals, event) {
     case 'youtube_cheer': {
       const money = readMoney(d.amount);
       if (money) t.superChat[money.currency] = Math.round(((t.superChat[money.currency] || 0) + money.value) * 100) / 100;
+      break;
+    }
+    case 'tip_cheer': {
+      const money = readMoney(d.amount);
+      t.tipCount += 1;
+      if (money) t.tips[money.currency] = Math.round(((t.tips[money.currency] || 0) + money.value) * 100) / 100;
       break;
     }
     case 'tiktok_gift': t.tiktokGifts += n(d.count) || 1; break;

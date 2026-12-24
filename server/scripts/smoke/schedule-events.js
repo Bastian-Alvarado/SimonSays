@@ -143,7 +143,7 @@ test('going live starts the event for this stream — Discord tells whoever is i
 test('the Go live screen sets it up, and the schedule keeps Twitch\'s ids', () => {
   const view = read('../../web/components/views/GoLiveView.tsx');
   assert.ok(view.includes('data-schedule-events-toggle') && view.includes('data-schedule-events-sync'));
-  assert.ok(read('../platforms/twitch.js').includes(".map((s) => ({ id: s.id || '', start: s.start_time,"));
+  assert.ok(read('../platforms/twitch.js').includes("id: s.id || '', start: s.start_time,"));
   assert.ok(read('../index.js').includes('initScheduleEvents();'));
   assert.ok(read('../api/ws.js').includes('return reply(await scheduleEvents.control(payload));'));
   assert.deepEqual(se.cleanScheduleEvents({ count: 9, description: 'x'.repeat(2000) }).count, 5);

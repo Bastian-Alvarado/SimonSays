@@ -14,7 +14,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 export interface GoalConfig {
-  source?: 'manual' | 'followers' | 'subs' | 'viewers' | 'tiktokLikes';
+  source?: 'manual' | 'followers' | 'subs' | 'viewers' | 'tiktokLikes' | 'tips';
   label?: string;
   target?: number;
   manualValue?: number;
@@ -42,6 +42,8 @@ export function goalValue(source: string | undefined, manualValue: number | unde
     subs: stats?.twitchSubs,
     viewers: stats?.twitchViewers,
     tiktokLikes: stats?.tiktokLikes,
+    // Whole numbers, rounded down: $99.60 of $100 is not there yet.
+    tips: stats?.tipsTotal === undefined ? undefined : Math.floor(stats.tipsTotal),
   };
   const raw = (source || 'manual') === 'manual' ? (manualValue ?? 0) : fromStats[source as string];
   const known = Number.isFinite(Number(raw));

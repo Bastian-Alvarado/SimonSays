@@ -1073,6 +1073,9 @@ const EVENTSUB_TOPICS = [
     moderator:manage:automod on the channel's login, and a moderator id in
     the condition: the channel's own.
   */
+  // Bans and timeouts, and either lifted: chat tells of them without who did it or why (engine/moderation.js). Needs channel:moderate.
+  ['channel.ban', '1', null, (e) => bus.emit('twitch:ban', { kind: 'ban', e })],
+  ['channel.unban', '1', null, (e) => bus.emit('twitch:ban', { kind: 'unban', e })],
   // Warnings in chat, whoever gives them, and somebody having read theirs (engine/chat-warnings.js).
   ['channel.warning.send', '1', null, (e) => bus.emit('twitch:warning', { kind: 'send', e })],
   ['channel.warning.acknowledge', '1', null, (e) => bus.emit('twitch:warning', { kind: 'read', e })],
@@ -1596,24 +1599,58 @@ export async function createClip() {
   return clip ? { id: clip.id, url: `https://clips.twitch.tv/${clip.id}`, editUrl: clip.edit_url || '' } : null;
 }
 
+/** What Twitch refused of the schedule, as `why`. */
+const scheduleRefused = (err) => refusedAs(err, {
+  400: /overlap/i.test(err.message) ? 'overlap' : /past/i.test(err.message) ? 'past' : /automod|title/i.test(err.message) ? 'title' : /maximum|365/i.test(err.message) ? 'full' : 'refused',
+  401: 'scope', 403: /partner|affiliate/i.test(err.message) ? 'affiliate' : 'scope', 404: 'gone',
+});
+const onSchedule = async (call) => { try { return await call(); } catch (err) { throw scheduleRefused(err); } };
+const asStream = (s) => ({
+  // The id names this one stream on the schedule, so a Discord event made for it can follow it.
+  id: s.id || '', start: s.start_time, end: s.end_time || null, title: s.title || '', category: s.category?.name || '', categoryId: s.category?.id || '', weekly: Boolean(s.is_recurring), canceled: Boolean(s.canceled_until),
+});
+
+/** How far ahead the schedule is read: a weekly stream is on it for years. */
+const SCHEDULE_AHEAD_MS = 180 * 24 * 60 * 60 * 1000;
+
 /**
- * The channel's stream schedule: the next few streams on it, soonest first,
- * cancelled ones left out. A channel with no schedule has none, not an error.
+ * The channel's stream schedule, soonest first, cancelled ones marked, and
+ * the days off. A channel with no schedule has none, not an error.
  */
-export async function fetchSchedule(first = 5) {
+export async function fetchSchedule() {
   const c = creds.get();
-  let res;
-  try {
-    res = await helix('/schedule', { query: { broadcaster_id: c.userId, first } });
-  } catch (err) {
-    if (err.status === 404) return [];
-    throw err;
+  const segments = [];
+  let vacation = null;
+  let after;
+  for (let page = 0; page < 20; page += 1) {
+    let res;
+    try {
+      res = await helix('/schedule', { query: { broadcaster_id: c.userId, first: 25, after } });
+    } catch (err) {
+      if (err.status === 404) break;
+      throw err;
+    }
+    segments.push(...(res?.data?.segments ?? []).map(asStream));
+    if (res?.data?.vacation) vacation = { start: res.data.vacation.start_time, end: res.data.vacation.end_time };
+    after = res?.pagination?.cursor;
+    if (!after || Date.parse(segments.at(-1)?.start) > Date.now() + SCHEDULE_AHEAD_MS) break;
   }
-  return (res?.data?.segments ?? [])
-    .filter((s) => !s.canceled_until)
-    // The id names this one stream on the schedule, so a Discord event made for it can follow it.
-    .map((s) => ({ id: s.id || '', start: s.start_time, end: s.end_time || null, title: s.title || '', category: s.category?.name || '' }));
+  return { segments, vacation };
 }
+
+/** Put a stream on the schedule, or change the one with this id. Needs channel:manage:schedule, as the two below. */
+export const saveStream = (id, body) => onSchedule(async () => {
+  const res = await helix('/schedule/segment', { method: id ? 'PATCH' : 'POST', query: { broadcaster_id: creds.get().userId, id: id || undefined }, body });
+  const made = res?.data?.segments?.[0];
+  return made ? asStream(made) : null;
+});
+/** Take one off: every week of it, for a weekly one. */
+export const deleteStream = (id) => onSchedule(() => helix('/schedule/segment', { method: 'DELETE', query: { broadcaster_id: creds.get().userId, id } }));
+/** Days off, or none. */
+export const setVacation = (v) => onSchedule(() => helix('/schedule/settings', {
+  method: 'PATCH',
+  query: { broadcaster_id: creds.get().userId, is_vacation_enabled: Boolean(v), ...(v ? { vacation_start_time: v.start, vacation_end_time: v.end, timezone: v.tz } : {}) },
+}));
 
 /** The permissions the channel's Twitch login was given, or null when it cannot tell. */
 export async function tokenScopes() {

@@ -6,7 +6,8 @@
  *
  *   MessageModMenu  on a message: keep it as a quote; and on a Twitch one
  *                   delete it, warn its sender, time them out, ban or unban
- *                   them, with how many warnings they have had
+ *                   them, with how many warnings they have had (on a
+ *                   YouTube one, what YouTube allows)
  *   ChatModes       slow mode, emote-only, followers-only, subscribers-only
  *   AutomodQueue    what AutoMod is holding back, to let through or not
  *
@@ -14,11 +15,17 @@
  * which acts as whoever pressed: a moderator with their own Twitch sign-in,
  * so Twitch's own mod log names them, or the channel's login otherwise.
  * Never offered for the broadcaster's own messages, which Twitch would refuse.
+ *
+ * A YouTube message has the same menu with less in it: delete, time out and
+ * ban, as the channel, each out of the day's allowance, which it says. YouTube
+ * cannot end a timeout early, and lifts only a ban made here: those are listed
+ * under the chat's modes (BansHere), since a ban takes the person's lines away.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Shield, Trash2, Clock, Ban, Undo2, Check, X, ShieldAlert, AlertTriangle, MessageSquareQuote } from 'lucide-react';
 import { fill, refusalWords } from '../words';
 import type { Warning, WarnSettings } from './ChatWarnings';
+import { PanicButton, type PanicAsk, type PanicState } from './PanicBar';
 
 export type ModAsk = (payload: any) => Promise<any>;
 
@@ -28,7 +35,7 @@ const span = (s: number, t: any) => (s < 3600 ? fill(t.modMinutes || '{n} min', 
 
 interface MenuProps { chat: any; ask: ModAsk; saveQuote?: (quote: { text: string; by: string }) => Promise<any>; warnings?: WarnSettings; t: any }
 
-/** A message's button and its menu. Moderating is only for Twitch messages from somebody the channel can moderate. */
+/** A message's button and its menu. Moderating is only for Twitch and YouTube messages from somebody the channel can moderate. */
 export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps) => {
   const [open, setOpen] = useState(false);
   const [said, setSaid] = useState('');
@@ -40,12 +47,16 @@ export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps)
   const [up, setUp] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const canModerate = chat?.platform === 'twitch' && Boolean(chat.userId) && !chat.isBroadcaster;
+  const onYoutube = chat?.platform === 'youtube';
+  const canModerate = (chat?.platform === 'twitch' || onYoutube) && Boolean(chat.userId) && !chat.isBroadcaster;
+  // YouTube: what each press costs of what is left today.
+  const [yt, setYt] = useState<{ left: number; ban: number; delete: number } | null>(null);
   const words = String((chat?.platform === 'discord' && chat.raw?.plain) || chat?.msg || '').trim();
   const canQuote = Boolean(saveQuote && words);
   useEffect(() => {
     if (!open) { setWarning(false); setReason(''); setSaid(''); return undefined; }
-    if (canModerate) ask({ op: 'warnings', userId: chat.userId }).then((r) => setHad(r?.list || [])).catch(() => {});
+    if (canModerate && onYoutube) ask({ platform: 'youtube', op: 'status', userId: chat.userId }).then(setYt).catch(() => {});
+    else if (canModerate) ask({ op: 'warnings', userId: chat.userId }).then((r) => setHad(r?.list || [])).catch(() => {});
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
@@ -60,14 +71,14 @@ export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps)
     const at = box.current.getBoundingClientRect();
     const need = menu.current.offsetHeight + 8;
     setUp(at.bottom + need > room.bottom && at.top - room.top > room.bottom - at.bottom);
-  }, [open, warning, had.length, said]);
+  }, [open, warning, had.length, said, yt]);
   if (!canModerate && !canQuote) return null;
 
   const run = async (payload: any, done: string, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setSaid('');
     try {
-      const r = await ask({ ...payload, userId: chat.userId, login: chat.user });
+      const r = await ask({ ...payload, ...(onYoutube ? { platform: 'youtube' } : {}), userId: chat.userId, login: chat.user });
       // A warning too many is a timeout, and says so.
       setSaid(r?.timedOut ? fill(t.warnTimedOut, { n: r.count, span: span(r.minutes * 60, t) }) : done);
       setTimeout(() => setOpen(false), r?.timedOut ? 2500 : 900);
@@ -132,9 +143,9 @@ export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps)
               <Trash2 size={12} /> {t.modDelete || 'Delete this message'}
             </button>
           )}
-          <button type="button" className={`${item} text-amber-400`} onClick={() => setWarning(true)} data-mod-warn>
+          {!onYoutube && <button type="button" className={`${item} text-amber-400`} onClick={() => setWarning(true)} data-mod-warn>
             <AlertTriangle size={12} /> {t.warnMenu}
-          </button>
+          </button>}
           {TIMEOUTS.map((s) => (
             <button key={s} type="button" className={item} onClick={() => run({ op: 'timeout', seconds: s }, t.modTimedOut || 'Timed out')} data-mod-timeout={s}>
               <Clock size={12} /> {fill(t.modTimeoutFor || 'Time out for {span}', { span: span(s, t) })}
@@ -143,9 +154,10 @@ export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps)
           <button type="button" className={`${item} text-rose-400`} onClick={() => run({ op: 'ban' }, t.modBanned || 'Banned', fill(t.modBanConfirm || 'Ban {name} from the channel?', { name: chat.user }))} data-mod-ban>
             <Ban size={12} /> {t.modBan || 'Ban'}
           </button>
-          <button type="button" className={item} onClick={() => run({ op: 'unban' }, t.modUnbanned || 'Unbanned')} data-mod-unban>
+          {!onYoutube && <button type="button" className={item} onClick={() => run({ op: 'unban' }, t.modUnbanned || 'Unbanned')} data-mod-unban>
             <Undo2 size={12} /> {t.modUnban || 'Unban or end the timeout'}
-          </button>
+          </button>}
+          {onYoutube && yt && <p className="px-3 py-1.5 text-[10px] text-zinc-500 leading-snug border-t border-zinc-800" data-mod-units>{fill(t.modYoutubeUnits, { n: yt.ban, d: yt.delete, left: yt.left.toLocaleString() })}</p>}
           </>)}
           </>)}
           {said && <p className="px-3 py-1.5 text-[10px] text-zinc-400 border-t border-zinc-800" data-mod-said>{said}</p>}
@@ -155,8 +167,34 @@ export const MessageModMenu = ({ chat, ask, saveQuote, warnings, t }: MenuProps)
   );
 };
 
+/** The YouTube bans made here, each to be lifted. Nothing at all while there are none. */
+const BansHere = ({ ask, t }: { ask: ModAsk; t: any }) => {
+  const [list, setList] = useState<{ userId: string; name: string; at: number }[]>([]);
+  const [said, setSaid] = useState('');
+  useEffect(() => { ask({ platform: 'youtube', op: 'list' }).then((r) => setList(r?.list || [])).catch(() => {}); }, [ask]);
+  const lift = async (userId: string) => {
+    setSaid('');
+    try { setList((await ask({ platform: 'youtube', op: 'unban', userId }))?.list || []); setSaid(t.modUnbanned || 'Unbanned'); } catch (err: any) { setSaid(refusalWords(t, err) || String(err?.message || err)); }
+  };
+  if (!list.length && !said) return null;
+  return (
+    <div className="border-t border-zinc-800 py-1" data-mod-bans>
+      <p className="px-3 py-1 text-[9px] font-black uppercase tracking-widest text-zinc-500">{t.modBansHere}</p>
+      <div className="max-h-40 overflow-y-auto">
+        {list.map((x) => (
+          <div key={x.userId} className="flex items-center gap-2 px-3 py-1 text-[11px] font-bold text-zinc-300" data-mod-ban-here={x.userId}>
+            <span className="flex-1 min-w-0 truncate" title={x.userId}>{x.name || x.userId}</span>
+            <button type="button" onClick={() => lift(x.userId)} className="shrink-0 rounded-md px-2 py-1 [@media(hover:none)]:py-2.5 text-[10px] font-bold text-zinc-300 hover:bg-white/10" data-mod-lift>{t.modUnbanOnly}</button>
+          </div>
+        ))}
+      </div>
+      {said && <p className="px-3 py-1 text-[10px] text-zinc-400" data-mod-bans-said>{said}</p>}
+    </div>
+  );
+};
+
 /** The chat's modes, switched from the dock. Read from Twitch when opened, as Twitch's own screens change them too. */
-export const ChatModes = ({ ask, t, inline = false }: { ask: ModAsk; t: any; inline?: boolean }) => {
+export const ChatModes = ({ ask, t, inline = false, panic, askPanic }: { ask: ModAsk; t: any; inline?: boolean; panic?: PanicState | null; askPanic?: PanicAsk }) => {
   const [open, setOpen] = useState(inline);
   const [modes, setModes] = useState<any>(null);
   const [said, setSaid] = useState('');
@@ -193,6 +231,7 @@ export const ChatModes = ({ ask, t, inline = false }: { ask: ModAsk; t: any; inl
       )}
       {open && (
         <div className={inline ? 'py-1' : 'absolute right-0 bottom-full mb-2 z-50 w-60 rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl overflow-hidden py-1'}>
+          {askPanic && <div className="px-3 py-2"><PanicButton panic={panic} ask={askPanic} className="w-full" t={t} /></div>}
           <p className="px-3 py-1 text-[9px] font-black uppercase tracking-widest text-zinc-500">{t.chatModes || 'Chat modes'}</p>
           {!modes ? (
             <p className="px-3 py-2 text-[11px] text-zinc-500">{said || t.modsLoading || 'Loading…'}</p>
@@ -205,6 +244,7 @@ export const ChatModes = ({ ask, t, inline = false }: { ask: ModAsk; t: any; inl
             </>
           )}
           {modes && said && <p className="px-3 py-1.5 text-[10px] text-zinc-400 border-t border-zinc-800">{said}</p>}
+          <BansHere ask={ask} t={t} />
         </div>
       )}
     </div>

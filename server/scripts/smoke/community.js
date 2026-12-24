@@ -1066,6 +1066,11 @@ test('linking by a code in chat has its own command; two accounts of one platfor
   assert.deepEqual(L.blocked, { error: 'not_accepted' });
   assert.deepEqual([L.cancelled[0].status, L.cancelled[1]], [200, { code: null, who: null, link: false }]);
 });
+test('Twitch and Discord always ask which account first, so whoever is on the wrong one can change it', () => {
+  const leave = read('../community/page/page.js').match(/function leaveFor[\s\S]*?\n\}/)[0];
+  assert.ok(leave.includes("way === 'twitch' ? { force_verify: 'true' } : { prompt: 'consent' }"));
+});
+
 test('a viewer\'s badges come from what is already kept: the step reached, and how far the next is', () => {
   const B = signs.badges;
   assert.deepEqual(B.first.streams, { what: 'streams', n: 5, got: 5, step: 1, of: 6, next: 10 });

@@ -168,10 +168,39 @@ async function award(chat) {
     }));
   }
 
-  await grantRewards(uid, nextLevel, chat);
+  await grantRewards(uid, nextLevel, chat, user.level || 0);
 }
 
-async function grantRewards(uid, level, chat) {
+/**
+ * The roles somebody's level has earned already, for the ones they do not
+ * hold: on linking a Discord account to levels earned elsewhere, and on
+ * joining the server again. Nothing is asked of Discord when nothing is due.
+ */
+export async function giveRewards(uid) {
+  const level = users.get()[uid]?.level || 0;
+  const due = (cfg.get().roleRewards || []).filter((r) => r.roleId && Number(r.level) >= 1 && Number(r.level) <= level);
+  const guildId = discord.getSettings().guildId;
+  if (!cfg.get().enabled || !due.length || !guildId) return 0;
+  let given = 0;
+  for (const key of accountsOf(uid).filter((k) => k.startsWith('discord:'))) {
+    const id = key.slice('discord:'.length);
+    let member = null;
+    try {
+      member = await discord.request('GET', `/guilds/${guildId}/members/${id}`);
+    } catch (err) {
+      if (err.status !== 404) log.warn(`could not look up ${id} for their level roles: ${err.message}`);
+      continue;
+    }
+    for (const r of due) {
+      if (member?.roles?.includes(r.roleId)) continue;
+      try { await discord.addRole(guildId, id, r.roleId); given += 1; } catch (err) { log.warn(`could not grant role: ${err.message}`); }
+    }
+  }
+  if (given) log.info(`${users.get()[uid]?.username || uid}: ${given} level role(s) they had earned`);
+  return given;
+}
+
+async function grantRewards(uid, level, chat, before = level - 1) {
   const c = cfg.get();
   const discordKey = Object.keys(accounts.get()).find(
     (k) => k.startsWith('discord:') && accounts.get()[k] === uid,
@@ -179,8 +208,9 @@ async function grantRewards(uid, level, chat) {
   const discordId = discordKey ? discordKey.split(':')[1] : null;
   const guildId = chat.raw?.guildId || discord.getSettings().guildId;
 
-  const reward = (c.roleRewards || []).find((r) => Number(r.level) === level);
-  if (reward && discordId && guildId) {
+  // Several levels at once — a big XP rate, points joined from another account — earn the roles in between too.
+  const rewards = (c.roleRewards || []).filter((r) => r.roleId && Number(r.level) > before && Number(r.level) <= level);
+  for (const reward of discordId && guildId ? rewards : []) {
     try {
       await discord.addRole(guildId, discordId, reward.roleId);
       log.info(`granted role ${reward.roleName || reward.roleId} to ${chat.user}`);
@@ -331,6 +361,7 @@ export function link(primary, secondary) {
 
   accounts.update((prev) => { prev[secondaryKey] = primaryUid; return prev; });
   log.info(`linked ${secondaryKey} -> ${primary.platform}:${primary.id}`);
+  giveRewards(primaryUid).catch((err) => log.warn(`level roles failed: ${err.message}`));
   return primaryUid;
 }
 

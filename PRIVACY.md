@@ -42,6 +42,11 @@ records) and `assets/` (the pictures, sounds and fonts you upload) — and in
   - quotes: what somebody said and you or your moderators chose to keep, with
     their name and who saved it, until you delete it;
   - who was warned in your Twitch chat, why and by whom, for the days you set;
+  - the mod log: the last 200 bans, timeouts and kicks on Twitch, in Discord and
+    on TikTok, with who did it and why where the platform says; the same is
+    written in the Discord channel you choose for it, if you choose one;
+  - with the chat filter on, the last 60 messages it took down and who wrote
+    them, in memory only: gone when the app restarts, and never in a backup;
   - from Discord, members' ids, names and roles, where role menus, role
     sync, welcome messages or the call overlay need them.
 - **Your streams:** when each one ran, and its chapters and highlights.
@@ -83,12 +88,22 @@ Only what a feature you turn on needs, sent straight to that service:
   title, giving a role, playing a song. When a viewer types
   !followage, Twitch is asked since when they, or the person they name, follow
   your channel; the answer is said in chat and not kept. While you are live, Twitch
-  is asked when your next ads are. Warning somebody in chat sends Twitch who and
+  is asked when your next ads are. The stream schedule and days off you write here go to
+  Twitch, which shows them to anybody. Warning somebody in chat sends Twitch who and
   why; SimonSays keeps their name and the reasons for as many days as you set (30 at
-  first, 90 at most), so your moderators know it is not the first. The channel point rewards you make here, and
+  first, 90 at most), so your moderators know it is not the first. The chat filter, once on, asks Twitch,
+  YouTube or Discord to delete the message, or to time its writer out. The channel point rewards you make here, and
   what viewers redeemed and still waits, stay on Twitch: SimonSays shows them
   without saving a copy. A song request sends Spotify the
   words typed, never who typed them.
+- **Your own Google Drive**, once you connect it for copies: one file with your
+  setup, your uploads and what is listed above about your viewers and streams,
+  without the sign-ins and keys of your accounts, the recent chat and events,
+  who signs in, or what moderators did. SimonSays can see only the files it put
+  there, keeps as many as you choose and removes the older ones. Disconnecting
+  leaves the copies in your Drive, for you to delete. What you typed into your
+  actions goes with them: Discord webhook addresses, and any key in a web request step. The same file goes to a
+  folder, if you choose one, and that stays between your own devices.
 - **TikTok LIVE**, through Euler Stream (eulerstream.com), the signing
   service the TikTok connection relies on. It sees which TikTok LIVE is being
   connected to.
@@ -96,6 +111,12 @@ Only what a feature you turn on needs, sent straight to that service:
   the @handle you typed.
 - **VDO.Ninja**, if you use remote players: the players' video goes through
   it, and the server asks it whether each seat is live.
+- **StreamElements and Streamlabs**, if you connect them for tips: your token
+  for each, to be told of the tips you get. **Ko-fi** is sent nothing: it sends
+  each tip to your community page's address. Of a tip, SimonSays keeps the name,
+  the amount and the message; the e-mail, the postal address of a shop order and
+  the payment's number that come with it are never saved. One marked private is
+  shown without its name or message.
 - **Google Gemini**, only if you choose Gemini as the text-to-speech voice:
   the text to be spoken.
 - **jsDelivr**, for the emoji pictures on welcome cards, asked for by the
@@ -122,6 +143,10 @@ uses the access you grant to:
   Chats, Super Stickers and memberships;
 - post messages in your chat, and time out or ban viewers, when your commands
   and actions ask for it;
+- delete a message, time out or ban its sender, or lift a ban made here, when
+  you or a moderator press for it in the chat dock (it keeps the banned
+  channel's name and id with YouTube's id for the ban, up to 300, to be able to
+  lift it);
 - change your stream's title and category, when you ask for it.
 
 What it keeps of that is listed above, under what it keeps about your

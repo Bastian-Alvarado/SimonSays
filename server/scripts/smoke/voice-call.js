@@ -119,9 +119,10 @@ test('a dropped Discord connection stops everybody glowing, and keeps the call f
   assert.equal(justAfterDrop, beforeDrop, 'the call was thrown away before the session could resume');
   const src = read('../platforms/discord-voice.js');
   assert.ok(src.includes("bus.on('discord:closed', () => {\n    speaking.clear();") || src.includes("bus.on('discord:closed', () => {\r\n    speaking.clear();"));
-  assert.ok(src.includes('staleTimer = setTimeout(() => { present.clear(); publish(); }, STALE_MS);'));
+  // Out of sight after a minute, but not forgotten: a resumed session only tells what changed.
+  assert.ok(src.includes('staleTimer = setTimeout(() => { staleTimer = null; stale = true; publish(); }, STALE_MS);'));
   const gateway = read('../platforms/discord.js');
-  assert.equal(gateway.split("bus.emit('discord:closed');").length - 1, 2, 'the gateway does not say when it drops');
+  assert.equal(gateway.split("bus.emit('discord:closed');").length - 1, 3, 'the gateway does not say when it drops');
   assert.ok(gateway.includes("bus.emit('discord:resumed');"));
 });
 
@@ -137,7 +138,7 @@ test('the call\'s statuses and every upload refusal have words in both languages
   assert.ok(bothLanguages('uploading'), '"Uploading…" was never translated');
   // The upload's code reaches the screen, and every upload button looks its words up.
   assert.ok(read('../../web/hooks/useStreamSystem.ts').includes('if (body?.code) err.code = body.code;'));
-  for (const f of ['VoicePicturesEditor.tsx', 'ImageLayerPanel.tsx', 'OmnibarLogoPanel.tsx', 'PngtuberLayerPanel.tsx', 'FontUploadButton.tsx', 'views/DockActionsView.tsx']) {
+  for (const f of ['VoicePicturesEditor.tsx', 'ImageLayerPanel.tsx', 'OmnibarLogoPanel.tsx', 'PngtuberLayerPanel.tsx', 'FontUploadButton.tsx', 'DeckEditing.tsx']) {
     assert.ok(read(`../../web/components/${f}`).includes('refusalWords(t, err)'), `${f} shows an upload refusal in English`);
   }
 });

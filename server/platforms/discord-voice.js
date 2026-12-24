@@ -78,6 +78,8 @@ let publishTimer = null;
 let retryTimer = null;
 let emptyTimer = null;
 let staleTimer = null;
+/** The gateway has been gone too long to say who is in the call. Kept in `present` all the same: a resumed session only tells what changed. */
+let stale = false;
 
 /** How long a call stays empty before the bot takes it as over and leaves. */
 export const EMPTY_GRACE_MS = 2 * 60 * 1000;
@@ -154,7 +156,8 @@ function lookUp(userId) {
   asked.add(userId);
   discord.request('GET', `/guilds/${guild}/members/${userId}`)
     .then((member) => { remember(userId, member, guild); publish(); })
-    .catch((err) => log.debug(`could not look up ${userId}: ${err.message}`));
+    // Asked again the next time they turn up, rather than nameless until a restart.
+    .catch((err) => { asked.delete(userId); log.debug(`could not look up ${userId}: ${err.message}`); });
 }
 
 /*
@@ -256,6 +259,7 @@ const isHuman = (v) => v.userId !== botIdNow() && !people.get(v.userId)?.bot;
 
 /** The call being shown: wherever the followed person is, or the chosen channel. */
 function channelNow() {
+  if (stale) return '';
   const s = settings?.get() ?? DEFAULT_SETTINGS;
   if (s.follow?.id) return present.get(s.follow.id)?.channelId || '';
   return s.channelId || '';
@@ -303,7 +307,7 @@ export function getState() {
       };
     });
   // Who is in any call on the server, to choose somebody to follow.
-  const inVoice = [...present.values()].filter(isHuman).map((v) => ({
+  const inVoice = (stale ? [] : [...present.values()]).filter(isHuman).map((v) => ({
     id: v.userId, name: people.get(v.userId)?.name || v.userId, channelId: v.channelId,
   }));
   return {
@@ -670,6 +674,13 @@ export function setVoice(patch) {
   return getState();
 }
 
+/** The gateway is back. */
+function fresh() {
+  clearTimeout(staleTimer);
+  staleTimer = null;
+  stale = false;
+}
+
 export function initDiscordVoice() {
   settings = collection('discord_voice', DEFAULT_SETTINGS);
   bus.on('discord:guild_create', onGuildCreate);
@@ -679,22 +690,24 @@ export function initDiscordVoice() {
   bus.on('discord:voice_effect', onVoiceEffect);
   // A fresh gateway session drops the old call with it: join again once it is up.
   bus.on('discord:ready', () => {
-    clearTimeout(staleTimer);
+    fresh();
     hangUp();
     setTimeout(checkCall, 1000);
   });
-  bus.on('discord:resumed', () => clearTimeout(staleTimer));
+  // Picked up where it was: what changed meanwhile has been told, and a join put off while the bot was away can go.
+  bus.on('discord:resumed', () => { fresh(); publish(); checkCall(); });
   /*
     The gateway dropped. Nobody can be known to be talking, so nobody stays
     lit. Who is in the call is kept, since a resumed session only replays what
-    changed; if the bot is still gone after a minute, it is forgotten rather
-    than left on stream as a picture of how things were.
+    changed; if the bot is still gone after a minute, it is no longer shown
+    rather than left on stream as a picture of how things were. Every failed
+    try to reconnect says so again: the minute counts from the first.
   */
   bus.on('discord:closed', () => {
     speaking.clear();
     publish();
-    clearTimeout(staleTimer);
-    staleTimer = setTimeout(() => { present.clear(); publish(); }, STALE_MS);
+    if (staleTimer || stale) return;
+    staleTimer = setTimeout(() => { staleTimer = null; stale = true; publish(); }, STALE_MS);
   });
 }
 

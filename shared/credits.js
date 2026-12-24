@@ -13,6 +13,7 @@ export const CREDIT_PARTS = [
   { id: 'gifts', heading: 'Subs regaladas' },
   { id: 'cheers', heading: 'Bits' },
   { id: 'superchats', heading: 'Super Chats' },
+  { id: 'tips', heading: 'Propinas' },
   { id: 'tiktok', heading: 'Regalos de TikTok' },
   { id: 'raids', heading: 'Raids' },
   { id: 'follows', heading: 'Follows' },

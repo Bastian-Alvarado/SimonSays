@@ -108,16 +108,31 @@ export function profileOf(uid) {
 const fmt = (n) => Number(n || 0).toLocaleString('es-MX');
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
+/** The card's words: Spanish wherever everybody sees it, English for somebody who alone does and reads it (discord.langOf). */
+const WORDS = {
+  es: {
+    gifted: ['sub regalada', 'subs regaladas'], members: ['membresía', 'membresías'], tiktok: ['regalo de TikTok', 'regalos de TikTok'], wins: ['sorteo ganado', 'sorteos ganados'],
+    dates: 'es-MX', since: (d) => `desde el ${d}`, place: (r) => `#${r.rank} de ${fmt(r.total)}`,
+    level: 'Nivel', streams: 'Directos', streak: 'Racha', best: 'máx.', messages: 'Mensajes', nobody: 'Todavía no tienes perfil.',
+  },
+  en: {
+    gifted: ['gifted sub', 'gifted subs'], members: ['membership', 'memberships'], tiktok: ['TikTok gift', 'TikTok gifts'], wins: ['giveaway won', 'giveaways won'],
+    dates: 'en-US', since: (d) => `since ${d}`, place: (r) => `#${r.rank} of ${fmt(r.total)}`,
+    level: 'Level', streams: 'Streams', streak: 'Streak', best: 'best', messages: 'Messages', nobody: 'You have no profile yet.',
+  },
+};
+
 /** What they gave, only what there is: "1,200 bits · 2 subs · 5 regalos de TikTok". */
-export function supportLine(s = {}) {
+export function supportLine(s = {}, lang = 'es') {
+  const w = WORDS[lang];
   const money = Object.entries(s.superChat || {}).map(([cur, v]) => `${cur}${fmt(v)}`).join(' + ');
   return [
     s.bits && `${fmt(s.bits)} bits`,
     s.subs && plural(s.subs, 'sub', 'subs'),
-    s.gifted && plural(s.gifted, 'sub regalada', 'subs regaladas'),
-    s.members && plural(s.members, 'membresía', 'membresías'),
+    s.gifted && plural(s.gifted, ...w.gifted),
+    s.members && plural(s.members, ...w.members),
     money && `Super Chats ${money}`,
-    s.tiktokGifts && plural(s.tiktokGifts, 'regalo de TikTok', 'regalos de TikTok'),
+    s.tiktokGifts && plural(s.tiktokGifts, ...w.tiktok),
   ].filter(Boolean).join(' · ');
 }
 
@@ -149,13 +164,14 @@ function stat(label, value, accent) {
 }
 
 /** The profile as a picture, 900 × 360. */
-export async function renderProfile(p, cfg = getProfile()) {
+export async function renderProfile(p, cfg = getProfile(), lang = 'es') {
+  const w = WORDS[lang];
   const accent = cfg.accent;
   const avatar = p.avatar ? await pictureData(p.avatar) : null;
   // A server emoji cannot be drawn as words: the name stands in for it.
   const unit = p.pointsEmoji && !/^<a?:/.test(p.pointsEmoji) ? p.pointsEmoji : p.pointsName;
-  const since = p.since ? new Date(p.since).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  const extra = [supportLine(p.support), p.wins ? plural(p.wins, 'sorteo ganado', 'sorteos ganados') : '', since ? `desde el ${since}` : ''].filter(Boolean).join(' · ');
+  const since = p.since ? new Date(p.since).toLocaleDateString(w.dates, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const extra = [supportLine(p.support, lang), p.wins ? plural(p.wins, ...w.wins) : '', since ? w.since(since) : ''].filter(Boolean).join(' · ');
   const fonts = await cardFonts();
   // A name made only of things nothing here can draw: one of their other accounts' names, then.
   const named = await readyTexts([p.name, ...p.accounts.map((a) => a.name)], fonts);
@@ -173,11 +189,11 @@ export async function renderProfile(p, cfg = getProfile()) {
     el('div', { display: 'flex', flexDirection: 'column', width: 900 - 64 - 192 - 32, gap: 12 }, [
       el('div', { display: 'flex', alignItems: 'baseline', gap: 14 }, [
         text(fit.style, fit.text),
-        p.rank ? text({ fontSize: 20, fontWeight: 700, color: '#a1a1aa' }, `#${p.rank.rank} de ${fmt(p.rank.total)}`) : null,
+        p.rank ? text({ fontSize: 20, fontWeight: 700, color: '#a1a1aa' }, w.place(p.rank)) : null,
       ].filter(Boolean)),
       el('div', { display: 'flex', flexDirection: 'column', gap: 6 }, [
         el('div', { display: 'flex', justifyContent: 'space-between', fontSize: 16, color: '#d4d4d8', fontWeight: 600 }, [
-          text({}, `Nivel ${p.level}`),
+          text({}, `${w.level} ${p.level}`),
           text({ color: '#a1a1aa' }, `${fmt(p.xp)} / ${fmt(p.nextXp)} XP`),
         ]),
         el('div', { display: 'flex', height: 14, borderRadius: 9999, backgroundColor: '#27272a', width: '100%' }, [
@@ -186,9 +202,9 @@ export async function renderProfile(p, cfg = getProfile()) {
       ]),
       el('div', { display: 'flex', gap: 10 }, [
         stat(p.pointsName, `${fmt(p.points)} ${unit && unit !== p.pointsName ? unit : ''}`.trim(), '#fbbf24'),
-        stat('Directos', fmt(p.streams)),
-        stat('Racha', p.bestStreak > p.streak ? `${p.streak} (máx. ${p.bestStreak})` : fmt(p.streak)),
-        stat('Mensajes', fmt(p.messages)),
+        stat(w.streams, fmt(p.streams)),
+        stat(w.streak, p.bestStreak > p.streak ? `${p.streak} (${w.best} ${p.bestStreak})` : fmt(p.streak)),
+        stat(w.messages, fmt(p.messages)),
       ]),
       el('div', { display: 'flex', gap: 8, flexWrap: 'wrap' }, p.accounts.slice(0, 6).map((a, i) => el('div', {
         display: 'flex', padding: '4px 12px', borderRadius: 9999, fontSize: 15, fontWeight: 700,
@@ -247,17 +263,21 @@ async function onChat(chat) {
   await send(p ? profileLine(p) : `${named ? saidName(named) : chat.user} todavía no tiene perfil.`);
 }
 
-/** The shop's "Mi perfil" button: their profile, as a picture only they see. */
-async function onInteraction(i) {
-  if (i?.data?.custom_id !== 'profile:me') return;
+/** Their profile, as a picture only they see: the shop's "Mi perfil" button, and /perfil (slash-commands.js). */
+export async function answerPrivately(i) {
   const member = i.member?.user || i.user;
   if (!member?.id) return;
+  // Drawn first, it would miss Discord's three seconds on a phone.
+  const answer = await discord.answerSoon(i);
   const uid = leveling.personFor('discord', member.id, i.member?.nick || member.global_name || member.username);
   const p = profileOf(uid);
+  const lang = discord.langOf(i);
+  // The channel's own accounts, and somebody taken out of the levels, have none.
+  if (!p) { await answer(WORDS[lang].nobody); return; }
   const form = new FormData();
-  form.append('payload_json', JSON.stringify({ type: 4, data: { flags: 64, attachments: [{ id: 0, filename: 'perfil.png' }] } }));
-  form.append('files[0]', new Blob([await renderProfile(p)], { type: 'image/png' }), 'perfil.png');
-  await discord.request('POST', `/interactions/${i.id}/${i.token}/callback`, { body: form, isMultipart: true });
+  form.append('payload_json', JSON.stringify({ attachments: [{ id: 0, filename: 'perfil.png' }] }));
+  form.append('files[0]', new Blob([await renderProfile(p, getProfile(), lang)], { type: 'image/png' }), 'perfil.png');
+  await answer(form, true);
 }
 
 /**
@@ -292,7 +312,8 @@ export function initProfileCard() {
   const answer = (c) => { onChat(c).catch((err) => log.debug(`profile answer failed: ${err.message}`)); };
   bus.on(EVENTS.CHAT, answer);
   bus.on('discord:message_elsewhere', answer);
+  const onInteraction = async (i) => { if (i?.data?.custom_id === 'profile:me') await answerPrivately(i); };
   bus.on('discord:interaction', (i) => { onInteraction(i).catch((err) => log.warn(`profile button: ${err.message}`)); });
 }
 
-export const _test = { onChat, onInteraction };
+export const _test = { onChat, onInteraction: answerPrivately };

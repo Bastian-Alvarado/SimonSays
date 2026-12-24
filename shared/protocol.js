@@ -45,6 +45,8 @@ export const C2S = {
   PLAN_SAVED: 'plan_saved',
   PEOPLE: 'people',
   SET_LAYOUTS: 'set_layouts',
+  /** Drafts of layouts: { op: 'mode', on } | { op: 'keep', profile, drafts } | { op: 'publish', profile, ids } (server/engine/layout-drafts.js). */
+  LAYOUT_DRAFTS: 'layout_drafts',
   SET_CHAT_DOCK_SETTINGS: 'set_chat_dock_settings',
   PROFILE_SWITCH: 'profile_switch',
   PROFILE_CREATE: 'profile_create',
@@ -69,6 +71,15 @@ export const C2S = {
   DISCORD_PAGES: 'discord_pages',
   MIC: 'mic',
   TWITCH_EXTRAS: 'twitch_extras',
+  STREAM_GUARD: 'stream_guard',
+  /** The chat filter: { op: 'settings', settings } | { op: 'permit', name } | { op: 'check', text } | { op: 'clear' } (server/engine/chat-protection.js). */
+  CHAT_PROTECTION: 'chat_protection',
+  /** The panic button: { op: 'start' | 'stop' | 'toggle' | 'seen' } (server/engine/panic.js). */
+  PANIC: 'panic',
+  /** The dock's sound faders: { op: 'watch', on } | { op: 'volume', name, db } | { op: 'mute', name, muted } | { op: 'hide', name, hidden } (server/engine/mixer.js). */
+  MIXER: 'mixer',
+  /** Tips from Ko-fi, StreamElements and Streamlabs (server/engine/tips.js). */
+  TIPS: 'tips',
   /** Channel point rewards: { op: 'list' } | { op: 'save', reward } | { op: 'delete', id } | { op: 'settle', ids, done } (server/engine/twitch-rewards.js). */
   TWITCH_REWARDS: 'twitch_rewards',
   SET_VOICE: 'set_voice',
@@ -93,6 +104,10 @@ export const C2S = {
   STREAMS: 'streams',
   /** Private go-live messages: { op: 'settings', settings } | { op: 'post', channelId } | { op: 'test' } (server/engine/live-dms.js). */
   LIVE_DMS: 'live_dms',
+  /** /perfil, /puntos and /tienda in Discord: { op: 'settings', settings: { enabled } } | { op: 'retry' } (server/engine/slash-commands.js). */
+  SLASH_COMMANDS: 'slash_commands',
+  /** Everything set up for Discord held against the server as it is; it only looks (server/engine/discord-check.js). */
+  DISCORD_CHECK: 'discord_check',
   /** Remote players: { op: 'set' | 'setup' | 'invite' | 'kick' | 'swap' | 'mute' | 'reload', … } (server/engine/remote-players.js). */
   REMOTE_PLAYERS: 'remote_players',
   /** Updates from GitHub: { op: 'check' | 'apply' } (server/engine/updater.js). */
@@ -105,6 +120,8 @@ export const C2S = {
   COMMUNITY: 'community',
   // Automatic backups of the data folder: the list, one now, one put back (engine/auto-backups.js).
   BACKUPS: 'backups',
+  // Copies kept somewhere else: a folder, Google Drive, another computer (engine/away-backup.js).
+  AWAY_BACKUP: 'away_backup',
   /** A saved profile, to look at without switching: { group, id } → { id, live, data: { layouts, omnibar, … } } (server/engine/profiles.js peekProfile). */
   PROFILE_PEEK: 'profile_peek',
   /** Sign-in, the streamer's only: { op: 'get' } | { op: 'enable', on } | { op: 'new-key', which: 'pageKey' | 'ownerKey' } (server/api/auth.js). */
@@ -200,6 +217,8 @@ export const S2C = {
   TAGS: 'tags',
   /** Live counters (viewers, likes) published for OBS text sources. */
   STATS: 'stats',
+  /** OBS's sound sources and how loud they are, only to who has the faders open: { state } | { one } | { levels }. */
+  MIXER: 'mixer',
   /** Remove messages deleted upstream. Payload: { platform, msgIds, userIds } */
   CHAT_DELETE: 'chat_delete',
   /** Late-resolved profile pictures, applied to messages already on screen. */

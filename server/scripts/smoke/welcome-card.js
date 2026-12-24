@@ -517,6 +517,12 @@ bus.emit('discord:member_ban', { guild_id: 'g1', user: { id: '7171717171', usern
 bus.emit('discord:member_leave', { guild_id: 'g1', user: { id: '7171717171', username: 'troll' } });
 bus.emit('discord:member_leave', { guild_id: 'g1', user: { id: '8181818181', username: 'leaver' } });
 await new Promise((r) => setTimeout(r, 3500));
+// A welcome that is only a direct message: no channel chosen.
+const before = asked.length;
+welcome.setGreetings({ ...welcome.getGreetings(), welcome: { enabled: true, channelId: '', messages: [], dm: { enabled: true, messages: ['Hola {username}'] } } });
+bus.emit('discord:member_join', { guild_id: 'g1', user: { id: '4343434343', username: 'solo' }, roles: [] });
+await new Promise((r) => setTimeout(r, 1500));
+const alone = asked.slice(before).filter((a) => a.method === 'POST');
 config.discord.botToken = realToken;
 globalThis.fetch = realFetch4;
 welcome.setGreetings({ welcome: { enabled: false }, goodbye: { enabled: false }, boost: { enabled: false }, ban: { enabled: false } });
@@ -530,6 +536,11 @@ test('a welcome carries its buttons, and the newcomer gets a direct message of t
   // The server's name comes from a read cached a minute, which an earlier test's stand-in left blank.
   assert.ok(dm?.body.content.startsWith('Bienvenido a ') && dm.body.content.endsWith(', nuevo'), dm?.body.content);
   assert.deepEqual(dm.body.components[0].components.map((c) => c.style), [5], 'the DM carries a role button, or not the link');
+});
+
+test('a welcome with only a direct message sends it, with no channel chosen', () => {
+  assert.deepEqual(alone.map((a) => a.path), ['/users/@me/channels', '/channels/dm9/messages']);
+  assert.equal(alone[1].body.content, 'Hola solo');
 });
 
 test('a fresh boost is thanked once, with the server\'s boost count; an old one is not', () => {

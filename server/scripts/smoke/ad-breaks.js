@@ -207,7 +207,7 @@ test('ads are wired: the moments, the dock button, the backup, the login, and a 
   const login = read('../../web/hooks/useStreamSystem.ts');
   for (const scope of ['channel:read:ads', 'channel:manage:ads', 'channel:edit:commercial', 'channel:manage:redemptions']) assert.ok(login.includes(`'${scope}'`), `the login does not ask for ${scope}`);
   const ws = read('../api/ws.js');
-  assert.ok(/\[C2S\.TWITCH_EXTRAS\]: \['ads_run'\]/.test(ws));
+  assert.ok(/\[C2S\.TWITCH_EXTRAS\]: \['ads_run',/.test(ws));
   assert.ok(read('../platforms/twitch.js').includes("'channel.ad_break.begin'"));
   assert.ok(read('../../web/components/CanvasStage.tsx').includes("case 'adbreak':"));
 });

@@ -209,10 +209,16 @@ function bearer(req) {
   whole app.
 */
 export function originAllowed(req) {
-  const origin = req?.headers?.origin;
-  if (!origin) return true;
+  if (!req?.headers?.origin) return true;
   // With sign-in off there is nothing a borrowed sign-in would add, and a page pointed elsewhere with ?server= must still connect.
   if (!isEnabled()) return true;
+  return fromThisAddress(req);
+}
+
+/** The same, sign-in on or off: for what another website must never get by asking this address from the streamer's browser. */
+export function fromThisAddress(req) {
+  const origin = req?.headers?.origin;
+  if (!origin) return true;
   let o;
   try { o = new URL(origin); } catch { return false; }
   const host = String(req.headers.host || '').toLowerCase();

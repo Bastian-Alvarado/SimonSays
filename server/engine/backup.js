@@ -86,6 +86,8 @@ export const MANIFEST = [
   // The overlay arrangements. Somebody who has spent an afternoon placing
   // layers should not have to do it again on another machine.
   { name: 'layouts' },
+  // And what was changed in them and not put on stream yet (engine/layout-drafts.js).
+  { name: 'layout_drafts' },
   // The saved configurations themselves. Leaving these behind would export
   // only whichever profile happened to be live.
   { name: 'profiles' },
@@ -117,7 +119,9 @@ export const MANIFEST = [
   // How giveaways are told and posted; the giveaway itself is tonight's.
   { name: 'giveaway_settings' }, { name: 'pngtuber_mic' },
   // Shoutouts for raiders and where clips are posted.
-  { name: 'twitch_extras' }, { name: 'ad_breaks' },
+  { name: 'twitch_extras' }, { name: 'ad_breaks' }, { name: 'stream_guard' }, { name: 'mixer' },
+  // Tips: which services, and what has come in for the goal. Not the keys.
+  { name: 'tips_settings' }, { name: 'tips_total' },
   { name: 'welcome_goodbye' },
   { name: 'role_mappings' },
   // Roles for showing up: so many streams, a streak, platforms, messages.
@@ -141,6 +145,8 @@ export const MANIFEST = [
   { name: 'highlights' },
   // Who asked to be told privately when the stream starts, and where they watch.
   { name: 'live_dms' },
+  // Whether the bot has slash commands, and the ones it put in the server (engine/slash-commands.js).
+  { name: 'discord_slash' },
   // Which Discord channels feed the Questions dock.
   { name: 'discord_questions' },
   // The game requests board: what people asked for, their votes, what was played.
@@ -151,6 +157,8 @@ export const MANIFEST = [
   { name: 'speech_settings' },
   // Who was warned in chat, and what a warning too many does (engine/chat-warnings.js).
   { name: 'chat_warnings' },
+  // What the chat filter catches and what the panic button does.
+  { name: 'chat_protection' },
   // Where the mod log goes, and what it said.
   { name: 'moderation' },
   { name: 'stream_sessions' },
@@ -175,7 +183,10 @@ export const MANIFEST = [
  *   discord_cache, role_activity_log — rebuilt from the source at runtime
  *   spotify_tokens              — nothing but secrets
  *   youtube_tokens              — the same
+ *   tips_keys                   — the same: Ko-fi's, StreamElements' and Streamlabs'
  *   youtube_usage               — today's count of YouTube's allowance, by this app
+ *   youtube_bans                — the ids YouTube gave for bans made here, to
+ *                                 lift them: that channel's, not configuration
  *   stream_credits              — who did what in tonight's stream, for its
  *                                 end credits
  *   points_heist                — who is in the heist going on, given back their
@@ -210,6 +221,8 @@ export const MANIFEST = [
  *                                 done: this install's own, not configuration
  *   community_settings          — the community page's port and address, and
  *                                 whether it is open: this computer's own
+ *   away_backup, drive_tokens   — where copies of this install go (away-backup.js),
+ *                                 and the Google Drive sign-in: this install's own
  *   community_sessions          — who is signed in on that page: this
  *                                 install's own, and worth nothing elsewhere
  *   community_badges            — which achievements chat was told of: worked
@@ -217,7 +230,7 @@ export const MANIFEST = [
  *   avatar_cache                — the small copies of TikTok profile pictures
  *                                 (avatar-cache.js): rebuilt by themselves
  */
-export const EXCLUDED = ['updates', 'event_history', 'recent_chat', 'viewer_events', 'discord_cache', 'role_activity_log', 'spotify_tokens', 'youtube_tokens', 'xp_data', 'twitch_rewards', 'questions', 'poll', 'poll_history', 'event_totals', 'role_sync', 'pixel_avatar_versions', 'youtube_usage', 'points_heist', 'stream_credits', 'stream_tally', 'stream_live', 'giveaway', 'repeat_fired', 'later_steps', 'banner_text', 'community_settings', 'community_sessions', 'community_badges', 'song_requests', 'auth_settings', 'auth_secrets', 'auth_sessions', 'auth_tokens', 'mod_activity', 'surfaces_seen', 'first_run', 'avatar_cache'];
+export const EXCLUDED = ['updates', 'event_history', 'recent_chat', 'viewer_events', 'discord_cache', 'role_activity_log', 'spotify_tokens', 'youtube_tokens', 'tips_keys', 'xp_data', 'twitch_rewards', 'questions', 'poll', 'poll_history', 'event_totals', 'role_sync', 'pixel_avatar_versions', 'youtube_usage', 'youtube_bans', 'points_heist', 'stream_credits', 'stream_tally', 'stream_live', 'giveaway', 'repeat_fired', 'later_steps', 'banner_text', 'community_settings', 'community_sessions', 'away_backup', 'drive_tokens', 'community_badges', 'song_requests', 'auth_settings', 'auth_secrets', 'auth_sessions', 'auth_tokens', 'mod_activity', 'panic', 'surfaces_seen', 'first_run', 'avatar_cache'];
 
 /** Everything needed to stand this install up somewhere else. */
 export function buildBundle() {

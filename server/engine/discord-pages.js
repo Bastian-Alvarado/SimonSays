@@ -480,7 +480,8 @@ export async function refreshLive(now = Date.now()) {
   let edited = 0;
   for (const page of pages()) {
     const before = page.posted;
-    if (!page.live || !before?.ids?.length || now - (lastLive.get(page.id) || 0) < LIVE_AT_MOST_MS) continue;
+    // One whose message was taken down in Discord waits to be posted again, rather than being asked after every minute.
+    if (!page.live || !before?.ids?.length || before.gone || now - (lastLive.get(page.id) || 0) < LIVE_AT_MOST_MS) continue;
     if (before.style !== page.style) continue;
     // Names only, first: pictures are read only if a message with some must go again. Drawn banners are found, not drawn again.
     let shown;
@@ -502,6 +503,7 @@ export async function refreshLive(now = Date.now()) {
       putPage({ ...find(page.id), posted: { ...before, rendered } });
       edited += changed.length;
     } catch (err) {
+      if (gone(err)) putPage({ ...find(page.id), posted: { ...before, gone: true } });
       log.warn(`could not bring "${page.name}" up to date: ${err.message}`);
     }
   }

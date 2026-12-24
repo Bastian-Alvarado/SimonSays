@@ -7,9 +7,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionStep, ActionStepType, Command, StreamAction, ThemeConfig, TriggerCategory, TriggerType, SingleCondition } from '../../types';
 import { Button } from '../Button';
-import { Copy, GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Hash, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, MessageSquareQuote, Shield, Tv } from 'lucide-react';
+import { Copy, Siren, GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Hash, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, MessageSquareQuote, Shield, Tv } from 'lucide-react';
 import { EmojiPicker } from '../EmojiPicker';
 import { VariablePicker } from '../VariablePicker';
+import { SongRepliesFields } from '../SongRepliesFields';
 import { CounterPicker, counterName, type CounterDef } from '../CounterLayer';
 import { SpotifyIcon } from '../SpotifyPlayer';
 
@@ -60,6 +61,7 @@ const triggerTint = (category?: string) => (
   category === 'twitch' ? 'bg-[#9146FF]'
     : category === 'youtube' ? 'bg-[#FF0000]'
     : category === 'tiktok' ? 'bg-[#ff0050]'
+    : category === 'tips' ? 'bg-amber-600'
       : category === 'spotify' ? 'bg-[#1DB954]'
         : category === 'obs' ? 'bg-zinc-700'
           : category === 'discord' ? 'bg-[#5865F2]'
@@ -72,6 +74,7 @@ const TriggerGlyph = ({ category, size }: { category?: string; size: number }) =
   category === 'twitch' ? <TwitchIcon size={size} />
     : category === 'youtube' ? <YouTubeIcon size={size} />
     : category === 'tiktok' ? <TikTokIcon size={size} />
+    : category === 'tips' ? <Coins size={size} />
       : category === 'spotify' ? <SpotifyIcon size={size} />
         : category === 'obs' ? <Monitor size={size} />
           : category === 'discord' ? <DiscordIcon size={size} />
@@ -131,7 +134,7 @@ const overlayStep = (type: string) => OVERLAY_STEPS.find((s) => s.type === type)
 const isOverlayStep = (type: string) => type === 'omnibar_set' || type === 'text_layer_set' || type === 'goal_change' || type === 'deaths_change' || type === 'timer_control' || type === 'countdown_control' || type === 'layout_switch' || type === 'remote_on_screen' || type === 'question_add' || type.startsWith('players_') || type.startsWith('poll_') || type.startsWith('run_') || type.startsWith('plan_');
 
 /** A layout as the text layer step needs it: its name, and its text layers — and the scene type it fills. */
-type LayoutRef = { id: string; name?: string; sceneType?: string; layers?: { uid: string; type: string; config?: { text?: string; expressions?: { name: string; idle?: string; talking?: string }[] } }[] };
+type LayoutRef = { id: string; name?: string; sceneType?: string; layers?: { uid: string; type: string; name?: string; config?: { text?: string; expressions?: { name: string; idle?: string; talking?: string }[] } }[] };
 
 /** A scene type, as the layout step and trigger name one (server/engine/scene-types.js). */
 type SceneTypeRef = { id: string; name: string };
@@ -820,6 +823,21 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                      </div>
                  )}
                  <p className="text-[9px] text-zinc-500 leading-relaxed">{t.stepPlaySoundHint || 'Plays on the overlay in OBS that shows your alerts, so the stream hears it, or on the dock when no overlay is open. It does not wait for alerts or hold them up.'}</p>
+             </>
+         ));
+     }
+
+     // The panic button (server/engine/panic.js).
+     if (step.type === 'chat_panic') {
+         return plainCard(Siren, t.stepPanic, 'bg-red-600 text-white', (
+             <>
+                 <label className={fieldLabel}>{t.stepSpeechDo || 'What to do'}</label>
+                 <select value={step.config.panicOp || 'start'} onChange={(e) => updateActionStepConfig(step.id, 'panicOp', e.target.value)} className={fieldInput} data-step-field="panicOp">
+                     <option value="start">{t.stepPanicStart}</option>
+                     <option value="stop">{t.stepPanicStop}</option>
+                     <option value="toggle">{t.stepPanicToggle}</option>
+                 </select>
+                 <p className="text-[9px] text-zinc-500 leading-relaxed">{t.stepPanicHint}</p>
              </>
          ));
      }
@@ -1613,8 +1631,9 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
             {run?.kind === 'text-layer' && (() => {
                 const layout = (layouts || []).find((l) => l.id === step.config.layoutId);
                 const texts = (layout?.layers || []).filter((l) => l.type === 'text');
-                // Layers have no names, so each is known by what it says now.
+                // By its name, if it was given one, or by what it says now.
                 const describe = (l: any, n: number) => {
+                    if (l.name) return l.name;
                     const words = String(l.config?.text || '').replace(/\s+/g, ' ').trim();
                     return words ? (words.length > 48 ? `${words.slice(0, 48)}…` : words) : `${t.textLayerEmpty || 'Empty text layer'} ${n + 1}`;
                 };
@@ -1979,6 +1998,7 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                                     <button onClick={() => updateActionStepConfig(step.id, 'spotifyUri', '{input}')} className="px-2 bg-zinc-800 rounded-xl text-[10px] text-zinc-400 hover:text-white" title={t.uiUseInputVariable || 'Use Input Variable'}>{`{input}`}</button>
                                 </div>
                                 <p className="text-[9px] text-zinc-600 mt-1">{t.uiSpotifyAccepts || 'Takes a Spotify link or URI, or {input}: what they typed in chat.'}</p>
+                                <SongRepliesFields replies={step.config.songReplies} onChange={(next) => updateActionStepConfig(step.id, 'songReplies', next)} t={t} />
                             </div>
                         )}
                     </div>
@@ -2359,6 +2379,10 @@ function triggerTypes(t: any) {
           { value: 'youtube_sub', label: t.triggerYoutubeMember || 'New member or milestone', icon: Star, color: 'text-emerald-400' },
           { value: 'youtube_sub_gift_bulk', label: t.triggerYoutubeGifts || 'Gifted memberships', icon: Gift, color: 'text-pink-400' },
       ],
+      // From Ko-fi, StreamElements or Streamlabs.
+      tips: [
+          { value: 'tip_cheer', label: t.triggerTip, icon: Coins, color: 'text-amber-400' },
+      ],
       // Somebody arriving: their first words this stream, and their first words ever, on any stream chat.
       chat: [
           { value: 'chat_message', label: t.triggerChatMessage || 'Somebody says something', icon: MessageSquareText, color: 'text-emerald-400' },
@@ -2639,6 +2663,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
       { value: 'twitch', label: t.triggerTwitch, icon: TwitchIcon, color: 'text-[#9146FF]' },
       { value: 'youtube', label: t.triggerYoutube || 'YouTube', icon: YouTubeIcon, color: 'text-[#FF0000]' },
       { value: 'tiktok', label: t.triggerTiktok, icon: TikTokIcon, color: 'text-[#ff0050]' },
+      { value: 'tips', label: t.triggerTips, icon: Coins, color: 'text-amber-400' },
       { value: 'chat', label: t.triggerChat || 'Chat', icon: MessageSquare, color: 'text-emerald-400' },
       { value: 'spotify', label: t.triggerSpotify, icon: SpotifyIcon, color: 'text-[#1DB954]' },
       { value: 'obs', label: t.triggerObs, icon: Monitor, color: 'text-zinc-400' },
@@ -2713,7 +2738,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                               colorClass={currentCategory.color}
                               activeDropdown={activeDropdown}
                               setActiveDropdown={setActiveDropdown}
-                              onSelect={(val) => updateTrigger(val as TriggerCategory, val === 'command' ? 'command_trigger' : val === 'twitch' ? 'twitch_follow' : val === 'youtube' ? 'youtube_cheer' : val === 'chat' ? 'chat_message' : val === 'tiktok' ? 'tiktok_follow' : val === 'spotify' ? 'spotify_track_change' : val === 'system' ? 'countdown_finished' : val === 'discord' ? 'discord_join' : 'obs_stream_started')}
+                              onSelect={(val) => updateTrigger(val as TriggerCategory, val === 'command' ? 'command_trigger' : val === 'twitch' ? 'twitch_follow' : val === 'youtube' ? 'youtube_cheer' : val === 'tips' ? 'tip_cheer' : val === 'chat' ? 'chat_message' : val === 'tiktok' ? 'tiktok_follow' : val === 'spotify' ? 'spotify_track_change' : val === 'system' ? 'countdown_finished' : val === 'discord' ? 'discord_join' : 'obs_stream_started')}
                           />
 
                           {currentCategory.value !== 'command' && (
@@ -2843,10 +2868,10 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                   <p className="text-[9px] text-zinc-600">{t.giftBombHint || 'Once per bundle, with {event.count} gifts. Each gift is still a sub of its own for the Sub trigger.'}</p>
                               </div>
                           )}
-                          {currentAction.trigger?.type === 'youtube_cheer' && (
+                          {(currentAction.trigger?.type === 'youtube_cheer' || currentAction.trigger?.type === 'tip_cheer') && (
                               <div className="space-y-1">
                                   <input type="number" min={0} placeholder={t.minSuperChat || 'At least this much, in its own currency (empty: any)'} value={currentAction.trigger.config.minValue || ''} onChange={(e) => updateTriggerConfig('minValue', e.target.value === '' ? '' : Number(e.target.value))} data-trigger-field="minValue" className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white outline-none" />
-                                  <p className="text-[9px] text-zinc-600">{t.superChatHint || '{event.amount} is the amount as YouTube shows it, {message} what they wrote.'}</p>
+                                  <p className="text-[9px] text-zinc-600">{currentAction.trigger.type === 'tip_cheer' ? t.tipTriggerHint : t.superChatHint || '{event.amount} is the amount as YouTube shows it, {message} what they wrote.'}</p>
                               </div>
                           )}
                           {currentAction.trigger?.type === 'youtube_sub' && (
@@ -3101,6 +3126,7 @@ export const ActionsView: React.FC<ActionsViewProps> = ({
                                     { label: t.twitchStepAds, onClick: () => addStep('twitch_ads'), icon: Tv },
                                     { label: t.twitchStepReward, onClick: () => addStep('twitch_reward'), icon: Ticket },
                                     { label: t.twitchStepModerate || 'Moderate', onClick: () => addStep('twitch_moderate'), icon: Shield },
+                                    { label: t.stepPanic, onClick: () => addStep('chat_panic'), icon: Siren },
                                     { label: t.twitchStepChatMode || 'Chat mode', onClick: () => addStep('twitch_chat_mode'), icon: Shield },
                                 ]}
                              />

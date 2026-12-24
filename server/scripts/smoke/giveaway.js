@@ -160,6 +160,7 @@ await wait(1200);
 const toldAfter = said.slice(saidBeforeDraw);
 const closedPatch = calls.find((c) => c.method === 'PATCH' && c.body?.components?.[0]?.components?.[0]?.disabled === true && /Cerrado/.test(c.body.embeds[0].description));
 const winnerPatch = calls.find((c) => c.method === 'PATCH' && /Ganador/.test(c.body?.embeds?.[0]?.description || ''));
+const calledByName = calls.filter((c) => c.method === 'POST' && c.body?.message_reference);
 const firstWinner = drawn.winners[0];
 const rerolled = giveaway.draw({ reroll: true, random: () => 0.99 });
 await wait(1200);
@@ -221,4 +222,23 @@ test('the giveaway is a layer, a condition, a step, a trigger and an alert; toni
   assert.ok(read('../../web/App.tsx').includes("{view === 'giveaway' && ("));
   assert.ok(typeof engine.store.giveaway === 'function');
   assert.ok(collection('giveaway', {}).get().mode === 'idle');
+});
+
+test('a winner from Discord is called by name in a reply, as Discord tells nobody about an edited post', () => {
+  assert.equal(firstWinner.platform, 'discord');
+  assert.equal(calledByName.length, 1);
+  assert.match(calledByName[0].body.content, /<@999000000000000001>/);
+  assert.deepEqual(calledByName[0].body.allowed_mentions, { users: ['999000000000000001'] });
+});
+
+// One person, one entry, whichever of their accounts they write from.
+await giveaway.control('open');
+const both = leveling.link({ platform: 'twitch', id: 'two-1', username: 'Doble' }, { platform: 'youtube', id: 'UCtwo-1' });
+const entries = [giveaway.enter({ platform: 'twitch', userId: 'two-1', name: 'Doble' }), giveaway.enter({ platform: 'youtube', userId: 'UCtwo-1', name: 'Doble YT' })];
+await giveaway.control('reset');
+
+test('somebody with two linked accounts enters a giveaway once', () => {
+  assert.ok(both);
+  assert.equal(entries[0].ok, true);
+  assert.equal(entries[1].why, 'already');
 });

@@ -53,12 +53,12 @@ const dockOff = engine.store.setChatDockSettings({ eventPlatforms: { youtube: fa
 engine.store.setChatDockSettings(dockBefore);
 
 test('YouTube events can show in the chat, and Discord has no switch that did nothing', () => {
-  assert.deepEqual(onStream.eventPlatforms, { twitch: true, youtube: true, tiktok: false }, 'YouTube is off unless asked for');
+  assert.deepEqual(onStream.eventPlatforms, { twitch: true, youtube: true, tiktok: false, tips: true }, 'YouTube is off unless asked for');
   assert.equal(dockOff.eventPlatforms.youtube, false, 'YouTube cannot be switched off');
   // Settings saved before YouTube was a choice never mention it, which has to read as on.
-  assert.ok(CONSTANTS.includes("export const CHAT_EVENT_PLATFORMS = ['twitch', 'youtube', 'tiktok'] as const;"));
+  assert.ok(CONSTANTS.includes("export const CHAT_EVENT_PLATFORMS = ['twitch', 'youtube', 'tiktok', 'tips'] as const;"));
   assert.ok(CONSTANTS.includes('prefs?.[platform] !== false'), 'a saved setting that never mentions YouTube hides it');
-  assert.ok(HOOK.includes('if (!chatEventsOn(eventPlatformsRef.current, ev?.platform)) return;'));
+  assert.ok(HOOK.includes('if (!chatEventsOn(eventPlatformsRef.current, chatEventSwitch(ev))) return;'));
   assert.ok(PARTS.includes('CHAT_EVENT_PLATFORMS.map(') && PARTS.includes('YouTubeIcon'), 'the settings have no YouTube switch');
   assert.ok(!PARTS.includes('DiscordIcon') && !DOCK_SCREEN.includes('DiscordIcon'), 'the Discord switch is still there');
   // A fifty-sub bomb is one line, not fifty-one.
@@ -77,7 +77,7 @@ test('every event line has words of its own, in both languages, and in Spanish o
   }
   assert.ok(ROW.includes('const words: any = onStream ? TRANSLATIONS.es : t;'), 'the stream takes this device\'s language');
   assert.ok(read('../../web/components/CanvasStage.tsx').includes('          onStream\n'), 'a chat layer does not know it is on stream');
-  assert.ok(APP.includes('onStream={false}'), 'the dock speaks the stream\'s language instead of this device\'s');
+  assert.ok(read('../../web/components/ChatLine.tsx').includes('onStream={false}'), 'the dock speaks the stream\'s language instead of this device\'s');
 });
 
 // ------------------------------------------------------- lines that fade
@@ -422,7 +422,7 @@ test('tapping a name in the dock opens who they are, with Reply doing what a tap
   const row = read('../../web/components/ChatMessageRow.tsx');
   assert.ok(row.includes('const tapName = () => (onName ? onName(chat) : onMention(chat.user));'), 'a name does not open the card where there is one');
   assert.equal(row.split('onClick={tapName}').length - 1, 4, 'a chat look still mentions on a tap instead of opening the card');
-  assert.ok(APP.includes('onName={setCardFor}') && APP.includes('{minimalBar} <HoldAwake /> {viewerCard}') && APP.includes("{view === 'assets' && viewerCard}"), 'the card is not on the dock and the Chat dock screen');
+  assert.ok(APP.includes('open: setCardFor,') && read('../../web/components/ChatLine.tsx').includes('onName={(of) => does.current.open(of)}') && APP.includes('{minimalBar} <HoldAwake /> {viewerCard}') && APP.includes("{view === 'assets' && viewerCard}"), 'the card is not on the dock and the Chat dock screen');
   assert.ok(APP.includes("ask={(payload) => (system.actions as any).profileCard('viewer', payload)}"));
   const card = read('../../web/components/ViewerCard.tsx');
   assert.ok(card.includes("onClick={() => { onMention(chat.user); onClose(); }} data-viewer-card-mention"), 'the card has no Reply');
@@ -445,7 +445,7 @@ test('the dock points out somebody arriving, beside their name, and the stream n
   assert.equal(row.split('{arrival}').length - 1, 2, 'the tag is not beside the name in both custom layouts');
   assert.ok(row.includes('data-chat="arrival" data-arrival={chat.arrival}'));
   assert.ok(row.includes("days < 60") && row.includes('Math.floor(days / 30)'), 'under two months it says days, past that months');
-  assert.ok(app.includes('          arrivals\n') || app.includes('          arrivals\r\n'), 'the dock does not ask for arrival tags');
+  assert.ok(/^ +arrivals\r?$/m.test(read('../../web/components/ChatLine.tsx')), 'the dock does not ask for arrival tags');
   assert.ok(!canvas.includes('arrivals'), 'the chat on stream shows arrival tags');
   assert.ok(DOCK_CHAT_CSS.includes('[data-chat="arrival"] {') && DOCK_CHAT_CSS.includes('[data-chat="arrival"][data-arrival="back"]'));
   assert.ok(minimal.includes('[data-chat="arrival"] {') && minimal.includes('[data-chat="arrival"][data-arrival="back"]'));

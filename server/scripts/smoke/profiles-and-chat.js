@@ -308,7 +308,7 @@ test('messages only expire on a surface that is on stream', () => {
   */
   const row = fs.readFileSync(new URL('../../web/components/ChatMessageRow.tsx', SCRIPT_URL), 'utf8');
   assert.ok(/autoHide = false/.test(row), 'expiry is no longer off unless a surface asks for it');
-  const app = fs.readFileSync(new URL('../../web/App.tsx', SCRIPT_URL), 'utf8');
+  const app = fs.readFileSync(new URL('../../web/components/ChatLine.tsx', SCRIPT_URL), 'utf8');
   assert.ok(app.includes('autoHide={false}'), 'the dock now expires messages too');
   const stage = fs.readFileSync(new URL('../../web/components/CanvasStage.tsx', SCRIPT_URL), 'utf8');
   const chatCase = stage.slice(stage.indexOf("case 'chat':"), stage.indexOf("case 'runcard':"));
@@ -432,7 +432,7 @@ test('the dock switches between panels, and the overlay has none', () => {
     'storage is read without a guard, so a dock that refuses it would draw nothing at all');
 
   /* A stored name nothing offers falls back rather than leaving the dock blank. */
-  assert.ok(app.includes("DOCK_TABS.some((x) => x.id === dockTab) ? dockTab : 'chat'"),
+  assert.ok(app.includes("PLACED.some((x) => x.id === dockTab) ? dockTab : PLACED[0].id"),
     'a stored panel that no longer exists would leave the dock showing nothing');
 });
 
@@ -573,7 +573,7 @@ test('the grid is laid out by cell, and a gap holds its place', () => {
     'the grid no longer builds a board of cells');
   assert.ok(grid.includes('if (at >= 0 && at < cells && !layout[at]) layout[at] = b;'),
     'a button is no longer put in the cell it owns');
-  assert.ok(grid.includes('{preview && ('),
+  assert.ok(grid.includes('{onCell ? (') && grid.includes(') : preview && ('),
     'an empty cell is drawn on the dock as well, or not drawn where it is needed');
   assert.ok(grid.includes('data-dock-empty="yes"'), 'an empty cell is not named');
 
@@ -598,7 +598,7 @@ test('a button is dropped into the cell you chose, and trades if it is taken', (
   assert.ok(grid.includes('arrange.over(cell)'),
     'the drop target is something other than the cell under the pointer');
   assert.ok(grid.includes('draggable={Boolean(arrange)}'), 'the grid cannot be dragged');
-  assert.ok(grid.includes('onClick={preview ? undefined : () => press(button)}'),
+  assert.ok(grid.includes('onClick={preview ? (onPick && (() => onPick(button))) : () => tap(button)}'),
     'a preview button fires its action again');
   assert.ok(grid.includes('const inert = preview && !arrange;'),
     'the preview is inert whether or not it can be arranged, so the drag is dead');
@@ -608,13 +608,14 @@ test('a button is dropped into the cell you chose, and trades if it is taken', (
     'nothing shows which cell the button would land in');
 
   const view = fs.readFileSync(new URL('../../web/components/views/DockActionsView.tsx', SCRIPT_URL), 'utf8');
-  assert.ok(view.includes('arrange={{ dragId, overCell, start: startDrag, over: dragOverCell, overPage: dragOverPage, drop: dropIt }}'),
+  const moving = fs.readFileSync(new URL('../../web/components/DeckEditing.tsx', SCRIPT_URL), 'utf8');
+  assert.ok(view.includes('arrange={arrange}'),
     'the screen does not hand the grid its arranging');
   /*
     Trading places is the only answer that moves nothing nobody touched:
     whatever was in the cell takes the one the button came from.
   */
-  assert.ok(view.includes('sitting && b.id === sitting.id ? { ...b, slot: held.slot }'),
+  assert.ok(moving.includes('sitting && b.id === sitting.id ? { ...b, slot: held.slot }'),
     'dropping on an occupied cell no longer trades places');
   /* A new button lands in the gap you can see rather than after everything. */
   assert.ok(view.includes('const firstFree = ()'), 'a new button does not take the first free cell');
@@ -627,7 +628,7 @@ test('nothing on the board moves until the button is let go', () => {
     gesture that had not finished yet rewriting the board behind the pointer.
     The cell under the pointer is only noted; the board changes on the drop.
   */
-  const view = fs.readFileSync(new URL('../../web/components/views/DockActionsView.tsx', SCRIPT_URL), 'utf8');
+  const view = fs.readFileSync(new URL('../../web/components/DeckEditing.tsx', SCRIPT_URL), 'utf8');
   const crossing = view.slice(view.indexOf('const dragOverCell'), view.indexOf('const clearDrag'));
   assert.ok(crossing.length > 40, 'the crossing handler has moved');
   assert.ok(!crossing.includes('setDockButtons'),
@@ -686,7 +687,7 @@ test('every built-in button names something the player can actually do', () => {
   const runsBuiltins = engineSrc.slice(engineSrc.indexOf('export async function runDockBuiltin'), engineSrc.indexOf('export async function runDockAction'));
   for (const b of DOCK_BUILTINS) {
     // A category this does not know is a button nothing here checks.
-    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam', 'speech', 'obs', 'quotes'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
+    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam', 'speech', 'obs', 'quotes', 'panic'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
     if (b.category === 'droidcam') {
       // What the phone's camera answers to: a toggle, a value, or one of the dock's own (platforms/droidcam.js control).
       const camSrc = fs.readFileSync(new URL('../platforms/droidcam.js', SCRIPT_URL), 'utf8');
@@ -703,6 +704,8 @@ test('every built-in button names something the player can actually do', () => {
       const speechSrc = fs.readFileSync(new URL('../engine/speech.js', SCRIPT_URL), 'utf8');
       assert.ok(runsBuiltins.includes("builtin.category === 'speech'") && speechSrc.includes(`case '${b.op}':`),
         `text-to-speech cannot do "${b.op}", which ${b.id} asks for`);
+    } else if (b.category === 'panic') {
+      assert.ok(runsBuiltins.includes("builtin.category === 'panic'") && b.op === 'toggle', `${b.id} does something the panic button cannot`);
     } else if (b.category === 'alerts') {
       const gate = fs.readFileSync(new URL('../engine/alert-gate.js', SCRIPT_URL), 'utf8');
       assert.ok(runsBuiltins.includes("builtin.category === 'alerts'") && gate.includes(`case '${b.op}':`),
@@ -880,7 +883,7 @@ test('volume is the one button that may be pressed again while it is working', (
     `the repeatable buttons are now ${JSON.stringify(repeatable)}`);
 
   const grid = fs.readFileSync(new URL('../../web/components/DockActionsGrid.tsx', SCRIPT_URL), 'utf8');
-  assert.ok(grid.includes("const repeatable = Boolean(dockBuiltin(button.builtin || '')?.repeatable);"),
+  assert.ok(grid.includes("const repeatable = Boolean(dockBuiltin(runs.builtin || '')?.repeatable);"),
     'the grid no longer asks whether a button may be pressed again');
   assert.ok(grid.includes("if (!repeatable && fired[button.id] === 'running') return;"),
     'every press is swallowed while one is in flight, or none of them are');
@@ -1157,7 +1160,7 @@ test('there is a way in, and it asks Google for what it needs', () => {
     'the login does not ask for offline access, so it would get no refresh token');
   assert.ok(login.includes("url.searchParams.set('prompt', 'consent');"),
     'the login does not force consent, so a second one would get no refresh token');
-  assert.ok(login.includes("url.searchParams.set('state', 'youtube');"),
+  assert.ok(login.includes("url.searchParams.set('state', state);") && hook.includes("youtube?.clientId, 'youtube',"),
     'nothing tells the callback which provider is returning');
 });
 

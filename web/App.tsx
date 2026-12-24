@@ -9,7 +9,7 @@ import {
   Wifi, WifiOff, LogOut, Send, Bot, User, Check, Eye, EyeOff, Ghost, Link as LinkIcon, Loader2, Copy, ExternalLink,
   HelpCircle, Info, AlertTriangle, List, ChevronDown, Shield, Trash2, Clock, MousePointerClick, DoorOpen, GripHorizontal, Trophy, Newspaper, Coins, History
 , Smile, LayoutGrid, Sword, Gem, Star, Video, Radio, Layers, Gamepad2, Palette, Users, BarChart3, Gift, Headphones, Megaphone, Mic, Music, Speech, Sparkles, Inbox, Cast, BookOpen, Tv, Globe2, Hash, MessageSquareQuote
-} from 'lucide-react';
+, SlidersHorizontal, Volume2, ShieldAlert } from 'lucide-react';
 import { specIndex, NavSections, StatusRow, NavSearch, SearchButton, ScreenTabs, PhoneBar, type NavSection, type SearchEntry } from './components/NavMenu';
 import { useReloadAfterUpdate } from './components/UpdatesPanel';
 import { FirstRun } from './components/FirstRun';
@@ -17,7 +17,9 @@ import { formatLayout } from '../shared/layout-formats.js';
 import { Button } from './components/Button';
 import { NotFoundPage } from './components/NotFoundPage';
 import { SignInPage } from './components/SignInPage';
-import { MessageModMenu, ChatModes, AutomodQueue } from './components/ModTools';
+import { ChatModes, AutomodQueue } from './components/ModTools';
+import { PanicBar } from './components/PanicBar';
+import { beginKeep, keepIfDue } from './keepCopy';
 import { ViewerCard } from './components/ViewerCard';
 import { pageLink, setLinkKey } from './page-link';
 
@@ -40,13 +42,20 @@ import { Stopwatch } from './components/Stopwatch';
 import { OmnibarBarPicker } from './components/OmnibarBarPicker';
 import { ProfileSwitcher } from './components/ProfileSwitcher';
 import { LinkNotice } from './components/LinkNotice';
+import { LinkCard, type ChatLink } from './components/LinkCard';
+import { DockDevice, type Device } from './components/DockDevice';
+import { DEVICE_KEY, cleanDevice, shownTabs, sizedChat } from '../shared/dock-device.js';
+import { useMentions } from './hooks/useMentions';
+import { DockNotice } from './components/DockNotice';
+import { GuardBar } from './components/StreamGuard';
+import { ChatLine, type LineActions } from './components/ChatLine';
 import { AppView, Command, StreamAction, ActionStep, ActionTrigger, TriggerCategory, TriggerType, ActionStepType, AlertConfig, ActiveAlert, AlertType, ChatMessage } from './types';
 import { THEMES, TRANSLATIONS, CHAT_THEMES, CHAT_RANKS } from './constants';
 import { liveLayout } from '../shared/live-layout.js';
 import { moveInTree } from '../shared/list-order.js';
 import { DEFAULT_CHAT_TRIGGER } from '../shared/chat-match.js';
 import { pngtuberFaceNames } from '../shared/avatar.js';
-import { parseMessageWithEmotes, getRgbValues, insertAtCursor } from './utils';
+import { parseMessageWithEmotes, getRgbValues, insertAtCursor, safeJSONParse } from './utils';
 
 // Import "The Brain"
 import { useStreamSystem } from './hooks/useStreamSystem';
@@ -54,6 +63,7 @@ import { useStreamSystem } from './hooks/useStreamSystem';
 // Import Views
 import { CommandEditorModal } from './components/CommandEditorModal';
 import { DockDeck } from './components/DockDeck';
+import { deckLive } from './deckLive';
 import { DockPlan } from './components/DockPlan';
 import { DockQuestions } from './components/DockQuestions';
 import { SongList } from './components/SongList';
@@ -76,6 +86,7 @@ const lastYoutubeMessageAt = (messages: any[]) => {
 import { SendToPicker } from './components/SendToPicker';
 import { refusalWords, fill } from './words';
 import { DockTabs, DockTab } from './components/DockTabs';
+import { DockMixer } from './components/DockMixer';
 import { ScreenControls, HoldAwake, isTouchScreen } from './components/ScreenControls';
 import { useSideways } from './hooks/useSideways';
 import { relinkFonts } from './hooks/useCustomFonts';
@@ -148,6 +159,7 @@ const PointsView = screen(() => import('./components/views/PointsView'), 'Points
 const StreamsView = screen(() => import('./components/views/StreamsView'), 'StreamsView');
 const RequestsView = screen(() => import('./components/views/RequestsView'), 'RequestsView');
 const SongRequestsView = screen(() => import('./components/views/SongRequestsView'), 'SongRequestsView');
+const ProtectionView = screen(() => import('./components/views/ProtectionView'), 'ProtectionView');
 const SpeechView = screen(() => import('./components/views/SpeechView'), 'SpeechView');
 const VoiceView = screen(() => import('./components/views/VoiceView'), 'VoiceView');
 const GoLiveView = screen(() => import('./components/views/GoLiveView'), 'GoLiveView');
@@ -238,6 +250,29 @@ export default function App() {
   const system = useStreamSystem();
   // After an update started here, the page reloads into the new version once the server is back as it.
   useReloadAfterUpdate((system.data as any).serverVersion || '', (system.data as any).updates || null);
+  /*
+    This computer keeping copies of everything in a folder of its own
+    (keepCopy.ts): looked at now and then while the streamer has the
+    dashboard open here. Not in OBS or a page it shows, and not while live.
+  */
+  const away = (system.data as any).awayBackup;
+  const keepNow = useRef({ every: 1, keep: 5, live: false });
+  keepNow.current = { every: away?.every || 1, keep: away?.keep || 5, live: Boolean((system.data as any).streamNow) };
+  const keepsHere = Boolean(away) && system.auth.me?.role !== 'mod' && !new URLSearchParams(window.location.search).get('mode');
+  useEffect(() => {
+    if (!keepsHere) return undefined;
+    const look = () => { keepIfDue({ ...keepNow.current, tell: system.actions.awayBackup }).catch(() => {}); };
+    beginKeep();
+    const first = setTimeout(look, 60_000);
+    const timer = setInterval(look, 10 * 60_000);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [keepsHere]);
+  // Back from connecting Google Drive: to the screen it was asked from.
+  useEffect(() => {
+    const back = () => setView('settings');
+    window.addEventListener('simonsays:drive', back);
+    return () => window.removeEventListener('simonsays:drive', back);
+  }, []);
   // A font added or taken away on the server: this page, OBS's included, links the font stylesheet again (hooks/useCustomFonts.ts).
   const fontsVersion = (system.data as any).fontsVersion;
   const seenFontsVersion = useRef<any>(null);
@@ -349,6 +384,7 @@ export default function App() {
     requests: t.requestsNav || 'Game requests',
     songs: t.songsNav || 'Song requests',
     speech: t.speechNav || 'Text-to-speech',
+    protection: t.protectionNav || 'Chat protection',
     events: t.eventsDock, 
     studio: t.commands, 
     actions: t.actions, 
@@ -541,6 +577,7 @@ export default function App() {
         random_choice: { weight: 1 },
         play_sound: { soundUrl: '', soundVolume: 1 },
         speech_control: { speechOp: 'skip' },
+        chat_panic: { panicOp: 'start' },
         quote: { quoteOp: 'show', quoteWhich: '{input}', quoteText: '{input}', quoteBy: '', quoteOnStream: true },
         twitch_start_raid: { raidOp: 'start', target: '{input}' },
         twitch_ads: { adOp: 'snooze', adSeconds: 60 },
@@ -644,7 +681,17 @@ export default function App() {
     refused outright in a browser source, so it is read behind a guard and a
     failure just means the dock opens on chat.
   */
+  // What this device alone chose for its dock: its tabs, the size of the words, mentions (components/DockDevice.tsx).
+  const [device, setDevice] = useState<Device>(() => cleanDevice(safeJSONParse(DEVICE_KEY, null)));
+  const [deviceOpen, setDeviceOpen] = useState(false);
+  const closeDevice = useCallback(() => setDeviceOpen(false), []);
+  const changeDevice = (patch: Partial<Device>) => setDevice((was) => {
+    const next: Device = cleanDevice({ ...was, ...patch });
+    try { localStorage.setItem(DEVICE_KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
+    return next;
+  });
   const [dockTab, setDockTabRaw] = useState<string>(() => {
+    if (device.first) return device.first;
     try { return localStorage.getItem('dock_tab') || 'chat'; } catch { return 'chat'; }
   });
   // A phone held sideways: the dock's tabs stand in a column at the left (see DockTabs).
@@ -762,8 +809,10 @@ export default function App() {
   const songs = (system.data as any).songRequests;
   const songsWaiting = (songs?.list || []).filter((r: any) => r.status !== 'playing' && !r.dropped).length;
   const songsInUse = Boolean((songs?.list || []).length || system.status.spotify === 'connected' || system.connections.spotifyClientId);
-  const DOCK_TABS: DockTab[] = [
-    { id: 'chat', label: t.chat || 'Chat', icon: MessageSquare },
+  const toDecide = ((system.data as any).automodHeld || []).length + ((system.data as any).channelRewards?.queue || []).length;
+  const ALL_TABS: DockTab[] = [
+    // What waits there to be decided, held by AutoMod or redeemed, counted (DOCK_TABS leaves it out while the chat is open).
+    { id: 'chat', label: t.chat || 'Chat', icon: MessageSquare, count: toDecide },
     { id: 'actions', label: t.dockTabActions || 'Actions', icon: Zap },
     // Where the stream has got to, and the two presses that move it.
     { id: 'plan', label: t.dockTabPlan || 'Plan', icon: ListOrdered },
@@ -773,8 +822,24 @@ export default function App() {
     { id: 'events', label: t.dockTabEvents || 'Events', icon: List },
     // The songs viewers asked for, once Spotify is set up; the number is how many are to play.
     ...(songsInUse ? [{ id: 'songs', label: t.dockTabSongs || 'Songs', icon: Music, count: songsWaiting }] : []),
+    // OBS's faders, once OBS is set up. The streamer's: a moderator's hand on the sound is not asked for.
+    ...(!system.auth.isMod && (system.status.obs === 'connected' || system.connections.obsLastConnectedAt) ? [{ id: 'sound', label: t.dockTabSound || 'Sound', icon: Volume2 }] : []),
   ];
-  const panel = DOCK_TABS.some((x) => x.id === dockTab) ? dockTab : 'chat';
+  // What is on, for the deck's buttons to show.
+  const deck = deckLive(system.data, system.spotify?.state?.track);
+  // And what its pencil changes it with.
+  const deckEdit = {
+    setDockButtons: system.actions.setDockButtons,
+    counters: system.data.counterList,
+    pixelAvatars: (system.data as any).pixelAvatars || [],
+    listAssets: system.actions.listAssets,
+    uploadAsset: system.actions.uploadAsset,
+  };
+  // Only what this device shows, in its order.
+  const PLACED: DockTab[] = mode === 'dock' ? shownTabs(ALL_TABS, device) : ALL_TABS;
+  const panel = PLACED.some((x) => x.id === dockTab) ? dockTab : PLACED[0].id;
+  // Beside the very boxes it counts, no count.
+  const DOCK_TABS = PLACED.map((x) => (x.id === 'chat' && panel === 'chat' ? { ...x, count: 0 } : x));
   /*
     What each of the dock's other panels draws, by its tab: the tab on the right, and
     the panel under the stream beside it (DockBelow), are the same thing; under the
@@ -786,6 +851,8 @@ export default function App() {
       <DockDeck
         grid={system.data.dockGrid}
         remember="dock_page_tab"
+        live={deck}
+        edit={deckEdit}
         fitted={under}
         buttons={system.data.dockButtons}
         streamActions={system.data.streamActions}
@@ -809,6 +876,7 @@ export default function App() {
       />
       );
       case 'songs': return <SongList compact state={songs} control={(system.actions as any).songRequests} t={t} />;
+      case 'sound': return <DockMixer linked={system.link.connected} request={(system.actions as any).mixer} t={t} />;
       case 'questions': return (
       <DockQuestions
         questions={(system.data as any).questions}
@@ -863,6 +931,14 @@ export default function App() {
       className={`${dockSideways ? 'w-9 h-9' : 'flex-none px-2 py-1'} shrink-0 rounded-md flex items-center justify-center transition-all ${watching ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800'}`}
     >
       <Tv size={dockSideways ? 16 : 11} />
+    </button>
+  );
+
+  // Upright only: sideways, the column of tabs is already as tall as a phone.
+  const deviceButton = (
+    <button type="button" onClick={() => setDeviceOpen(true)} title={t.dockDevice} aria-label={t.dockDevice} data-dock-device-open
+      className="flex-none px-2 py-1 shrink-0 rounded-md flex items-center justify-center transition-all text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800">
+      <SlidersHorizontal size={11} />
     </button>
   );
 
@@ -950,7 +1026,10 @@ export default function App() {
   */
   const [cardFor, setCardFor] = useState<ChatMessage | null>(null);
   const closeCard = useCallback(() => setCardFor(null), []);
-  const viewerCard = cardFor ? (
+  // A link from chat, looked at before it is opened.
+  const [linkFor, setLinkFor] = useState<ChatLink | null>(null);
+  const closeLink = useCallback(() => setLinkFor(null), []);
+  const viewerCard = linkFor ? <LinkCard link={linkFor} onClose={closeLink} t={t} /> : cardFor ? (
     <ViewerCard chat={cardFor} lines={system.data.chatMessages} ask={(payload) => (system.actions as any).profileCard('viewer', payload)}
       onMention={mentionUser} shoutout={(login: string) => system.actions.twitchExtras({ op: 'shoutout', target: login })}
       onClose={closeCard} language={system.settings.language} t={t} />
@@ -958,29 +1037,23 @@ export default function App() {
 
   // Chat rendering moved to <ChatMessageRow/> so surfaces other than App can
   // draw a message. Kept as a function because ChatDockView takes it as a prop.
-  const renderChatMessageHelper = (chat: ChatMessage, idx: number) => (
-    // With the moderation menu beside it, for a Twitch message (components/ModTools.tsx): the dock and the Chat dock screen only.
-    <div key={chat.id} className="group relative flex items-start gap-1" data-chat-line>
-      <div className="flex-1 min-w-0">
-        <ChatMessageRow
-          chat={chat}
-          idx={idx}
-          settings={system.settings}
-          t={t}
-          onMention={mentionUser}
-          onName={setCardFor}
-          // The dock: nothing expires, since a message disappearing out from under
-          // you while you read it would be a bug, and it speaks this device's language.
-          // The chat on stream is a layer, drawn by the canvas with its own settings.
-          autoHide={false}
-          onStream={false}
-          // Who is new, or back after a long time: said here, at the desk, and never on stream.
-          arrivals
-        />
-      </div>
-      <MessageModMenu chat={chat} ask={system.actions.twitchMod} warnings={(system.data as any).warnSettings} saveQuote={(quote) => (system.actions as any).quotes('add', quote)} t={t} />
-    </div>
+  // The newest of what a line can set off, for lines that are not drawn again for it (components/ChatLine.tsx).
+  const mentioned = useMentions(system.data.chatMessages, { names: chatFilter.you, isMod: Boolean(system.auth.isMod), mark: device.mention, sound: mode === 'dock' && device.sound });
+  const lineSettings = mode === 'dock' ? sizedChat(system.settings, device.text) : system.settings;
+  const lineDoes = useRef<LineActions>(null as any);
+  lineDoes.current = {
+    mention: mentionUser,
+    open: setCardFor,
+    link: setLinkFor,
+    moderate: system.actions.twitchMod,
+    quote: (quote) => (system.actions as any).quotes('add', quote),
+  };
+  // With the moderation menu beside it, for a Twitch message (components/ModTools.tsx): the dock and the Chat dock screen only.
+  const renderChatMessageHelper = (chat: ChatMessage) => (
+    <ChatLine key={chat.id} chat={chat} settings={lineSettings} mentioned={Boolean(mentioned?.has(chat.id))} warnings={(system.data as any).warnSettings} does={lineDoes} t={t} />
   );
+  // Whether anything is still on its way to being connected; if not, the dock says it is off rather than "Connecting…".
+  const chatWaiting = !system.link.connected || !system.link.loaded || (['twitch', 'youtube', 'tiktok', 'discord'] as const).some((k) => system.status[k] === 'connecting');
 
   
   /*
@@ -1022,13 +1095,20 @@ export default function App() {
       the screen where you set it could only ever fix one of them.
     */
     return (
-      <div className={`h-dvh bg-[#0a0a0a] font-sans ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`} data-dock-style={dockStyle} data-dock-page="deck">
+      <div className={`h-dvh bg-[#0a0a0a] font-sans flex flex-col ${dockSideways ? 'overflow-hidden p-2' : 'overflow-auto p-3'}`} data-dock-style={dockStyle} data-dock-page="deck">
         <style>{'body, html { background-color: #0a0a0a !important; background-image: none !important; }'}</style>
         {accentStyles}
         <HoldAwake />
+        <DockNotice connected={system.link.connected} dropped={dropped} className="shrink-0 mb-2" t={t} />
+        <PanicBar panic={(system.data as any).panic} ask={(system.actions as any).panic} className="shrink-0 mb-2" t={t} />
+        <GuardBar guard={(system.data as any).streamGuard} request={(system.actions as any).streamGuard} canHide={!system.auth.isMod} className="shrink-0 mb-2" t={t} />
+        {/* The notice takes room of its own, so it never covers a button. */}
+        <div className="flex-1 min-h-0">
         <DockDeck
           grid={system.data.dockGrid}
           remember="dock_page_deck"
+          live={deck}
+          edit={deckEdit}
           buttons={system.data.dockButtons}
           streamActions={system.data.streamActions}
           runDockAction={system.actions.runDockAction}
@@ -1038,6 +1118,7 @@ export default function App() {
           t={t}
           railExtras={<ScreenControls t={t} />}
         />
+        </div>
       </div>
     );
   }
@@ -1178,8 +1259,8 @@ export default function App() {
   */
   if (mode === 'overlay') return <style>{'body, html { background: transparent !important; }'}</style>;
 
-  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }} data-dock-style={dockStyle} data-dock-page="chat"> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar} <HoldAwake /> {viewerCard} {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker t={t} style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
-      {mode === 'dock' && <DockTabs tabs={DOCK_TABS} active={panel} onPick={setDockTab} vertical={dockSideways} footer={dockSideways ? <ScreenControls t={t} /> : null} extra={dockSideways ? watchButton : <>{watchButton}{isTouchScreen() && <ScreenControls t={t} row />}</>} extraWidth={isTouchScreen() ? 104 : 40} />}
+  if (mode === 'dock') { return ( <div className={`min-h-dvh font-sans ${system.settings.transparentBackground ? 'bg-transparent' : 'ss-dock'} overflow-hidden`} style={{ backgroundColor: system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor }} data-dock-style={dockStyle} data-dock-page="chat"> <style>{` body, html { background-color: ${system.settings.transparentBackground ? 'transparent' : system.settings.dockBackgroundColor} !important; ${system.settings.transparentBackground ? 'background-image: none !important;' : ''} height: 100%; overflow: hidden; } `}</style> {accentStyles}<div className={`${dockWide ? '' : `flex ${dockSideways ? 'flex-row gap-2' : 'flex-col'}`} h-dvh p-2 relative`} data-dock-layout={dockWide ? 'wide' : dockSideways ? 'sideways' : 'upright'}> {dockWide && <style>{DOCK_WIDE_CSS}</style>} {minimalBar} <HoldAwake /> {viewerCard} {deviceOpen && <DockDevice device={device} change={changeDevice} tabs={ALL_TABS} names={chatFilter} onClose={closeDevice} t={t} />} {pickerState && (<><div className="fixed inset-0 z-[9990] bg-transparent" onClick={() => setPickerState(null)} /><EmojiPicker t={t} style={{ top: pickerState.top, left: pickerState.left }} onSelect={(emoji: string) => setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))} onClose={() => setPickerState(null)} /></>)}
+      {mode === 'dock' && <DockTabs tabs={DOCK_TABS} active={panel} onPick={setDockTab} vertical={dockSideways} footer={dockSideways ? <ScreenControls t={t} /> : null} extra={dockSideways ? watchButton : <>{watchButton}{deviceButton}{isTouchScreen() && <ScreenControls t={t} row />}</>} extraWidth={isTouchScreen() ? 133 : 69} />}
       {mode === 'dock' && watching && (
         <DockPlayer channel={system.connections.twitchChannel} beside={dockSideways || dockWide} topRoom={dockWide ? 56 : 16} t={t}>
           {/* Beside the panels, the room under the picture: the stream's line, and another tab when it fits. */}
@@ -1189,7 +1270,7 @@ export default function App() {
       )}
       {/* The panels, in a column of their own: beside the tabs when the phone is sideways, under them otherwise. */}
       <div className="flex-1 min-w-0 min-h-0 flex flex-col" data-dock-window={panel === 'chat' ? '' : undefined}>
-      {panel === 'chat' && <div className="ss-winbar hidden"><MessageSquare size={14} /><span>CHAT.LOG // {t.ssAllPlatforms || 'All platforms'} チャット</span></div>} {/* No alerts here: the dock is chat. Alerts belong to the alerts page and the alerts layer on a layout. */} <div className="flex-1 min-h-0 flex relative" style={mode === 'dock' && panel !== 'chat' ? { display: 'none' } : undefined}><div className="flex-1 overflow-y-auto flex flex-col-reverse relative scroll-smooth" ref={chatScrollRef} onScroll={onChatScroll} style={{ gap: `${system.settings.messageGap}px` }}> {<ChatStyle settings={system.settings} />} {/* The placeholders are for somebody looking at the dock. On stream they were a caption nobody asked for, in English, and "Connecting…" took the place of the whole chat whenever the page loaded or the server restarted. */}{(mode === 'dock' && system.status.twitch === 'disconnected' && system.status.tiktok === 'disconnected' && system.status.discord === 'disconnected' && system.status.youtube !== 'connected') ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <div className="w-12 h-12 bg-zinc-800/50 rounded-full flex items-center justify-center mb-4 border border-zinc-700/50"> <WifiOff size={24} className="text-zinc-500" /> </div> <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">{t.connecting}</p> </div> ) : (mode === 'dock' && system.data.chatMessages.length === 0) ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <Loader2 className="w-8 h-8 text-current-accent animate-spin mb-4" /> <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">{t.noMessages}</p> </div> ) : chatFilter.shown.length === 0 && chatFilter.on ? <ChatFilterEmpty t={t} /> : ( chatFilter.shown.map((chat, idx) => renderChatMessageHelper(chat, idx)) )} </div> {mode === 'dock' && !chatPinned && (
+      {panel === 'chat' && <div className="ss-winbar hidden"><MessageSquare size={14} /><span>CHAT.LOG // {t.ssAllPlatforms || 'All platforms'} チャット</span></div>} {/* No alerts here: the dock is chat. Alerts belong to the alerts page and the alerts layer on a layout. */} <div className="flex-1 min-h-0 flex relative" style={mode === 'dock' && panel !== 'chat' ? { display: 'none' } : undefined}><div className="flex-1 overflow-y-auto flex flex-col-reverse relative scroll-smooth" ref={chatScrollRef} onScroll={onChatScroll} style={{ gap: `${system.settings.messageGap}px` }}> {<ChatStyle settings={system.settings} />} {/* The placeholders are for somebody looking at the dock. On stream they were a caption nobody asked for, in English, and "Connecting…" took the place of the whole chat whenever the page loaded or the server restarted. */}{(mode === 'dock' && system.status.twitch === 'disconnected' && system.status.tiktok === 'disconnected' && system.status.discord === 'disconnected' && system.status.youtube !== 'connected') ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <div className="w-12 h-12 bg-zinc-800/50 rounded-full flex items-center justify-center mb-4 border border-zinc-700/50"> <WifiOff size={24} className="text-zinc-500" /> </div> <p className="text-xs font-bold text-zinc-400 uppercase tracking-wider">{chatWaiting ? t.connecting : t.dockNothingOn}</p> </div> ) : (mode === 'dock' && system.data.chatMessages.length === 0) ? ( <div className="flex flex-col items-center justify-center h-full text-center p-4"> <MessageSquare className="w-8 h-8 text-zinc-600 mb-4" /> <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">{t.noMessages}</p> </div> ) : chatFilter.shown.length === 0 && chatFilter.on ? <ChatFilterEmpty t={t} /> : ( chatFilter.shown.map((chat) => renderChatMessageHelper(chat)) )} </div> {mode === 'dock' && !chatPinned && (
         <button onClick={jumpToNewest} className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-full bg-current-accent text-white text-[10px] font-black uppercase tracking-widest shadow-lg flex items-center gap-1.5 hover:brightness-110 transition-all">
           <ChevronDown size={12} />
           {/* Every line kept is new: the one they were reading is gone, and more may have come than the dock keeps. */}
@@ -1216,6 +1297,11 @@ export default function App() {
           {dockPanelBody('songs')}
         </div>
       )}
+      {mode === 'dock' && panel === 'sound' && (
+        <div className="flex-1 min-h-0 overflow-y-auto" data-dock="panel" data-dock-panel="sound">
+          {dockPanelBody('sound')}
+        </div>
+      )}
       {mode === 'dock' && panel === 'plan' && (
         <div className="flex-1 min-h-0 overflow-y-auto" data-dock="panel" data-dock-panel="plan">
           {dockPanelBody('plan')}
@@ -1223,11 +1309,17 @@ export default function App() {
       )}
       {/* On every tab, while something is being read: stopping it cannot wait for the right tab. */}
       {mode === 'dock' && <SpeechBar state={(system.data as any).speech} control={(system.actions as any).speech} t={t} />}
+      {/* On every tab: a dock that lost the server, or Twitch, looks just like a quiet chat. */}
+      {mode === 'dock' && <DockNotice connected={system.link.connected} dropped={dropped} t={t} />}
+      {/* Chat hidden and everything held: nobody should forget it is on, and the way out is here. */}
+      {mode === 'dock' && <PanicBar panic={(system.data as any).panic} ask={(system.actions as any).panic} t={t} />}
+      {/* What goes wrong with the stream itself: a muted microphone is worth more than any tab. */}
+      {mode === 'dock' && <GuardBar guard={(system.data as any).streamGuard} request={(system.actions as any).streamGuard} canHide={!system.auth.isMod} t={t} />}
       {/* Ads coming or running, on every tab too: putting them off is only possible before they start. */}
       {mode === 'dock' && <AdBar ads={(system.data as any).adBreaks} request={(system.actions as any).twitchExtras} t={t} />}
-      {mode === 'dock' && panel === 'chat' && ( <div className="relative mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <ChatFilterBar state={chatFilter} t={t} /> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="mb-2"><RedemptionQueue queue={(system.data as any).channelRewards?.queue || []} ask={(system.actions as any).twitchRewards} t={t} most={3} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatFilterButton state={chatFilter} t={t} /><ChatModes ask={system.actions.twitchMod} t={t} />
-          <button onClick={system.data.clearChat} title={t.clearChat} className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors"><Trash2 size={13} /></button>
-        </div> </div> {sendError && <p role="alert" data-dock="send-error" className="px-1 mb-1.5 text-[10px] font-bold leading-snug text-red-400">{sendError}</p>} <div className="flex gap-2 items-stretch"> <div className="flex-1 bg-zinc-900/50 rounded-xl border border-zinc-800 flex items-center px-4 pr-1 relative"> <SendBox boxRef={chatInputRef} value={messageInput} setValue={setMessageInput} onSend={handleSendMessage} from={sendSuggest} t={t} placeholder={chatSendable ? t.typeGlobal : t.connecting} disabled={!chatSendable} className="bg-transparent border-none outline-none w-full text-xs font-bold text-zinc-400 disabled:opacity-50 pr-8 py-3" /> <button onClick={handlePickerOpen} className="p-2 text-zinc-500 hover:text-white transition-colors" title={t.addEmoji || 'Add emoji'}> <Smile size={14} /> </button> </div> <Button onClick={handleSendMessage} icon={<Send size={16} />} className="font-extrabold px-4" disabled={!chatSendable || !messageInput.trim()}> <span className="hidden xs:inline">{t.send}</span> </Button> </div> </div> )} </div> </div> </div> ); }
+      {mode === 'dock' && panel === 'chat' && ( <div className="relative mt-2 pt-3 border-t border-white/10 flex flex-col" data-dock-footer> <ChatFilterBar state={chatFilter} t={t} /> <div className="mb-2"><AutomodQueue held={(system.data as any).automodHeld || []} ask={system.actions.twitchMod} t={t} /></div> <div className="mb-2"><RedemptionQueue queue={(system.data as any).channelRewards?.queue || []} ask={(system.actions as any).twitchRewards} t={t} most={3} /></div> <div className="flex items-center gap-2 px-1 mb-1.5"> <span className="text-[8px] font-black uppercase tracking-widest text-zinc-500 opacity-60">{t.sendingAs}:</span>{system.status.twitchBot === 'connected' ? ( <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800 shadow-sm"> <button onClick={() => system.settings.setSenderRole('main')} data-dock-sender="main" className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'main' ? 'bg-current-accent text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {chatT.mainAccount} </button> <button onClick={() => system.settings.setSenderRole('bot')} data-dock-sender="bot" className={`px-3 py-1 rounded-md text-[7px] font-black uppercase tracking-widest transition-all ${system.settings.senderRole === 'bot' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-500 hover:text-zinc-300'}`}> {t.botAccount} </button> </div> ) : ( <span className="text-[8px] font-black uppercase tracking-widest text-current-accent opacity-60"> {chatT.mainAccount} {chatTwitchUser?.display_name ? `(${chatTwitchUser.display_name})` : ''} </span> )} <SendToPicker value={(system.settings as any).sendTo} set={(system.settings as any).setSendTo} authorised={Boolean((system.connections as any).youtubeAuthorised)} live={Boolean((system.connections as any).youtubeLive)} unitsUsed={(system.data as any).stats?.youtubeUnitsUsed} t={t} /> <div className="ml-auto flex items-center gap-1"><ChatFilterButton state={chatFilter} t={t} /><ChatModes ask={system.actions.twitchMod} t={t} panic={(system.data as any).panic} askPanic={(system.actions as any).panic} />
+          <button onClick={system.data.clearChat} title={t.clearChat} data-dock-clear className="p-1.5 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors"><Trash2 size={13} /></button>
+        </div> </div> {sendError && <p role="alert" data-dock="send-error" className="px-1 mb-1.5 text-[10px] font-bold leading-snug text-red-400">{sendError}</p>} <div className="flex gap-2 items-stretch"> <div className="flex-1 bg-zinc-900/50 rounded-xl border border-zinc-800 flex items-center px-4 pr-1 relative"> <SendBox boxRef={chatInputRef} value={messageInput} setValue={setMessageInput} onSend={handleSendMessage} from={sendSuggest} t={t} placeholder={chatSendable ? t.typeGlobal : chatWaiting ? t.connecting : t.refuseTwitchOffline} disabled={!chatSendable} className="bg-transparent border-none outline-none w-full text-xs font-bold text-zinc-400 disabled:opacity-50 pr-8 py-3" /> <button onClick={handlePickerOpen} data-dock-emoji className="p-2 text-zinc-500 hover:text-white transition-colors" title={t.addEmoji || 'Add emoji'}> <Smile size={14} /> </button> </div> <Button onClick={handleSendMessage} icon={<Send size={16} />} className="font-extrabold px-4" disabled={!chatSendable || !messageInput.trim()}> <span className="hidden xs:inline">{t.send}</span> </Button> </div> </div> )} </div> </div> </div> ); }
 
   /**
    * The sidebar's markup — a plain function that is called, rather than a
@@ -1310,8 +1402,10 @@ export default function App() {
       { view: 'dock-actions', label: t.dockActions, icon: <LayoutGrid size={I} /> },
     ] },
     { id: 'setup', label: t.navSetup || 'Setup', items: [
-      { view: 'gallery', label: t.connections, icon: <Share2 size={I} />, dot: dropped.length ? 'alert' : undefined, hint: dropped.length ? fill(t.navDropped || '{names} dropped since it was on', { names: dropped.join(', ') }) : undefined },
-      { view: 'twitch', label: t.twitchNav || 'Twitch', icon: <TwitchIcon size={I} />, keywords: 'raid shoutout hype clips schedule ads anuncios rewards recompensas puntos canje warnings avisos advertencias' },
+      { view: 'gallery', label: t.connections, icon: <Share2 size={I} />, keywords: 'obs stream guard warnings mic muted disk avisos micrófono silencio disco', dot: dropped.length ? 'alert' : undefined, hint: dropped.length ? fill(t.navDropped || '{names} dropped since it was on', { names: dropped.join(', ') }) : undefined },
+      { view: 'twitch', label: t.twitchNav || 'Twitch', icon: <TwitchIcon size={I} />, keywords: 'raid shoutout hype clips schedule horario calendario vacation vacaciones ads anuncios rewards recompensas puntos canje warnings avisos advertencias' },
+      // The chat filter and the panic button (server/engine/chat-protection.js).
+      { view: 'protection', label: t.protectionNav || 'Chat protection', icon: <ShieldAlert size={I} />, keywords: 'spam filter links caps banned words panic hate raid filtro enlaces mayúsculas palabras prohibidas pánico botón emergencia permit', dot: (system.data as any).panic?.on ? 'alert' : undefined, hint: (system.data as any).panic?.on ? t.panicTitle : undefined },
       // Who has signed in as a moderator, and what they did: the streamer's own (server/api/ws.js MODERATORS).
       { view: 'moderators', label: t.moderatorsNav || 'Moderators', icon: <ShieldCheck size={I} />, keywords: 'mods moderadores sign in access sesión acceso log' },
       // Where the app has been and is going: every release, and the major updates planned.
@@ -1430,6 +1524,7 @@ export default function App() {
       <aside className={`ss-nav w-64 shrink-0 h-full min-h-0 border-r ${activeTheme.borderClass} ${activeTheme.id === 'light' ? 'bg-white' : 'bg-zinc-950/50'} hidden md:flex flex-col transition-colors duration-300`}> {renderSidebar()} </aside>
 
       <main ref={mainRef} className="flex-1 overflow-y-auto relative pt-0">
+        <PanicBar panic={(system.data as any).panic} ask={(system.actions as any).panic} className="mx-4 md:mx-8 mt-3" t={t} />
         {/*
           The bar is for phones only.
 
@@ -1528,6 +1623,9 @@ export default function App() {
                updatesAct={system.actions.updates}
                installAct={system.actions.install}
                backupsAct={system.actions.backups}
+               awayAct={system.actions.awayBackup}
+               driveLogin={system.youtube.driveLogin}
+               openConnections={() => goTo('gallery')}
                firstRunAct={system.actions.firstRun}
                openRoadmap={() => goTo('roadmap')}
                auth={system.auth}
@@ -1674,6 +1772,7 @@ export default function App() {
                settings={(system.data as any).twitchExtras}
                hype={(system.data as any).hypeTrain}
                schedule={(system.data as any).twitchSchedule}
+               searchCategories={system.actions.searchCategories}
                scopes={(system.data as any).twitchScopes}
                request={(system.actions as any).twitchExtras}
                ads={(system.data as any).adBreaks}
@@ -1939,6 +2038,7 @@ export default function App() {
                 setDockGrid={system.actions.setDockGrid}
                 runDockAction={system.actions.runDockAction}
                 stats={(system.data as any).stats}
+                live={deck}
                 listAssets={system.actions.listAssets}
                 uploadAsset={system.actions.uploadAsset}
                 activeTheme={activeTheme}
@@ -1964,6 +2064,8 @@ export default function App() {
 
            {view === 'gallery' && (
               <ConnectionsView
+                guard={{ settings: (system.data as any).guardSettings, layouts: system.data.layouts, types: (system.data as any).omnilayer?.types, request: (system.actions as any).streamGuard }}
+                tips={{ state: (system.data as any).tips, request: (system.actions as any).tips, openPage: () => setView('community-page'), lang: system.settings.language }}
                 droidcamSettings={(system.connections as any).droidcam}
                 droidcamProbe={(system.actions as any).droidcamProbe}
                 setDroidcamSettings={(system.actions as any).setDroidcamSettings}
@@ -2003,6 +2105,9 @@ export default function App() {
                 connectDiscord={system.actions.connectDiscord}
                 disconnectDiscord={system.actions.disconnectDiscord}
                 discordUser={system.connections.discordUser}
+                discordProblem={(system.connections as any).discordProblem}
+                discordCheck={(system.actions as any).discordCheck}
+                openView={(next) => goTo(next as AppView)}
                 
                 // Passed from useDiscord hook via useStreamSystem
                 guilds={system.connections.discordGuilds} 
@@ -2099,6 +2204,20 @@ export default function App() {
               />
            )}
 
+           {view === 'protection' && (
+              <ProtectionView
+                settings={(system.data as any).protection}
+                caught={(system.data as any).protectionCaught}
+                panic={(system.data as any).panic}
+                layouts={(system.data as any).layouts}
+                types={(system.data as any).omnilayer?.types}
+                isMod={Boolean(system.auth.isMod)}
+                ask={(system.actions as any).protection}
+                askPanic={(system.actions as any).panic}
+                t={t}
+              />
+           )}
+
            {view === 'speech' && (
               <SpeechView state={(system.data as any).speech} control={(system.actions as any).speech} t={t} />
            )}
@@ -2132,6 +2251,9 @@ export default function App() {
               <PointsView
                 settings={(system.data as any).pointsSettings}
                 control={(system.actions as any).points}
+                slash={(system.data as any).slashCommands}
+                slashControl={(system.actions as any).slashCommands}
+                clientId={system.connections.discordToken}
                 actions={(system.data.streamActions || []).map((a: any) => ({ id: a.id, name: a.name }))}
                 channels={system.connections.discordChannels || []}
                 emojis={system.connections.discordEmojis || []}
@@ -2233,7 +2355,7 @@ export default function App() {
                 youtubeStatus={system.status.youtube}
                 canSend={chatSendable || system.status.discord === 'connected'}
                 sendError={sendError}
-                modTools={{ held: (system.data as any).automodHeld || [], ask: system.actions.twitchMod }}
+                modTools={{ held: (system.data as any).automodHeld || [], ask: system.actions.twitchMod, panic: (system.data as any).panic, askPanic: (system.actions as any).panic }}
                 t={chatT}
               />
            )}

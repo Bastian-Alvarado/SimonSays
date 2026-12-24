@@ -85,6 +85,13 @@ const TYPE_GROUPS: { group: string; types: { type: AlertType; label: string; sam
     ],
   },
   {
+    // Ko-fi, StreamElements and Streamlabs (server/engine/tips.js).
+    group: 'Tips',
+    types: [
+      { type: 'tip_cheer', label: 'Tip', sample: '¡{user} envió una propina de {event.amount}!' },
+    ],
+  },
+  {
     group: 'TikTok',
     types: [
       { type: 'tiktok_follow', label: 'Follow', sample: '¡Gracias por seguir, {user}!' },
@@ -162,7 +169,7 @@ const FONTS = ['Montserrat', 'Inter', 'JetBrains Mono', 'Creepster', 'VT323', 'I
  */
 const CONDITION_FIELDS: { field: AlertCondition['field']; label: string; types: string[] }[] = [
   { field: 'bits', label: 'Bits', types: ['twitch_cheer', 'cheer'] },
-  { field: 'value', label: 'Money', types: ['youtube_cheer', 'cheer'] },
+  { field: 'value', label: 'Money', types: ['youtube_cheer', 'tip_cheer', 'cheer'] },
   { field: 'tier', label: 'Tier', types: ['twitch_sub', 'sub'] },
   { field: 'months', label: 'Months subbed', types: ['twitch_sub', 'youtube_sub', 'sub'] },
   { field: 'viewers', label: 'Viewers', types: ['twitch_raid', 'raid'] },

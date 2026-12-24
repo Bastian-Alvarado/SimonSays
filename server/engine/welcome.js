@@ -57,6 +57,9 @@ let greetings = null;
 
 export function initWelcome() {
   greetings = collection('welcome_goodbye', DEFAULT_GREETINGS);
+  // The count kept for a minute moves with who comes and goes, so two people arriving together are not both number 50.
+  bus.on('discord:member_join', (d) => countMoved(d, 1));
+  bus.on('discord:member_leave', (d) => countMoved(d, -1));
   bus.on('discord:member_join', onMemberJoin);
   bus.on('discord:member_join', (d) => { if (ours(d)) announce('discord_join', d).catch(() => {}); });
   bus.on('discord:member_leave', onMemberLeave);
@@ -242,6 +245,9 @@ export function greetingFor(cfg, user, arriving, withPicture = false, context = 
   once a minute.
 */
 let guildSeen = { at: 0, id: '', info: null };
+function countMoved(d, by) {
+  if (guildSeen.id === d?.guild_id && Number.isFinite(guildSeen.info?.count)) guildSeen.info.count += by;
+}
 async function guildInfo(guildId, fresh = false) {
   if (!fresh && guildSeen.id === guildId && Date.now() - guildSeen.at < 60000) return guildSeen.info;
   try {
@@ -378,6 +384,13 @@ export function greetingButtonRows(buttons, { linksOnly = false } = {}) {
   return rows;
 }
 
+/** The words and the picture one greeting is made of, for its post and for a direct message. */
+async function madeFor(cfg, user, guildId, { member = null, givenRoles = [], fresh = false } = {}) {
+  const context = await contextFor(guildId, fresh);
+  const person = await personFor(cfg.image, user, member, guildId, givenRoles);
+  return { context, person, picture: await pictureFor(cfg, person, user, context) };
+}
+
 /**
  * Post one kind of greeting about somebody: the line, the embed, the card,
  * the buttons and the reaction. Answers what was posted — the message, and
@@ -387,9 +400,7 @@ export function greetingButtonRows(buttons, { linksOnly = false } = {}) {
  */
 async function post(kind, cfg, user, guildId, { arriving, member = null, givenRoles = [], fresh = false }) {
   if (!cfg.channelId) return null;
-  const context = await contextFor(guildId, fresh);
-  const person = await personFor(cfg.image, user, member, guildId, givenRoles);
-  const picture = await pictureFor(cfg, person, user, context);
+  const { context, person, picture } = await madeFor(cfg, user, guildId, { member, givenRoles, fresh });
   const message = greetingFor(cfg, user, arriving, Boolean(picture), { ...context, name: person.name });
   if (!message) return null;
   const files = picture ? [picture] : [];
@@ -460,8 +471,10 @@ async function onMemberJoin(d) {
   // The join is the member: their roles, nickname and server avatar, and the auto-role they were just given.
   const made = await post('welcome', cfg, user, d.guild_id, { arriving: true, member: d, givenRoles: cfg.autoRoleId ? [cfg.autoRoleId] : [] })
     .catch((err) => { log.warn(`welcome message failed: ${err.message}`); return null; });
-  if (made) {
-    await sendDm(cfg, user, made)
+  if (made || cfg.dm?.enabled) {
+    // With no channel chosen, or a post that could not go up, the direct message still does.
+    await (made ? Promise.resolve(made) : madeFor(cfg, user, d.guild_id, { member: d, givenRoles: cfg.autoRoleId ? [cfg.autoRoleId] : [] }))
+      .then((it) => sendDm(cfg, user, it))
       .catch((err) => log.info(`could not message ${user.username || user.id} directly: ${err.message}`));
   }
 }

@@ -228,7 +228,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                         <h3 className="text-sm font-black uppercase tracking-widest text-zinc-300">{t.uiTopUsers || 'Top Users'}</h3>
                     </div>
                     <div className="text-xs text-zinc-500 font-mono">
-                        Total Ranked: {leaderboard.length}
+                        {(t.levelTotal || 'People ranked: {n}').replace('{n}', String(leaderboard.length))}
                     </div>
                 </div>
                 
@@ -338,7 +338,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                                     value={configForm.levelUpMessage} 
                                     onChange={(e) => handleConfigChange('levelUpMessage', e.target.value)} 
                                     className="w-full h-24 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-xs text-white focus:border-current-accent outline-none resize-none"
-                                    placeholder="Congrats {user} on level {level}!"
+                                    placeholder={t.levelUpExample || 'Congrats {user}, level {level}!'}
                                     data-random-lines="level-up"
                                 />
                                 <p className="text-[10px] text-zinc-600">{t.oneLinePerOption || 'One per line: a different one is picked at random each time.'}</p>
@@ -358,7 +358,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                                     disabled={!discordChannels}
                                 >
                                     <option value="">{t.uiCurrentChannelContext || 'Current Channel (Context)'}</option>
-                                    {discordChannels?.map((c:any) => (
+                                    {(discordChannels || []).filter((c: any) => c.type === 0 || c.type === 5).map((c:any) => (
                                         <option key={c.id} value={c.id}>#{c.name}</option>
                                     ))}
                                 </select>
@@ -499,7 +499,7 @@ export const LevelsView: React.FC<LevelsViewProps> = ({ activeTheme, t, system }
                                     <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-500"><Shield size={12}/></div>
                                 </div>
 
-                                <button onClick={() => removeReward(idx)} className="p-2 text-zinc-600 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100">
+                                <button onClick={() => removeReward(idx)} className="p-2 text-zinc-600 hover:text-red-500 transition-colors">
                                     <Trash2 size={16} />
                                 </button>
                             </div>

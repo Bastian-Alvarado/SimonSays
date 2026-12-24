@@ -11,6 +11,7 @@ import { DiscordButtonMapping, DiscordButtonMessage, DiscordEmbed, ThemeConfig }
 import { Button } from '../Button';
 import { Plus, Trash2, Edit2, Smile, AlertTriangle, MessageSquare, Palette, Layers, MousePointerClick, Hash } from 'lucide-react';
 import { EmojiPicker } from '../EmojiPicker';
+import { textChannels } from '../DiscordPicks';
 
 interface DiscordButtonsViewProps {
   activeTheme: ThemeConfig;
@@ -37,21 +38,26 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
   };
   const { discordGuildId, discordChannels, discordEmojis } = system.connections;
   const { discord: discordStatus } = system.status;
+  /* A role above the bot's own is one Discord will not let it give. Unknown until the bot's roles are: then none is marked. */
+  const botTop = Math.max(-1, ...(discordRoles || []).filter((r: any) => system.connections.botMember?.roles?.includes(r.id)).map((r: any) => r.position));
+  const tooHigh = (r: any) => botTop >= 0 && r.position >= botTop;
 
   const [isCreating, setIsCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
+  const freshEmbed = (): DiscordEmbed => ({ title: t.rmTitle || 'Role menu', description: t.rmButtonsDesc || 'Press a button to get a role, and again to give it back.', color: '#5865F2' });
+  const newId = () => Math.random().toString(36).substr(2, 9);
+  const freshButton = (): DiscordButtonMapping => ({ id: newId(), label: t.rmRole || 'Role', style: '1', roleId: '' });
+  /* The menu about to be deleted, while it is asked. */
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   // Form State
   const [newMenuName, setNewMenuName] = useState('');
   const [targetChannel, setTargetChannel] = useState('');
-  const [messageBody, setMessageBody] = useState('Click buttons below!');
+  const [messageBody, setMessageBody] = useState(() => t.uiButtonsDefaultMessage || 'Click the buttons below!');
   const [useEmbed, setUseEmbed] = useState(false);
-  const [embedConfig, setEmbedConfig] = useState<DiscordEmbed>({
-      title: 'Role Menu',
-      description: 'Click buttons to toggle roles.',
-      color: '#5865F2'
-  });
-  const [buttons, setButtons] = useState<DiscordButtonMapping[]>([{ id: '1', label: 'Role', style: '1', roleId: '' }]);
+  const [embedConfig, setEmbedConfig] = useState<DiscordEmbed>(() => freshEmbed());
+  const [buttons, setButtons] = useState<DiscordButtonMapping[]>(() => [freshButton()]);
 
   // Picker
   const [pickerState, setPickerState] = useState<{ fieldId: string, top: number, left: number } | null>(null);
@@ -62,6 +68,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
           if (!discordRoles || discordRoles.length === 0) fetchDiscordRoles(discordGuildId);
           if (!discordChannels || discordChannels.length === 0) fetchDiscordChannels(discordGuildId);
           if (!discordEmojis || discordEmojis.length === 0) fetchDiscordEmojis(discordGuildId);
+          system.actions.fetchBotMember?.(discordGuildId);
       }
   }, [discordStatus, discordGuildId]);
 
@@ -70,8 +77,8 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
       setTargetChannel('');
       setMessageBody(t.uiButtonsDefaultMessage || 'Click the buttons below!');
       setUseEmbed(false);
-      setEmbedConfig({ title: 'Role Menu', description: 'Click buttons to toggle roles.', color: '#5865F2' });
-      setButtons([{ id: Math.random().toString(36).substr(2, 9), label: 'Role', style: '1', roleId: '' }]);
+      setEmbedConfig(freshEmbed());
+      setButtons([freshButton()]);
       setEditingId(null);
   };
 
@@ -85,6 +92,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
           setEmbedConfig(config.embed);
       } else {
           setUseEmbed(false);
+          setEmbedConfig(freshEmbed());
       }
       setButtons(config.buttons.map(b => ({ ...b, id: b.id || Math.random().toString(36).substr(2, 9) }))); // Ensure IDs for React keys
       setIsCreating(true);
@@ -101,7 +109,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
           name: newMenuName,
           content: messageBody,
           embed: useEmbed ? embedConfig : undefined,
-          buttons: buttons.filter(b => b.label && b.roleId)
+          buttons: buttons.filter(b => (b.label || b.emoji) && b.roleId)
       };
 
       if (editingId) {
@@ -118,7 +126,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
 
   const addButton = () => {
       if (buttons.length >= 25) return; // Discord Limit
-      setButtons([...buttons, { id: Math.random().toString(36).substr(2, 9), label: 'New Button', style: '1', roleId: '' }]);
+      setButtons([...buttons, freshButton()]);
   };
 
   const updateButton = (id: string, key: keyof DiscordButtonMapping, value: string) => {
@@ -174,6 +182,19 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
             </>
         )}
 
+        {deletingId && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in" onClick={() => setDeletingId(null)}>
+                <div className={`max-w-md w-full glass-panel rounded-[32px] border ${activeTheme.borderClass} ${activeTheme.panelClass} shadow-2xl p-6 text-center space-y-4`} onClick={e => e.stopPropagation()} data-button-menu-ask>
+                    <h3 className="text-xl font-black uppercase tracking-tight text-white">{t.uiDeleteMenu || 'Delete Menu?'}</h3>
+                    <p className="text-sm text-zinc-400">{t.rmDeleteAsk || 'Its message is taken out of Discord too. People keep the roles they already have.'}</p>
+                    <div className="flex gap-3 pt-2">
+                        <Button variant="secondary" onClick={() => setDeletingId(null)} className="flex-1">{t.cancel || 'Cancel'}</Button>
+                        <Button variant="danger" onClick={() => { deleteButtonMenu(deletingId); setDeletingId(null); }} className="flex-1">{t.uiDeleteMenu2 || 'Delete Menu'}</Button>
+                    </div>
+                </div>
+            </div>
+        )}
+
         <div className="flex justify-end items-center">
             
             {!isCreating && (
@@ -212,7 +233,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                     disabled={!!editingId}
                                 >
                                     <option value="">{t.uiSelectChannel || 'Select Channel...'}</option>
-                                    {discordChannels?.map((c: any) => (
+                                    {textChannels(discordChannels).map((c: any) => (
                                         <option key={c.id} value={c.id}>#{c.name}</option>
                                     ))}
                                 </select>
@@ -224,6 +245,24 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                             <textarea value={messageBody} onChange={e => setMessageBody(e.target.value)} className="w-full h-20 bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-medium text-white outline-none focus:border-current-accent resize-none" />
                         </div>
 
+                        <div className="bg-black/20 rounded-2xl p-4 border border-white/5 space-y-3">
+                            <button type="button" onClick={() => setUseEmbed(!useEmbed)} aria-pressed={useEmbed} data-button-menu-embed className="w-full flex items-center justify-between gap-3 text-left">
+                                <span className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex items-center gap-2"><Palette size={12} /> {t.useEmbed || 'Use Rich Embed'}</span>
+                                <span className={`w-10 h-6 rounded-full p-1 shrink-0 transition-colors ${useEmbed ? 'bg-current-accent' : 'bg-zinc-700'}`}>
+                                    <span className={`block w-4 h-4 bg-white rounded-full shadow-md transition-transform ${useEmbed ? 'translate-x-4' : ''}`} />
+                                </span>
+                            </button>
+                            {useEmbed && (
+                                <div className="space-y-2">
+                                    <div className="flex gap-2">
+                                        <input type="color" value={embedConfig.color || '#5865F2'} onChange={e => setEmbedConfig({ ...embedConfig, color: e.target.value })} className="w-9 h-9 shrink-0 rounded cursor-pointer bg-transparent border-none" />
+                                        <input type="text" value={embedConfig.title || ''} maxLength={256} onChange={e => setEmbedConfig({ ...embedConfig, title: e.target.value })} className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-bold text-white outline-none focus:border-current-accent" />
+                                    </div>
+                                    <textarea value={embedConfig.description || ''} maxLength={4000} onChange={e => setEmbedConfig({ ...embedConfig, description: e.target.value })} className="w-full h-20 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-current-accent resize-none" />
+                                </div>
+                            )}
+                        </div>
+
                         <div className="bg-black/20 rounded-2xl p-4 border border-white/5 space-y-4">
                             <div className="flex justify-between items-center">
                                 <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500">{t.buttonsConfig}</label>
@@ -232,16 +271,16 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                             <div ref={buttonOrder.listRef} className="relative space-y-2 max-h-[300px] overflow-y-auto pr-1">
                                 {buttonOrder.line}
                                 {buttons.map((btn, idx) => (
-                                    <div key={btn.id} {...buttonOrder.row(btn.id)} className={`bg-zinc-900/50 border border-zinc-800 rounded-xl p-3 flex gap-2 items-center animate-slide-up ${buttonOrder.held === btn.id ? 'opacity-40' : ''}`}>
+                                    <div key={btn.id} {...buttonOrder.row(btn.id)} className={`bg-zinc-900/50 border border-zinc-800 rounded-xl p-3 flex flex-wrap sm:flex-nowrap gap-2 items-center animate-slide-up ${buttonOrder.held === btn.id ? 'opacity-40' : ''}`}>
                                         {buttons.length > 1 && <DragGrip grip={buttonOrder.grip(btn.id)} title={t.buttonsDrag || 'Drag to change the order of the buttons'} className="-mx-1" />}
-                                        <div className="flex flex-col gap-1 w-1/4">
+                                        <div className="flex flex-col gap-1 flex-1 min-w-0 sm:flex-none sm:w-1/4">
                                             <input type="text" value={btn.label} onChange={e => updateButton(btn.id, 'label', e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white" placeholder={t.countdownLabel || 'Label'} />
                                             <div className="flex items-center gap-1">
                                                 <input type="text" value={btn.emoji || ''} onChange={e => updateButton(btn.id, 'emoji', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-400" placeholder={t.cardLayerEmoji || 'Emoji'} />
                                                 <button onClick={(e) => handlePickerOpen(`btn-${btn.id}`, e)} className="p-1 bg-zinc-800 hover:bg-zinc-700 rounded"><Smile size={10} /></button>
                                             </div>
                                         </div>
-                                        <div className="flex flex-col gap-1 w-1/4">
+                                        <div className="flex flex-col gap-1 flex-1 min-w-0 sm:flex-none sm:w-1/4">
                                             <select value={btn.style} onChange={e => updateButton(btn.id, 'style', e.target.value)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white">
                                                 <option value="1">{t.styleBlurple || 'Blurple'}</option>
                                                 <option value="2">{t.styleGrey || 'Grey'}</option>
@@ -249,10 +288,10 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                                 <option value="4">{t.styleRed || 'Red'}</option>
                                             </select>
                                         </div>
-                                        <div className="flex-1">
+                                        <div className="order-last basis-full sm:order-none sm:basis-0 sm:flex-1">
                                             <select value={btn.roleId} onChange={e => updateButton(btn.id, 'roleId', e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-white">
                                                 <option value="">{t.selectRole || 'Select Role'}</option>
-                                                {discordRoles?.map((r: any) => <option key={r.id} value={r.id} style={{color: r.color ? `#${r.color.toString(16)}` : undefined}}>{r.name}</option>)}
+                                                {(discordRoles || []).filter((r: any) => r.name !== '@everyone' && (!r.managed || r.id === btn.roleId)).map((r: any) => <option key={r.id} value={r.id} disabled={tooHigh(r) && r.id !== btn.roleId} style={{color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : undefined}}>{r.name}{tooHigh(r) ? ` (${t.rmRoleTooLow || 'above the bot'})` : ''}</option>)}
                                             </select>
                                         </div>
                                         <button onClick={() => removeButton(btn.id)} className="text-zinc-600 hover:text-red-500"><Trash2 size={14} /></button>
@@ -265,7 +304,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                     {/* Right: Preview */}
                     <div className="space-y-4">
                         <label className="text-[10px] font-black uppercase tracking-widest text-zinc-500 flex items-center gap-2">
-                            <MessageSquare size={12} /> Live Preview
+                            <MessageSquare size={12} /> {t.rmPreview || 'Preview'}
                         </label>
                         <div className="bg-[#313338] rounded-xl p-4 border border-[#2B2D31] font-sans text-sm relative shadow-xl">
                             {/* Message */}
@@ -302,7 +341,7 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                                     return (
                                         <div key={idx} className={`${btnClass} text-white px-4 py-2 rounded-[3px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm`}>
                                             {btn.emoji && renderEmoji(btn.emoji)}
-                                            <span className="truncate">{btn.label || 'Button'}</span>
+                                            <span className="truncate">{btn.label || (btn.emoji ? '' : t.rmButton || 'Button')}</span>
                                         </div>
                                     );
                                 })}
@@ -323,9 +362,9 @@ export const DiscordButtonsView: React.FC<DiscordButtonsViewProps> = ({ activeTh
                 ) : (
                     discordButtonConfigs.map((config: DiscordButtonMessage) => (
                         <div key={config.id} className={`glass-panel p-6 rounded-[32px] border ${activeTheme.borderClass} ${activeTheme.panelClass} group relative flex flex-col`}>
-                            <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-                                <button onClick={() => handleEdit(config)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-white transition-colors"><Edit2 size={16} /></button>
-                                <button onClick={() => deleteButtonMenu(config.id)} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
+                            <div className="absolute top-4 right-4 flex gap-2 z-10">
+                                <button onClick={() => handleEdit(config)} title={t.uiEditMenu || 'Edit Menu'} className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-white transition-colors"><Edit2 size={16} /></button>
+                                <button onClick={() => setDeletingId(config.id)} title={t.uiDeleteMenu2 || 'Delete Menu'} data-button-menu-delete className="p-2 bg-zinc-900/80 rounded-xl text-zinc-500 hover:text-red-500 transition-colors"><Trash2 size={16} /></button>
                             </div>
                             
                             <div className="mb-4">

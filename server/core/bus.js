@@ -101,6 +101,29 @@ class Bus {
     return () => this.off(event, fn);
   }
 
+  /*
+    Asked before anybody hears of it: a gate that answers true keeps the
+    payload from every listener, early ones included. For the chat filter
+    (engine/chat-protection.js), which is the only thing here that may take
+    something away. One that throws lets it through.
+  */
+  #gates = new Map();
+  gate(event, fn) {
+    if (!this.#gates.has(event)) this.#gates.set(event, new Set());
+    this.#gates.get(event).add(fn);
+    return () => this.#gates.get(event)?.delete(fn);
+  }
+  #kept(event, payload) {
+    for (const fn of this.#gates.get(event) || []) {
+      try {
+        if (fn(payload) === true) return true;
+      } catch (err) {
+        log.error(`gate for "${event}" threw:`, err);
+      }
+    }
+    return false;
+  }
+
   /** Subscribe to every event. Used by the WS hub and diagnostics. */
   onAny(fn) {
     this.#wildcard.add(fn);
@@ -108,6 +131,7 @@ class Bus {
   }
 
   emit(event, payload) {
+    if (this.#kept(event, payload)) return;
     for (const fn of this.#early.get(event) || []) {
       try {
         fn(payload);

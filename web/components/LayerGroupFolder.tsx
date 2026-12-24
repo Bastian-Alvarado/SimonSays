@@ -89,10 +89,10 @@ export const LayerGroupFolder = ({
         >
           {anyShown ? <Eye size={13} /> : <EyeOff size={13} />}
         </button>
-        <button onClick={(e) => { e.stopPropagation(); onMove(1); }} className="p-1 text-zinc-500 hover:text-white">
+        <button onClick={(e) => { e.stopPropagation(); onMove(1); }} title={t.phoneEditFront || 'Bring forward'} className="p-1 text-zinc-500 hover:text-white">
           <ArrowUp size={13} />
         </button>
-        <button onClick={(e) => { e.stopPropagation(); onMove(-1); }} className="p-1 text-zinc-500 hover:text-white">
+        <button onClick={(e) => { e.stopPropagation(); onMove(-1); }} title={t.phoneEditBack || 'Send back'} className="p-1 text-zinc-500 hover:text-white">
           <ArrowDown size={13} />
         </button>
         <button

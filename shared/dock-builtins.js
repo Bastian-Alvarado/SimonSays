@@ -155,6 +155,8 @@ export const DOCK_BUILTINS = [
   { id: 'speech_clear', category: 'speech', name: 'Stop them all', op: 'clear', icon: '🔇' },
   { id: 'speech_pause', category: 'speech', name: 'Pause / resume reading', op: 'pause_toggle', icon: '⏯️' },
   { id: 'speech_toggle', category: 'speech', name: 'Text-to-speech on / off', op: 'toggle', icon: '🗣️' },
+  // When chat is attacked: everything set on the Chat protection screen at once, and pressed again, put back (engine/panic.js).
+  { id: 'panic_toggle', category: 'panic', name: 'Panic button', op: 'toggle', icon: '🚨' },
   /*
     OBS's recording: started and stopped, or held and gone on with, one button
     each. The stream has none ready made: starting or ending it by a tap meant

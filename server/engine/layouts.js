@@ -622,7 +622,7 @@ function normalisePlanLayer(c) {
  * common goal on a small stream is one nothing measures — a subathon total, a
  * charity tally, a number kept on paper.
  */
-const GOAL_SOURCES = ['manual', 'followers', 'subs', 'viewers', 'tiktokLikes'];
+const GOAL_SOURCES = ['manual', 'followers', 'subs', 'viewers', 'tiktokLikes', 'tips'];
 
 /** The goal bar's own settings. Validated here: it has no screen of its own. */
 function normaliseGoal(c) {
@@ -810,6 +810,8 @@ export function setChatFallback(read) {
 }
 
 /** A layer's placement, clamped to something that can actually be seen. */
+const cleanLayerName = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 40).trim() : '');
+
 function normaliseLayer(incoming, type) {
   const preset = { ...DEFAULT_LAYER, ...(LAYER_PRESETS[type] || {}) };
   const opacity = Number(incoming?.opacity);
@@ -822,6 +824,8 @@ function normaliseLayer(incoming, type) {
       why it is generated rather than required.
     */
     uid: safeId(incoming?.uid),
+    // What the streamer calls it, to tell eleven texts apart in the editor. Never drawn.
+    ...(cleanLayerName(incoming?.name) ? { name: cleanLayerName(incoming.name) } : {}),
     // Negative positions are allowed on purpose: bleeding a layer off the edge
     // is a legitimate look, and clamping to zero would silently move it.
     x: bounded(incoming?.x, -CANVAS.max, CANVAS.max, preset.x),

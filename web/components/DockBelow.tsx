@@ -31,9 +31,11 @@ export const MIN_HEIGHT = 120;
 
 export const DockBelow: React.FC<Props> = ({ tabs, body, t }) => {
   const choices = tabs.filter((tab) => tab.id !== 'chat');
-  const [pick, setPick] = useState(() => {
+  const [chosen, setPick] = useState(() => {
     try { const saved = localStorage.getItem(KEY); return saved === 'none' || choices.some((c) => c.id === saved) ? saved! : 'actions'; } catch { return 'actions'; }
   });
+  // Never one this device hides, or that is away: the first there is instead.
+  const pick = chosen === 'none' || choices.some((c) => c.id === chosen) ? chosen : choices[0]?.id ?? 'none';
   const choose = (id: string) => {
     setPick(id);
     try { localStorage.setItem(KEY, id); } catch { /* this visit only */ }

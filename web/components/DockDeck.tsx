@@ -22,16 +22,23 @@
  * wherever it is (fitted): a wide, short box under a 16:9 picture at a desk
  * is the same problem as a phone held sideways, and the tall shape squeezed
  * into it made the buttons tiny.
+ *
+ * The pencil turns the deck into the board it is arranged on (DeckEditing):
+ * nothing fires, a button is dragged to another cell or page, a tap opens its
+ * settings, and an empty cell takes a new one. It is always the page as it is
+ * upright, whichever way the phone is held, since that is what is arranged.
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { Check, Pencil } from 'lucide-react';
 import { DockActionsGrid } from './DockActionsGrid';
+import { DeckSheet, useDeckArrange, useOwnDeck, type DeckEdit } from './DeckEditing';
 import { cleanPageNames, pageCount, pagerPlace, sidewaysMode } from '../../shared/dock-pages.js';
 import { useSideways } from '../hooks/useSideways';
 import { fill } from '../words';
 
 type GridProps = React.ComponentProps<typeof DockActionsGrid>;
 
-type Props = Omit<GridProps, 'page' | 'pages' | 'preview' | 'arrange'> & {
+type Props = Omit<GridProps, 'page' | 'pages' | 'preview' | 'arrange' | 'onPick' | 'onCell'> & {
   /** The grid's settings: how many pages, what each is called, and whether their buttons go over the grid or under it. */
   grid: { pages?: number; pageNames?: string[]; pagerAt?: 'top' | 'bottom'; sideways?: 'fold' | 'pages' };
   /** Where this screen keeps the page it was on. */
@@ -40,6 +47,8 @@ type Props = Omit<GridProps, 'page' | 'pages' | 'preview' | 'arrange'> & {
   railExtras?: React.ReactNode;
   /** Measured and folded as on a phone held sideways, whatever the screen: the deck under the stream (DockBelow). */
   fitted?: boolean;
+  /** What it takes to change the deck from here: with it, a pencil beside the page buttons. */
+  edit?: Omit<DeckEdit, 'setDockButtons'> & { setDockButtons: (next: any[]) => void };
 };
 
 /** The size of an element, kept up to date: a ref to put on it, and its width and height. */
@@ -59,8 +68,13 @@ function useBoxSize<T extends HTMLElement>() {
 
 const SWIPE = 50;
 
-export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridProps }: Props) => {
-  const { t, compact } = gridProps;
+export const DockDeck = ({ grid, remember, railExtras, fitted = false, edit, ...rest }: Props) => {
+  const { t, compact } = rest;
+  const [buttons, setButtons] = useOwnDeck(rest.buttons, edit?.setDockButtons || (() => {}));
+  const [editing, setEditing] = useState(false);
+  const [sheet, setSheet] = useState<{ id: string } | { cell: number } | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const gridProps = { ...rest, buttons };
   const pages = pageCount(grid);
   // Laid out for a short, wide box: a phone held sideways, or wherever it was asked to be (fitted).
   const sideways = useSideways() || fitted;
@@ -77,6 +91,7 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
     }
   });
   const page = Math.min(stored, pages - 1);
+  const { overPage, arrange, pageDrop } = useDeckArrange(buttons, setButtons, page, pages);
   const go = (n: number) => {
     const next = ((n % pages) + pages) % pages;
     setStored(next);
@@ -91,7 +106,7 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
   const from = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse' || pages < 2) return;
+    if (e.pointerType === 'mouse' || pages < 2 || editing) return;
     from.current = { x: e.clientX, y: e.clientY };
     swiped.current = false;
   };
@@ -124,13 +139,44 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
   const firstShown = paired ? page - (page % 2) : page;
   const shownTogether = (i: number) => paired && i !== page && (i === firstShown || i === firstShown + 1);
 
-  const pager = pages > 1 && (
+  // A page's button takes what is dropped on it, while the deck is being changed.
+  const drop = (i: number) => (editing ? { 'data-dock-page': i, ...pageDrop(i) } : {});
+  const dropping = (i: number) => (editing && overPage === i ? ' ring-2 ring-white' : '');
+  const pencil = edit && (
+    <button
+      onClick={() => { setEditing(!editing); setSheet(null); }}
+      title={editing ? t.dockEditDone : t.dockEdit}
+      aria-label={editing ? t.dockEditDone : t.dockEdit}
+      aria-pressed={editing}
+      className={`${sideways ? 'w-9 h-9' : pages > 1 ? 'w-10 h-10' : 'w-9 h-7'} flex-shrink-0 flex items-center justify-center rounded-lg border transition-colors ${editing ? 'bg-current-accent border-transparent text-white' : 'bg-zinc-900/60 border-zinc-800 text-zinc-500 hover:text-white'}`}
+      data-dock-edit
+    >
+      {editing ? <Check size={15} /> : <Pencil size={13} />}
+    </button>
+  );
+  const board = (
+    <DockActionsGrid
+      {...gridProps} page={page} pages={pages} preview arrange={arrange}
+      onPick={(b) => setSheet({ id: b.id })} onCell={(cell) => setSheet({ cell })}
+      anchor={pages > 1 && !sideways ? (onTop ? 'top' : 'bottom') : undefined}
+    />
+  );
+  const settings = editing && sheet && edit && (
+    <DeckSheet
+      open={sheet} onClose={() => setSheet(null)} buttons={buttons} streamActions={rest.streamActions}
+      edit={{ ...edit, setDockButtons: setButtons }} page={page} pages={pages} pageLabel={nameOf}
+      look={top.current?.closest('[data-dock-style]')?.getAttribute('data-dock-style') || undefined} t={t}
+    />
+  );
+  const hint = editing && <p className="flex-shrink-0 text-center text-[10px] leading-snug text-zinc-400 py-1.5" data-dock-edit-hint>{t.dockEditHint}</p>;
+
+  const pager = (pages > 1 || pencil) && (
     <div className={`flex-shrink-0 flex flex-col items-center gap-1.5 ${onTop ? (compact ? 'pb-2' : 'pb-3') : (compact ? 'pt-2' : 'pt-3')}`} data-dock-pager data-dock-pager-at={onTop ? 'top' : 'bottom'}>
-      {names[page] && (
+      {pages > 1 && names[page] && (
         <span className={`font-black uppercase tracking-widest text-zinc-300 truncate max-w-full ${compact ? 'text-[8px]' : 'text-[10px]'}`} data-dock-page-name>{names[page]}</span>
       )}
-      <div className="w-full flex items-center justify-center gap-1">
-        {names.map((_, i) => (
+      <div className={`w-full flex items-center gap-1 ${pages > 1 ? 'justify-center' : 'justify-end'}`}>
+        {pages > 1 && names.map((_, i) => (
           <button
             key={i}
             onClick={() => go(i)}
@@ -141,12 +187,14 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
               i === page
                 ? 'bg-current-accent border-transparent text-white'
                 : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-600'
-            }`}
+            }${dropping(i)}`}
             data-dock-page-number={i}
+            {...drop(i)}
           >
             {i + 1}
           </button>
         ))}
+        {pencil}
       </div>
     </div>
   );
@@ -167,9 +215,9 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
     */
     const half = Math.max(0, (boxSize.width - 8) / 2);
     return (
-      <div className="w-full h-full min-h-0 flex flex-row gap-2" data-dock-deck data-dock-deck-page={page} data-dock-sideways={paired ? 'pages' : 'fold'}>
+      <div ref={top} className="w-full h-full min-h-0 flex flex-row gap-2" data-dock-deck data-dock-deck-page={page} data-dock-sideways={paired ? 'pages' : 'fold'}>
         <div ref={box} className="flex-1 min-w-0 min-h-0 flex gap-2" {...swipe}>
-          {paired ? (
+          {editing ? <div className="flex-1 min-w-0 min-h-0 flex flex-col">{hint}<div className="flex-1 min-h-0 overflow-y-auto">{board}</div></div> : paired ? (
             <>
               <div className="flex-1 min-w-0 min-h-0" data-dock-pair={firstShown}>
                 <DockActionsGrid {...gridProps} page={firstShown} pages={pages} fit={{ width: half, height: boxSize.height }} foldable={false} />
@@ -184,7 +232,7 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
             <DockActionsGrid {...gridProps} page={page} pages={pages} fit={boxSize} />
           )}
         </div>
-        {(pages > 1 || railExtras) && (
+        {(pages > 1 || railExtras || pencil) && (
           <div className="w-11 flex-shrink-0 flex flex-col items-center gap-1 min-h-0" data-dock-pager data-dock-pager-at="side">
             {pages > 1 && names[page] && (
               <span className="w-full text-center font-black uppercase tracking-widest text-zinc-300 text-[7px] leading-tight break-words" data-dock-page-name>{names[page]}</span>
@@ -204,24 +252,27 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
                         : shownTogether(i)
                           ? 'bg-current-accent/25 border-current-accent/50 text-white'
                           : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-600'
-                    }`}
+                    }${dropping(i)}`}
                     data-dock-page-number={i}
+                    {...drop(i)}
                   >
                     {i + 1}
                   </button>
                 ))}
               </div>
             )}
-            {railExtras && <div className="mt-auto pt-1">{railExtras}</div>}
+            {(railExtras || pencil) && <div className="mt-auto pt-1 flex flex-col items-center gap-1.5">{pencil}{railExtras}</div>}
           </div>
         )}
+        {settings}
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full min-h-0 flex flex-col" data-dock-deck data-dock-deck-page={page}>
+    <div ref={top} className="w-full h-full min-h-0 flex flex-col" data-dock-deck data-dock-deck-page={page}>
       {onTop && pager}
+      {hint}
       <div
         className="flex-1 min-h-0"
         style={pages > 1 ? { touchAction: 'pan-y' } : undefined}
@@ -230,9 +281,10 @@ export const DockDeck = ({ grid, remember, railExtras, fitted = false, ...gridPr
         onPointerCancel={() => { from.current = null; }}
         onClickCapture={onClickCapture}
       >
-        <DockActionsGrid {...gridProps} page={page} pages={pages} anchor={pages > 1 ? (onTop ? 'top' : 'bottom') : undefined} />
+        {editing ? board : <DockActionsGrid {...gridProps} page={page} pages={pages} anchor={pages > 1 ? (onTop ? 'top' : 'bottom') : undefined} />}
       </div>
       {!onTop && pager}
+      {settings}
     </div>
   );
 };

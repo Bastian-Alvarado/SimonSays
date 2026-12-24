@@ -28,7 +28,7 @@ test('upright, a deck with rows keeps to its page buttons instead of floating in
 test('a message can go to YouTube with Twitch off, a stream on YouTube alone is not "nothing connected", and an emoji goes in at the cursor', () => {
   const app = read('../../web/App.tsx');
   assert.ok(app.includes("const chatSendable = system.status.twitch === 'connected' || (chatSendTo !== 'twitch' && Boolean((system.connections as any).youtubeLive));"));
-  assert.ok(app.includes('placeholder={chatSendable ? t.typeGlobal : t.connecting} disabled={!chatSendable}'), 'the dock box is still Twitch or nothing');
+  assert.ok(app.includes('placeholder={chatSendable ? t.typeGlobal : chatWaiting ? t.connecting : t.refuseTwitchOffline} disabled={!chatSendable}'), 'the dock box is still Twitch or nothing');
   assert.ok(app.includes("system.status.discord === 'disconnected' && system.status.youtube !== 'connected')"), 'the dock says Connecting on a YouTube-only stream');
   assert.ok(app.includes('setMessageInput(insertAtCursor(chatInputRef.current, messageInput, emoji))'), 'the dock puts an emoji on the end');
   const view = read('../../web/components/views/ChatDockView.tsx');

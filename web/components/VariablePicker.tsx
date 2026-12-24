@@ -322,6 +322,13 @@ export const EVENT_VARS: Record<string, Variable[]> = {
     { token: 'event.currency', en: 'Its currency.', es: 'Su moneda.', sample: 'USD' },
     { token: 'event.message', en: 'What they wrote with it.', es: 'Lo que escribieron con él.' },
   ],
+  tip_cheer: [
+    { token: 'event.amount', en: 'The money, written out.', es: 'El dinero, ya escrito.', sample: '$5.00' },
+    { token: 'event.value', en: 'The same money as a number, in its own currency.', es: 'El mismo dinero como número, en su moneda.', sample: '5' },
+    { token: 'event.currency', en: 'Its currency.', es: 'Su moneda.', sample: 'USD' },
+    { token: 'event.service', en: 'Where it came from: Ko-fi, StreamElements or Streamlabs.', es: 'De dónde viene: Ko-fi, StreamElements o Streamlabs.', sample: 'Ko-fi' },
+    { token: 'event.message', en: 'What they wrote with it, if it may be shown.', es: 'Lo que escribieron con ella, si se puede mostrar.' },
+  ],
   youtube_sub: [
     { token: 'event.tier', en: 'The membership level\'s name.', es: 'El nombre del nivel de membresía.', sample: 'Miembro' },
     { token: 'event.months', en: 'Months, on a milestone only.', es: 'Meses, solo en un aniversario.', sample: '6', conditional: true },

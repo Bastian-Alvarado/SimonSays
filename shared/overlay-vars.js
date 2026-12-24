@@ -30,6 +30,7 @@ export const OVERLAY_VARS = [
   { name: 'viewers', label: 'Viewers now', es: 'Espectadores ahora', get: (s) => s.stats?.twitchViewers },
   { name: 'youtubeViewers', label: 'YouTube viewers now', es: 'Espectadores en YouTube ahora', get: (s) => (s.stats?.youtubeLive ? s.stats?.youtubeViewers : undefined) },
   { name: 'tiktokLikes', label: 'TikTok likes', es: 'Likes de TikTok', get: (s) => s.stats?.tiktokLikes },
+  { name: 'tipsTotal', label: 'Tips so far', es: 'Propinas hasta ahora', get: (s) => s.stats?.tipsTotal },
 
   // --- who did what last ----------------------------------------------------
   { name: 'latestFollower', label: 'Latest follower', es: 'Último seguidor', get: (s) => s.streamTags?.latestFollower?.user },

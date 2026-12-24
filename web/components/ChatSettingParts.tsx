@@ -383,14 +383,14 @@ export function useChatSections({ values, patch, t, draws, reset, storageKey, na
     <Switch label={t.events || 'Events'} on={Boolean(v.showEvents)} onChange={set('showEvents')} />
     {v.showEvents && (
       <Under>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {CHAT_EVENT_PLATFORMS.map((pf) => (
             <button
               key={pf}
               onClick={() => patch({ eventPlatforms: { ...eventPlatforms, [pf]: !chatEventsOn(eventPlatforms, pf) } })}
               className={`px-2 py-2 rounded-lg text-[9px] font-black border transition-all uppercase tracking-widest flex items-center justify-center gap-1.5 ${chatEventsOn(eventPlatforms, pf) ? 'bg-current-accent/10 border-current-accent text-current-accent' : 'bg-zinc-900 border-zinc-800 text-zinc-600'}`}
             >
-              {pf === 'twitch' && <TwitchIcon size={10} />} {pf === 'youtube' && <YouTubeIcon size={10} />} {pf === 'tiktok' && <TikTokIcon size={10} />} <span>{pf}</span>
+              {pf === 'twitch' && <TwitchIcon size={10} />} {pf === 'youtube' && <YouTubeIcon size={10} />} {pf === 'tiktok' && <TikTokIcon size={10} />} <span>{pf === 'tips' ? t.goalSourceTips : pf}</span>
             </button>
           ))}
         </div>

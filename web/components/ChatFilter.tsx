@@ -37,14 +37,15 @@ export function useChatFilter({ lines, status, names, questionWord, isMod }: Opt
     try { localStorage.setItem(NAMES_KEY, v); } catch { /* this visit only */ }
   };
   const called = names.filter(Boolean).join(',');
+  const you: string[] = useMemo(() => [...nameList(called), ...nameList(extra)], [called, extra]);
   const shown: ChatMessage[] = useMemo(
-    () => filterLines(lines, filter, { names: [...nameList(called), ...nameList(extra)], questionWord, isMod }),
-    [lines, filter, called, extra, questionWord, isMod],
+    () => filterLines(lines, filter, { names: you, questionWord, isMod }),
+    [lines, filter, you, questionWord, isMod],
   );
   // The ones worth offering: connected, or with lines here already.
   const here = new Set<string>(lines.map((l) => l.platform));
   const platforms = CHATS.filter((id) => status[id] === 'connected' || here.has(id) || filter.platform === id);
-  return { filter, setFilter, on: filterOn(filter), shown, extra, setExtra, platforms, called };
+  return { filter, setFilter, on: filterOn(filter), shown, extra, setExtra, platforms, called, you };
 }
 
 type ChatFilterState = ReturnType<typeof useChatFilter>;

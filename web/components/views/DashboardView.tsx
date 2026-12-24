@@ -20,7 +20,8 @@
  * Every number here is one the app already keeps; nothing is asked of a
  * platform just to draw this screen.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { keepState, subscribeKeep } from '../../keepCopy';
 import { AppView, ThemeConfig } from '../../types';
 import { Button } from '../Button';
 import { Check, Circle, Radio, ShieldCheck, Pencil, X, ArrowRight, User } from 'lucide-react';
@@ -29,7 +30,9 @@ import homeFigure from '../../ss-assets/home-figure.png';
 import { fill } from '../../words';
 import { describeEvent } from '../EventFeed';
 import { DockActionsGrid } from '../DockActionsGrid';
+import { deckLive } from '../../deckLive';
 import { ChatModes, AutomodQueue } from '../ModTools';
+import { guardWords } from '../StreamGuard';
 import { liveLayout } from '../../../shared/live-layout.js';
 
 interface SetupItem { check: { id: string; go?: string; guide?: string; optional?: boolean; en: { title: string; why: string }; es: { title: string; why: string } }; done: boolean }
@@ -249,18 +252,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ activeTheme, t, se
   const airing = [['Twitch', system?.status?.twitch], ['YouTube', system?.status?.youtube], ['TikTok', system?.status?.tiktok]].filter(([, s]) => s === 'connected').map(([n]) => n).join(' · ');
 
   // What needs the streamer, and only that.
+  const keeps = useSyncExternalStore(subscribeKeep, keepState);
   const needs = useMemo(() => {
     if (isMod) return [];
     const list: { id: string; text: string; go?: AppView; button: string; tone: 'warn' | 'ok' }[] = [];
     const missing = data.twitchScopes?.missing || [];
+    for (const w of data.streamGuard?.list || []) list.push({ id: `guard-${w.id}`, tone: 'warn', go: 'gallery', button: t.connections || 'Connections', text: `${data.streamGuard.test ? `${t.guardTestTag} · ` : ''}${guardWords(w, t)}` });
     if (missing.length) list.push({ id: 'scopes', tone: 'warn', go: 'gallery', button: t.connections || 'Connections', text: fill(t.homeNeedScopes || 'Twitch wants connecting again for {n} new permissions', { n: missing.length }) });
     if (dropped.length) list.push({ id: 'dropped', tone: 'warn', go: 'gallery', button: t.connections || 'Connections', text: fill(t.homeNeedDropped || '{names} dropped since it was on', { names: dropped.join(', ') }) });
     if ((data.automodHeld || []).length) list.push({ id: 'automod', tone: 'warn', go: 'assets', button: t.homeReview || 'Review', text: fill((data.automodHeld || []).length === 1 ? (t.automodOne || 'AutoMod is holding 1 message') : (t.automodMany || 'AutoMod is holding {n} messages'), { n: (data.automodHeld || []).length }) });
+    if (data.awayBackup?.worry) list.push({ id: 'away', tone: 'warn', go: 'settings', button: t.settings || 'Settings', text: data.awayBackup.worry.place === 'drive' ? t.homeNeedAwayDrive : t.homeNeedAwayFolder });
+    if (keeps.status === 'ask') list.push({ id: 'away-here', tone: 'warn', go: 'settings', button: t.settings || 'Settings', text: t.homeNeedAwayHere });
+    if (keeps.status === 'failed' && now - keeps.last > ((data.awayBackup?.every || 1) + 2) * 86_400_000) list.push({ id: 'away-here', tone: 'warn', go: 'settings', button: t.settings || 'Settings', text: t.homeNeedAwayHereFailed });
     if (updateOut) list.push({ id: 'update', tone: 'ok', go: 'settings', button: t.settings || 'Settings', text: fill(t.homeNeedUpdate || 'Version {version} is out', { version: updateOut }) });
     if (me && !me.signIn && fromOutside()) list.push({ id: 'signin', tone: 'warn', go: 'settings', button: t.settings || 'Settings', text: t.homeNeedSignIn || 'Sign-in is off, and this address reaches the app from outside your home' });
     if (modsHere > 0) list.push({ id: 'mods', tone: 'ok', go: 'moderators', button: t.moderatorsNav || 'Moderators', text: fill(modsHere === 1 ? (t.homeModsOne || '1 moderator here now') : (t.homeModsMany || '{n} moderators here now'), { n: modsHere }) });
     return list;
-  }, [isMod, data.twitchScopes, dropped.join(','), data.automodHeld, updateOut, me?.signIn, modsHere, t]);
+  }, [isMod, data.streamGuard, data.twitchScopes, dropped.join(','), data.automodHeld, data.awayBackup, keeps, updateOut, me?.signIn, modsHere, t]);
 
   const events: any[] = (data.viewerEvents || []).slice(0, 5);
 
@@ -338,7 +346,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ activeTheme, t, se
             {isMod ? (
               <Card light={light} data-home="mod-tools">
                 {/* The switches carry their own title. */}
-                <ChatModes ask={system.actions.twitchMod} t={t} inline />
+                <ChatModes ask={system.actions.twitchMod} t={t} inline panic={data.panic} askPanic={(system.actions as any).panic} />
                 <div className="mt-3"><AutomodQueue held={data.automodHeld || []} ask={system.actions.twitchMod} t={t} /></div>
               </Card>
             ) : (
@@ -373,7 +381,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ activeTheme, t, se
           {isMod && (data.dockButtons || []).length > 0 && (
             <Card light={light} data-home="deck">
               <Label>{t.homeYourDeck || 'Your deck'}</Label>
-              <DockActionsGrid buttons={data.dockButtons} streamActions={data.streamActions || []} runDockAction={system.actions.runDockAction} stats={stats} columns={6} t={t} foldable={false} />
+              <DockActionsGrid buttons={data.dockButtons} streamActions={data.streamActions || []} runDockAction={system.actions.runDockAction} live={deckLive(data, system.spotify?.state?.track)} stats={stats} columns={6} t={t} foldable={false} />
             </Card>
           )}
 

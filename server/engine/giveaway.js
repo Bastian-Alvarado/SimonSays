@@ -214,6 +214,16 @@ function updatePost(s, phase) {
     .catch((err) => log.warn(`could not update the giveaway post: ${err.message}`));
 }
 
+/** Discord does not tell anybody about a name put into a post already there, so its winners are called by name in a reply. */
+function callWinners(s, drawn) {
+  const theirs = drawn.filter((w) => w.platform === 'discord' && w.userId);
+  if (!s.post?.messageId || !theirs.length) return;
+  Promise.resolve(discord.sendMessage(s.post.channelId, `🎉 ${listed(theirs.map((w) => `<@${w.userId}>`))}: ¡${theirs.length === 1 ? 'ganaste' : 'ganaron'} **${discord.sanitise(s.prize)}**!`, null, null, undefined, {
+    allowed_mentions: { users: theirs.map((w) => w.userId) },
+    message_reference: { message_id: s.post.messageId, fail_if_not_exists: false },
+  })).catch((err) => log.warn(`could not call the winner in Discord: ${err.message}`));
+}
+
 // ------------------------------------------------------------ entering
 
 const subRoles = () => {
@@ -235,6 +245,9 @@ export function enter(person, now = Date.now()) {
   if (!id) return { ok: false, why: 'closed' };
   const key = `${platform}:${id}`;
   if (s.entrants[key]) return { ok: false, why: 'already' };
+  // One person, one entry: somebody in from another of their linked accounts is in already.
+  const uid = leveling.getAccounts()[key];
+  if (uid && leveling.accountsOf(uid).some((k) => s.entrants[k])) return { ok: false, why: 'already' };
   if (Object.keys(s.entrants).length >= MAX_ENTRANTS) return { ok: false, why: 'full' };
   if (s.rules.subsOnly && !person.isSub) return { ok: false, why: 'subs_only' };
   if (s.rules.minLevel > 0) {
@@ -262,13 +275,28 @@ function onChat(chat) {
 }
 
 const REPLIES = {
-  ok: '¡Estás dentro del sorteo! 🍀',
-  already: 'Ya estás dentro. ¡Suerte!',
-  closed: 'Este sorteo ya está cerrado.',
-  platform: 'Este sorteo no acepta entradas desde Discord.',
-  subs_only: 'Este sorteo es solo para suscriptores.',
-  role: 'Te falta el rol que pide este sorteo.',
-  full: 'El sorteo está lleno.',
+  es: {
+    ok: '¡Estás dentro del sorteo! 🍀',
+    tickets: (n) => `¡Estás dentro del sorteo con ${n} boletos! 🍀`,
+    already: 'Ya estás dentro. ¡Suerte!',
+    closed: 'Este sorteo ya está cerrado.',
+    platform: 'Este sorteo no acepta entradas desde Discord.',
+    subs_only: 'Este sorteo es solo para suscriptores.',
+    role: 'Te falta el rol que pide este sorteo.',
+    level: (n) => `Necesitas nivel ${n} para entrar a este sorteo.`,
+    full: 'El sorteo está lleno.',
+  },
+  en: {
+    ok: 'You are in the giveaway! 🍀',
+    tickets: (n) => `You are in the giveaway with ${n} tickets! 🍀`,
+    already: 'You are in already. Good luck!',
+    closed: 'This giveaway is closed.',
+    platform: 'This giveaway takes no entries from Discord.',
+    subs_only: 'This giveaway is for subscribers only.',
+    role: 'You do not have the role this giveaway asks for.',
+    level: (n) => `You need level ${n} to enter this giveaway.`,
+    full: 'The giveaway is full.',
+  },
 };
 
 /** The "Participar" button on the Discord post, answered privately to whoever pressed it. */
@@ -290,9 +318,10 @@ export async function onInteraction(d) {
       isSub: subRoles().some((r) => roles.includes(r)),
       roles,
     });
+  const words = REPLIES[discord.langOf(d)];
   const content = result.ok
-    ? (result.tickets > 1 ? `¡Estás dentro del sorteo con ${result.tickets} boletos! 🍀` : REPLIES.ok)
-    : result.why === 'level' ? `Necesitas nivel ${result.level} para entrar a este sorteo.` : REPLIES[result.why] || REPLIES.closed;
+    ? (result.tickets > 1 ? words.tickets(result.tickets) : words.ok)
+    : result.why === 'level' ? words.level(result.level) : words[result.why] || words.closed;
   await discord.request('POST', `/interactions/${d.id}/${d.token}/callback`, { body: { type: 4, data: { content, flags: 64 } } })
     .catch((err) => log.warn(`could not answer the button: ${err.message}`));
   return result;
@@ -363,6 +392,7 @@ export function draw({ reroll = false, random = Math.random } = {}) {
     if (after.drawAt !== now) return;
     say(winnerLine(after, drawn));
     updatePost(after, 'drawn');
+    callWinners(after, drawn);
     for (const w of drawn) {
       bus.emit(EVENTS.EVENT, normaliseEvent({
         type: 'giveaway_winner',
@@ -417,7 +447,15 @@ export async function control(op, value) {
       say(openLine(opened));
       tell('giveaway_opened', { user: d.prize, data: { prize: d.prize, keyword: opened.keyword, seconds: Math.round(d.durationMs / 1000) || 0 } });
       const post = await postOpen(opened);
-      if (post) publish({ ...state.get(), post });
+      if (post) {
+        const at = state.get();
+        // Closed, drawn or put away while the post was still on its way: it says so, rather than open for good.
+        if (at.openedAt !== opened.openedAt || at.mode === 'idle') updatePost({ ...opened, post }, 'closed');
+        else {
+          publish({ ...at, post });
+          if (at.mode !== 'open') updatePost(state.get(), at.mode === 'drawn' && !tellTimer ? 'drawn' : 'closed');
+        }
+      }
       return getState();
     }
 

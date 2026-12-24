@@ -140,7 +140,8 @@ function renderItem(
     case 'topDonation': {
       const entry: any = item.type === 'topDonation' ? tags?.topDonation : tags?.latestDonation;
       if (!entry?.user) return null;
-      const amount = entry.amount ? ` — ${entry.amount} ${entry.currency || ''}`.trimEnd() : '';
+      // Money is written with its currency already ("$5.00").
+      const amount = entry.amount ? ` — ${entry.amount} ${entry.value ? '' : entry.currency || ''}`.trimEnd() : '';
       return {
         label: item.label || (item.type === 'topDonation' ? t.omnibarTypeTopDonation : t.omnibarTypeDonation),
         value: `${entry.user}${amount}`,
@@ -274,11 +275,14 @@ function renderItem(
           case 'youtube_sub_gift_bulk': return `${who} ${t.omnibarEventGiftedSubs} ${d.count ?? d.amount ?? ''}`.trim();
           case 'youtube_sub': return `${who} ${t.omnibarEventMember}`;
           case 'youtube_cheer': return `${who} ${t.omnibarEventSuperChat} ${d.amount || ''}`.trim();
+          case 'tip_cheer': return `${who} ${t.omnibarEventTip} ${d.amount || ''}`.trim();
           default: return null;
         }
       };
 
       const recent = (events || [])
+        // One sent to try it is not something that happened.
+        .filter((e: any) => !e?.data?.test)
         .map(phrase)
         .filter(Boolean)
         .slice(0, item.topCount || 3) as string[];

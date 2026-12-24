@@ -46,15 +46,18 @@ let wanted = false;
 
 /*
   Every input's level, twenty times a second, for the PNGtuber microphone
-  (engine/pngtuber.js). A high-volume event OBS only sends when asked, so it
-  is asked for only while a microphone is chosen.
+  (engine/pngtuber.js), the stream guard (engine/stream-guard.js) and the
+  dock's faders (engine/mixer.js). A high-volume event OBS only sends when
+  asked, so it is asked for only while one of them wants it: a microphone is
+  chosen, OBS is live, or the faders are open.
 */
-let metersWanted = false;
-const subscriptions = () => EventSubscription.All | (metersWanted ? EventSubscription.InputVolumeMeters : 0);
+const metersFor = new Set();
+const subscriptions = () => EventSubscription.All | (metersFor.size ? EventSubscription.InputVolumeMeters : 0);
 
-export function setMetersWanted(on) {
-  if (metersWanted === Boolean(on)) return;
-  metersWanted = Boolean(on);
+export function setMetersWanted(on, who = 'avatar') {
+  const before = metersFor.size > 0;
+  if (on) metersFor.add(who); else metersFor.delete(who);
+  if (before === metersFor.size > 0) return;
   if (obs && status === 'connected') {
     obs.reidentify({ eventSubscriptions: subscriptions() }).catch((err) => log.debug(`could not change subscriptions: ${err.message}`));
   }
@@ -206,7 +209,9 @@ function outputChanged(kind, payload) {
   const { state, active, event } = outputChange(payload, on[kind]);
   on[kind] = active;
   stopping[kind] = state === 'STOPPING';
-  obsState[kind === 'stream' ? 'streamStatus' : 'recordingStatus'] = { active };
+  // A recording held is still one, and says so: a deck button is lit by it.
+  if (kind === 'stream') obsState.streamStatus = { active };
+  else obsState.recordingStatus = { active, paused: active && state === 'PAUSED' };
   bus.emit('obs:output', { kind, state });
   bus.emit(EVENTS.STATUS, { platform: 'obs', status, error: null, ...obsState });
   if (event) {
@@ -270,6 +275,13 @@ function wireEvents() {
   obs.on('SceneListChanged', () => { itemIdCache.clear(); refreshState().catch(() => {}); });
   obs.on('InputCreated', () => refreshState().catch(() => {}));
   obs.on('InputRemoved', () => refreshState().catch(() => {}));
+  // Renamed in OBS: every list that names it would go on offering one that is gone.
+  obs.on('InputNameChanged', ({ oldInputName, inputName }) => { bus.emit('obs:renamed', { from: oldInputName, to: inputName }); itemIdCache.clear(); refreshState().catch(() => {}); });
+  // Another scene collection: other scenes and sources, and other volumes for the ones with the same name.
+  obs.on('CurrentSceneCollectionChanged', () => { itemIdCache.clear(); refreshState().then(() => bus.emit('obs:collection')).catch(() => {}); });
+  // Its sound, wherever it was changed: here, in OBS, by an action.
+  obs.on('InputVolumeChanged', ({ inputName, inputVolumeDb }) => bus.emit('obs:sound', { name: inputName, db: volumeOf(inputVolumeDb) }));
+  obs.on('InputMuteStateChanged', ({ inputName, inputMuted: muted }) => bus.emit('obs:sound', { name: inputName, muted: Boolean(muted) }));
 }
 
 /** Pull everything the UI renders. Each call is independent so one failure
@@ -295,7 +307,7 @@ async function refreshState() {
   if (inputs.status === 'fulfilled') next.sources = inputs.value.inputs ?? [];
   if (version.status === 'fulfilled') next.obsVersion = version.value.obsVersion ?? '';
   if (stream.status === 'fulfilled') next.streamStatus = { active: Boolean(stream.value.outputActive) };
-  if (record.status === 'fulfilled') next.recordingStatus = { active: Boolean(record.value.outputActive) };
+  if (record.status === 'fulfilled') next.recordingStatus = { active: Boolean(record.value.outputActive), paused: Boolean(record.value.outputPaused) };
   if (transitions.status === 'fulfilled') {
     next.transitions = (transitions.value.transitions ?? []).map((tr) => ({ transitionName: tr.transitionName, transitionKind: tr.transitionKind }));
   }
@@ -763,6 +775,28 @@ export async function inputMuted(inputName) {
   return Boolean(on);
 }
 
+/** What obs-websocket answers while OBS cannot be asked. */
+const NOT_READY = 207;
+const volumeOf = (db) => (Number.isFinite(db) ? Math.max(-100, Math.round(db * 10) / 10) : -100);
+
+/** Every source that makes sound, with its volume and whether it is muted: the ones OBS answers both for, asked all at once. */
+export async function audioInputs() {
+  const o = ensure();
+  const inputs = obsState.sources || [];
+  if (!inputs.length) return [];
+  const answers = await o.callBatch(inputs.flatMap(({ inputName }) => [
+    { requestType: 'GetInputVolume', requestData: { inputName } },
+    { requestType: 'GetInputMute', requestData: { inputName } },
+  ]));
+  // Changing scene collections it answers nothing: not the same as sources without sound.
+  if (answers.some((a) => a?.requestStatus?.code === NOT_READY)) throw new Error('OBS is busy');
+  return inputs.flatMap(({ inputName, inputKind }, i) => {
+    const [volume, mute] = [answers[i * 2], answers[i * 2 + 1]];
+    if (!volume?.requestStatus?.result || !mute?.requestStatus?.result) return [];
+    return [{ name: inputName, inputKind: inputKind || '', db: volumeOf(volume.responseData?.inputVolumeDb), muted: Boolean(mute.responseData?.inputMuted) }];
+  });
+}
+
 /** A browser source's page loaded again, as its "Refresh cache of current page" button does. */
 export async function reloadBrowser(inputName) {
   await ensure().call('PressInputPropertiesButton', { inputName, propertyName: 'refreshnocache' });
@@ -780,6 +814,14 @@ export async function sceneSources(sceneName, canvasUuid = '') {
 export const currentScene = () => obsState.currentScene || '';
 export const isConnected = () => status === 'connected';
 
+/** How OBS is doing, in its own numbers: the stream's frames, the computer's, the disk, the recording. What it does not answer is null. */
+export async function health() {
+  const o = ensure();
+  const [stream, stats, rec] = await Promise.allSettled([o.call('GetStreamStatus'), o.call('GetStats'), o.call('GetRecordStatus')]);
+  const of = (r) => (r.status === 'fulfilled' ? r.value : null);
+  return { stream: of(stream), stats: of(stats), record: of(rec) };
+}
+
 export const service = {
   setScene, setSourceVisible, setText, setFilterEnabled,
   // A stinger that lives in OBS, for Omnilayer: played from the top, and its end.
@@ -789,8 +831,12 @@ export const service = {
   placeSource, videoSize, sceneSources, currentScene, isConnected,
   // The vertical canvas, for Omnilayer: which canvases there are, their scenes, and hiding inside one.
   canvases, canvasScenes, setSourceVisibleIn,
-  setBrowserSettings, ensureBrowserSource, inputMuted, reloadBrowser,
+  setBrowserSettings, ensureBrowserSource, inputMuted, reloadBrowser, audioInputs,
   // Whether OBS is sending the stream: what a repeating action waits for when Twitch cannot say.
   isStreaming: () => Boolean(obsState.streamStatus?.active),
   isRecording: () => Boolean(obsState.recordingStatus?.active),
+  // For the stream guard: its numbers, and the sources a microphone is found among.
+  health, sources: () => obsState.sources || [],
+  // Whether it is meant to be connected: false once disconnected by hand.
+  wanted: () => wanted,
 };

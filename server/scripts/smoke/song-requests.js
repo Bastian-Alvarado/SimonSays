@@ -17,6 +17,9 @@ const leveling = await import('../../leveling/index.js');
 const { collection } = await import('../../core/store.js');
 const { BACKED_UP, EXCLUDED } = await import('../../engine/backup.js').then((m) => ({ BACKED_UP: (m.MANIFEST || []).map((x) => x.name), EXCLUDED: m.EXCLUDED }));
 const { pickSong, plain, songScore, withoutChatter } = await import('../../../shared/song-match.js');
+const { runSteps } = await import('../../engine/steps.js');
+const { SONG_REPLIES } = await import('../../../shared/song-replies.js');
+const read = (p) => fs.readFileSync(new URL(p, SCRIPT_URL), 'utf8').split('\r\n').join('\n');
 const { OVERLAY_VARS } = await import('../../../shared/overlay-vars.js');
 
 // ------------------------------------------------------------ finding it
@@ -305,6 +308,66 @@ engine.store.deleteCommand('cmd-sr2');
 const cooled = [...said];
 test('a request that found nothing can be tried again in a few seconds; one that worked waits as set', () => {
   assert.deepEqual(cooled, ['@Ana no encontré esa canción en Spotify.', 'Ana: Song a #1']);
+});
+
+// The streamer's own replies, on the step.
+const ownReplies = async (songReplies, lines, more = [{ id: 's2', type: 'twitch_chat', config: { message: '{user}: {spotify.queuedTrack}' } }]) => {
+  reset({ perPerson: 1 });
+  engine.store.saveCommand({ id: 'cmd-sr3', name: 'Pon', triggers: ['!pon'], enabled: true, permissions: { anyone: true }, userCooldown: 0 });
+  engine.store.saveAction({
+    id: 'act-sr3', name: 'Pon', enabled: true,
+    trigger: { id: 't-sr3', category: 'command', type: 'command_trigger', config: { commandId: 'cmd-sr3' } },
+    actions: [{ id: 's1', type: 'spotify_control', config: { spotifyOperation: 'queue', spotifyUri: '{input}', songReplies } }, ...more],
+  });
+  said.length = 0;
+  for (const [user, userId, line] of lines) { chat(line, { user, userId }); await settle(); }
+  engine.store.deleteAction('act-sr3');
+  engine.store.deleteCommand('cmd-sr3');
+  return [...said];
+};
+const asks = [['Ana', '8811', '!pon a'], ['Beto', '8812', '!pon a'], ['Ana', '8811', '!pon b'], ['Beto', '8812', '!pon nothing'], ['Beto', '8812', '!pon']];
+const own = {
+  mine: await ownReplies({ repeated: '{user}, {song} de {artist} ya la pidieron OwO', limit: 'solo {max}, {user}', not_found: 'no existe "{song}"' }, asks),
+  usual: await ownReplies({ repeated: '  ' }, asks),
+  alone: await ownReplies({ repeated: 'uno {user}\ndos {user}' }, asks.slice(0, 2), []),
+  aloneUsual: await ownReplies(undefined, asks.slice(0, 2), []),
+};
+test('a song that could not be added is answered in the streamer’s own words, once, and in the usual ones for the rest', () => {
+  assert.deepEqual(own.mine, ['Ana: Song a', 'Beto, Song a de Artist a ya la pidieron OwO', 'solo 1, Ana', 'no existe "nothing"', '@Beto escribe la canción después de !pon: el nombre y el artista, o su enlace de Spotify.']);
+  assert.deepEqual(own.usual.slice(1, 3), ['@Beto Song a ya está en la lista.', '@Ana ya tienes una canción en la lista; espera a que suene.'], 'a box of spaces counts as a reply');
+  assert.ok(own.alone.length === 1 && ['uno Beto', 'dos Beto'].includes(own.alone[0]), `one of the lines, with no chat step after it: ${JSON.stringify(own.alone)}`);
+  assert.deepEqual(own.aloneUsual, [], 'an action with no chat step and no replies of its own began to talk');
+});
+
+const stepSays = async (user, extra = {}) => {
+  const out = [];
+  const ctx = { user, ...extra };
+  await runSteps([{ id: 's1', type: 'spotify_control', config: { spotifyOperation: 'queue', spotifyUri: 'x', songReplies: { repeated: 'ya {user}' } } }], ctx, {
+    songs: { request: async () => { throw Object.assign(new Error('no'), { why: 'repeated', song: 'X' }); }, whyNot: songs.whyNot, replyVars: songs.replyVars },
+    twitch: { say: async (m) => { out.push(`twitch ${m}`); } }, discord: { sendMessage: async (to, m) => { out.push(`${to} ${m}`); } }, youtube: { say: async (m) => { out.push(`youtube ${m}`); } },
+  });
+  return out;
+};
+const answeredTo = {
+  twitch: await stepSays({ id: '1', name: 'Ana', platform: 'twitch' }),
+  youtube: await stepSays({ id: '1', name: 'Ana', platform: 'youtube' }),
+  discord: await stepSays({ id: '1', name: 'Ana', platform: 'discord' }, { discordChannelId: '77' }),
+  shop: await stepSays({ id: '1', name: 'Ana', platform: 'discord' }),
+  obs: await stepSays({ name: 'OBS', platform: 'obs' }),
+  train: await stepSays({ name: 'Hype Train', platform: 'twitch' }),
+  deck: await stepSays({ name: 'Dock', platform: 'system' }),
+};
+test('the step answers a viewer where they asked, and nobody when it was not a viewer', () => {
+  assert.deepEqual(answeredTo, { twitch: ['twitch ya Ana'], youtube: ['youtube ya Ana'], discord: ['77 ya Ana'], shop: [], obs: [], train: [], deck: [] });
+});
+
+test('every reason a song is refused for has its box, named in both languages', () => {
+  const thrown = new Set([...read('../engine/song-requests.js').matchAll(/refuse\('([a-z_]+)'/g)].map((m) => m[1]).concat(['not_found', 'link', 'failed']));
+  assert.deepEqual(SONG_REPLIES.map((r) => r.why).sort(), [...thrown].sort());
+  const words = read('../../web/constants.ts');
+  for (const key of ['songReplies', 'songRepliesCount', 'songRepliesHint', 'songRepliesNone', 'songRepliesWhere', ...SONG_REPLIES.map((r) => `songReply_${r.why}`)]) assert.equal((words.match(new RegExp(`^    ${key}: `, 'gm')) || []).length, 2, key);
+  for (const r of SONG_REPLIES) for (const [, name] of r.text.matchAll(/\{(\w+)\}/g)) assert.ok(r.vars.includes(name), `${r.why} does not offer {${name}}`);
+  assert.ok(read('../../web/components/views/ActionsView.tsx').includes('<SongRepliesFields replies={step.config.songReplies}'));
 });
 
 test('the settings are backed up, tonight’s list is not, and who asked can be shown on stream', () => {

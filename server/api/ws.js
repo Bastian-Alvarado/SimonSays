@@ -20,6 +20,7 @@ import * as modDecks from '../engine/mod-decks.js';
 import * as modActivity from '../engine/mod-activity.js';
 import * as twitchMod from '../engine/twitch-mod.js';
 import * as home from '../engine/home.js';
+import { layoutDrafts, layoutDraftsOp } from '../engine/layout-drafts.js';
 import { getCollection, collection } from '../core/store.js';
 import { C2S, S2C } from '../../shared/protocol.js';
 import { VERSION } from '../../shared/version.js';
@@ -42,17 +43,22 @@ import * as streamWords from '../engine/stream-words.js';
 import * as credits from '../engine/credits.js';
 import * as highlights from '../engine/highlights.js';
 import * as liveDms from '../engine/live-dms.js';
+import * as slashCommands from '../engine/slash-commands.js';
+import * as discordCheck from '../engine/discord-check.js';
 import * as remotePlayers from '../engine/remote-players.js';
 import * as updater from '../engine/updater.js';
 import * as install from '../engine/install.js';
 import * as firstRun from '../engine/first-run.js';
 import * as community from '../engine/community.js';
 import * as autoBackups from '../engine/auto-backups.js';
+import * as awayBackup from '../engine/away-backup.js';
 import * as discordQuestions from '../engine/discord-questions.js';
 import * as gameRequests from '../engine/game-requests.js';
 import * as songRequests from '../engine/song-requests.js';
 import * as quotes from '../engine/quotes.js';
 import * as chatWarnings from '../engine/chat-warnings.js';
+import * as chatProtection from '../engine/chat-protection.js';
+import * as panic from '../engine/panic.js';
 import * as speech from '../engine/speech.js';
 import * as moderation from '../engine/moderation.js';
 import * as streamSessions from '../engine/stream-sessions.js';
@@ -65,6 +71,7 @@ import * as obs from '../platforms/obs.js';
 import * as spotify from '../platforms/spotify.js';
 import * as youtube from '../platforms/youtube.js';
 import * as tts from '../platforms/tts.js';
+import * as mixer from '../engine/mixer.js';
 import * as droidcam from '../platforms/droidcam.js';
 import * as leveling from '../leveling/index.js';
 
@@ -291,6 +298,7 @@ export function initWebSocket(httpServer) {
       // Re-elected lazily on the next device action.
       if (audioSink === ws) audioSink = null;
       speech.pageGone(ws);
+      mixer.watch(ws, false);
       log.info(`client disconnected (${clients.size} remaining)`);
       publishSurfaces();
     });
@@ -357,6 +365,8 @@ function forViewer(ws, type, payload) {
 }
 function forMod(userId, type, payload) {
   if (![S2C.SNAPSHOT, S2C.CONFIG_PATCH, S2C.REPLY].includes(type) || !payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+  // Which services are connected, and how, is the streamer's; the tips themselves are events like any other.
+  if ('tips' in payload) payload = { ...payload, tips: null };
   // The deck goes with the actions: a change to them can take a button with it, so the moderator's deck is read again.
   const touches = modDecks.MOD_OWN.some((k) => k in payload) || (type !== S2C.REPLY && 'streamActions' in payload);
   if (!touches) return payload;
@@ -367,8 +377,8 @@ function forMod(userId, type, payload) {
 }
 
 /** A Twitch chatter's name by their id, from the chat the server has seen. */
-function chatterName(userId) {
-  const hit = (getCollection('recent_chat')?.get() || []).find((m) => m?.platform === 'twitch' && String(m.userId) === String(userId));
+function chatterName(userId, platform = 'twitch') {
+  const hit = (getCollection('recent_chat')?.get() || []).find((m) => m?.platform === platform && String(m.userId) === String(userId));
   return hit ? String(hit.user || '') : '';
 }
 
@@ -417,7 +427,8 @@ const PAGE_HIDDEN = [
   'streamActions', 'laterSteps', 'dockButtons', 'dockGrid', 'relayConfig', 'twitchScopes',
   'reactionRoleConfigs', 'discordButtonConfigs', 'welcomeGoodbyeConfig', 'roleMappings', 'roleActivityLog',
   'roleSyncLog', 'pendingLinks', 'liveDms', 'announce', 'updates', 'moderation', 'moderationLog', 'automodHeld',
-  'channelRewards', 'adSettings', 'warnSettings', 'chatWarnings',
+  'channelRewards', 'adSettings', 'warnSettings', 'chatWarnings', 'layoutDrafts', 'streamGuard', 'guardSettings', 'tips',
+  'protection', 'protectionCaught', 'awayBackup',
 ];
 function forPage(type, payload) {
   if (![S2C.SNAPSHOT, S2C.CONFIG_PATCH, S2C.REPLY].includes(type) || !payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
@@ -542,6 +553,11 @@ function wireBusToClients() {
   bus.on(EVENTS.AVATARS, (a) => broadcast(S2C.AVATARS, a));
   bus.on(EVENTS.STAT, () => broadcast(S2C.STATS, tags.getStats()));
   bus.on(EVENTS.CHAT_DELETE, (d) => broadcast(S2C.CHAT_DELETE, d));
+  // Only to who has the faders open. Levels a slow connection has not taken yet are not added to: they would arrive late, one behind another.
+  bus.on('mixer', (m) => {
+    const frame = JSON.stringify({ type: S2C.MIXER, payload: m });
+    for (const ws of mixer.watching()) if (ws.readyState === WebSocket.OPEN && !(m.levels && ws.bufferedAmount > 8192)) ws.send(frame);
+  });
 
   // Config the clients hold a copy of, changed server-side. EVENTS.CONFIG was
   // declared on the bus from the start but never connected to anything, so
@@ -605,6 +621,10 @@ function buildSnapshot() {
     streamNow: streamSessions.streamNow(),
     // The home screen's layout buttons: the streamer's here, a moderator's own in forMod.
     homeLayouts: home.homeLayouts(),
+    // What was changed in the overlay editor and is not on stream yet.
+    layoutDrafts: layoutDrafts(),
+    // The phone camera's light, as the phone last said.
+    droidcamLight: droidcam.lightOn(),
     // Paused, how many wait, and whether alerts nothing shows are held.
     alertGate: alertGateState(),
     ...discordRoles.snapshot(),
@@ -619,15 +639,19 @@ function buildSnapshot() {
     ...credits.snapshot(),
     ...highlights.snapshot(),
     ...liveDms.snapshot(),
+    ...slashCommands.snapshot(),
     ...remotePlayers.snapshot(),
     ...updater.snapshot(),
     ...firstRun.snapshot(),
     ...autoBackups.snapshot(),
+    ...awayBackup.snapshot(),
     ...discordQuestions.snapshot(),
     ...gameRequests.snapshot(),
     ...songRequests.snapshot(),
     ...quotes.snapshot(),
     ...chatWarnings.snapshot(),
+    ...chatProtection.snapshot(),
+    ...panic.snapshot(),
     ...speech.snapshot(),
     ...moderation.snapshot(),
     ...subscribers.snapshot(),
@@ -674,15 +698,15 @@ const PAGE_MAY = new Set([C2S.HELLO, C2S.GET_SNAPSHOT]);
 const OWNER_ONLY = new Set([
   C2S.SET_CREDENTIALS, C2S.PLATFORM_CONNECT, C2S.PLATFORM_DISCONNECT,
   C2S.SPOTIFY_EXCHANGE_CODE, C2S.YOUTUBE_EXCHANGE_CODE, C2S.YOUTUBE_SET_SETTINGS, C2S.YOUTUBE_LOGOUT,
-  C2S.CONFIG_EXPORT, C2S.CONFIG_IMPORT, C2S.UPDATES, C2S.INSTALL, C2S.FIRST_RUN, C2S.COMMUNITY, C2S.BACKUPS, C2S.PIXEL_AVATARS,
-  C2S.SET_LAYOUTS, C2S.USER_THEMES, C2S.AVATAR_SOURCES, C2S.MODERATORS, C2S.DROIDCAM_SETTINGS,
+  C2S.CONFIG_EXPORT, C2S.CONFIG_IMPORT, C2S.UPDATES, C2S.INSTALL, C2S.FIRST_RUN, C2S.COMMUNITY, C2S.BACKUPS, C2S.AWAY_BACKUP, C2S.PIXEL_AVATARS,
+  C2S.SET_LAYOUTS, C2S.LAYOUT_DRAFTS, C2S.USER_THEMES, C2S.AVATAR_SOURCES, C2S.MODERATORS, C2S.DROIDCAM_SETTINGS, C2S.STREAM_GUARD, C2S.TIPS, C2S.MIXER, C2S.DISCORD_CHECK,
   C2S.PROFILE_SWITCH, C2S.PROFILE_CREATE, C2S.PROFILE_DUPLICATE, C2S.PROFILE_RENAME, C2S.PROFILE_DELETE, C2S.PROFILE_CAPTURE, C2S.PROFILE_REVERT,
 ]);
 /** And the ops a moderator may not send in one that is otherwise theirs: signing the app in to Discord is the streamer's, like the other accounts. */
 const MOD_NOT_OPS = {
   [C2S.DISCORD]: ['exchange_code'],
-  // Twitch lets only the broadcaster run ads.
-  [C2S.TWITCH_EXTRAS]: ['ads_run'],
+  // Twitch lets only the broadcaster run ads, and the channel's schedule is theirs.
+  [C2S.TWITCH_EXTRAS]: ['ads_run', 'schedule_save', 'schedule_remove', 'schedule_skip', 'schedule_vacation'],
   // When a warning becomes a timeout is the streamer's rule.
   [C2S.TWITCH_MOD]: ['warn-settings'],
 };
@@ -694,6 +718,8 @@ const MOD_OPS = {
   [C2S.COMMUNITY]: ['viewers', 'signout', 'block', 'unblock'],
   // Making and changing rewards is the streamer's; marking what was redeemed done, or giving it back, is moderating.
   [C2S.TWITCH_REWARDS]: ['list', 'settle'],
+  // The filter's rules are the streamer's; letting somebody post a link, and trying a message on it, are moderating.
+  [C2S.CHAT_PROTECTION]: ['permit', 'check'],
 };
 export function mayAsk(who, type, payload) {
   if (!who) return false;
@@ -730,12 +756,14 @@ async function handleMessage(ws, raw) {
   }
 
   const { type, payload = {}, id } = msg;
+  // Who a moderator's press is done to, as the chat the server saw names them, by the id acted on. Looked up before it is done: a ban takes their lines away.
+  const onYoutube = payload?.platform === 'youtube';
+  const target = type === C2S.TWITCH_MOD && payload?.userId && ws.who?.role === 'mod'
+    ? `${chatterName(payload.userId, onYoutube ? 'youtube' : 'twitch') || (onYoutube && youtube.bansHere().find((x) => x.userId === String(payload.userId))?.name) || `#${payload.userId}`}${onYoutube ? ' (YouTube)' : ''}` : '';
   const reply = (result) => {
     // Carried out: on the record, if it was a moderator's and it changed something (engine/mod-activity.js).
     if (ws.who?.role === 'mod') {
       try {
-        // Who it was done to, for moderating: as the chat the server saw names them, by the id acted on.
-        const target = type === C2S.TWITCH_MOD && payload?.userId ? (chatterName(payload.userId) || `#${payload.userId}`) : '';
         modActivity.record(ws.who, type, payload, { names: nameOf, target });
       } catch (err) { log.warn('could not keep what a moderator did:', err.message); }
     }
@@ -796,7 +824,7 @@ async function handleMessage(ws, raw) {
 
       // -------- moderating Twitch chat, as whoever pressed (engine/twitch-mod.js)
       case C2S.TWITCH_MOD:
-        return reply(await twitchMod.control(ws.who, { ...payload, login: chatterName(payload?.userId) || payload?.login }));
+        return reply(await twitchMod.control(ws.who, { ...payload, login: onYoutube ? chatterName(payload?.userId, 'youtube') : chatterName(payload?.userId) || payload?.login }));
 
       // -------- the Moderators screen, the streamer's own
       case C2S.MODERATORS: {
@@ -913,6 +941,17 @@ async function handleMessage(ws, raw) {
       // Going live in Discord: its settings, and a test post.
       case C2S.TWITCH_EXTRAS:
         return reply(await engine.store.twitchExtras(payload));
+      case C2S.STREAM_GUARD:
+        return reply(engine.store.streamGuard(payload));
+      case C2S.CHAT_PROTECTION:
+        return reply(chatProtection.control(payload, { name: ws.who?.login || '' }));
+      case C2S.PANIC:
+        return reply(panic.control(payload, { name: ws.who?.login || '' }));
+      // Watching is this connection's own, and ends with it.
+      case C2S.MIXER:
+        return reply(payload?.op === 'watch' ? mixer.watch(ws, payload.on === true) : await mixer.control(payload));
+      case C2S.TIPS:
+        return reply(engine.store.tips(payload));
       case C2S.TWITCH_REWARDS:
         return reply(await engine.store.twitchRewards(payload));
 
@@ -943,6 +982,12 @@ async function handleMessage(ws, raw) {
         return reply(await highlights.control(payload));
 
       // Going live, told privately: the settings, the sign-up post, a test.
+      case C2S.SLASH_COMMANDS:
+        return reply(await slashCommands.control(payload));
+
+      case C2S.DISCORD_CHECK:
+        return reply(await discordCheck.check());
+
       case C2S.LIVE_DMS:
         return reply(await liveDms.control(payload));
 
@@ -973,6 +1018,11 @@ async function handleMessage(ws, raw) {
       case C2S.BACKUPS:
         mayChangeThisComputer(ws, payload, ['take', 'restore']);
         return reply(await autoBackups.control(payload));
+
+      // Copies kept somewhere else. A folder is one of this computer's.
+      case C2S.AWAY_BACKUP:
+        mayChangeThisComputer(ws, payload, ['folder', 'drive_begin', 'drive_code', 'drive_out', 'drive_get']);
+        return reply(await awayBackup.control(payload));
 
       // Which Discord channels feed the Questions dock, and whether answers go back there.
       case C2S.DISCORD_QUESTIONS:
@@ -1154,6 +1204,13 @@ async function handleMessage(ws, raw) {
         // screen given the new list and the old live id in two messages would draw the wrong one between them.
         broadcast(S2C.CONFIG_PATCH, { layouts: engine.store.setLayouts(payload), omnilayer: engine.store.omnilayerState() });
         return reply({ ok: true });
+
+      case C2S.LAYOUT_DRAFTS: {
+        const { state, layouts } = layoutDraftsOp(payload);
+        // Put on stream: the layouts and the drafts they came from in one message, or the editor would show the old one between two.
+        broadcast(S2C.CONFIG_PATCH, layouts ? { layouts, layoutDrafts: state, omnilayer: engine.store.omnilayerState() } : { layoutDrafts: state });
+        return reply({ ok: true });
+      }
 
       /*
         Every profile operation answers with the fresh summary, and the ones
@@ -1462,6 +1519,8 @@ async function discordPassthrough({ op, ...args }) {
     case 'get_message': return discord.getMessage(args.channelId, args.messageId);
     case 'publish_button_menu': return discordRoles.publishButtonMenu(args.id);
     case 'unpublish_button_menu': return discordRoles.unpublishButtonMenu(args.id);
+    case 'publish_reaction_role': return discordRoles.publishReactionRole(args.id);
+    case 'unpublish_reaction_role': return discordRoles.unpublishReactionRole(args.id);
     case 'add_reaction': return discord.addReaction(args.channelId, args.messageId, args.emoji);
     case 'add_role': return discord.addRole(args.guildId, args.userId, args.roleId);
     case 'remove_role': return discord.removeRole(args.guildId, args.userId, args.roleId);

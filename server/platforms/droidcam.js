@@ -29,6 +29,7 @@
 import { collection } from '../core/store.js';
 import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
+import { bus, EVENTS } from '../core/bus.js';
 
 const log = createLogger('droidcam');
 
@@ -137,6 +138,40 @@ export async function cameraList() {
 
 export const phoneName = () => request('/v1/phone/name');
 export const batteryInfo = () => request('/v1/phone/battery_info');
+
+/*
+  Whether the light is on, for the deck to show: only as the phone tells it,
+  since toggling says nothing of where it ended up. Its name in the camera's
+  info is not documented either, so anything that reads like one will do, and
+  with none the light is simply not known. Asked after our own toggle, and
+  again while on: the light goes out with the app, or from the phone itself.
+*/
+const LIGHT_SETTLE_MS = 400;
+const LIGHT_AGAIN_MS = 15_000;
+let light = null;
+let lightTimer = null;
+/** The light, out of what the camera reports: true, false, or null for not said. */
+export function lightIn(report) {
+  const key = Object.keys(report && typeof report === 'object' ? report : {}).find((k) => /^(led|torch|flash)(_?on)?$/i.test(k));
+  if (key === undefined) return null;
+  const v = report[key];
+  return v === true || Number(v) > 0 || /^(on|true)$/i.test(String(v));
+}
+export const lightOn = () => light;
+async function readLight() {
+  let now = null;
+  try { now = lightIn(await info()); } catch { /* gone: not known */ }
+  if (now !== light) {
+    light = now;
+    bus.emit(EVENTS.CONFIG, { key: 'droidcamLight', value: light });
+  }
+  if (light) lightLater(LIGHT_AGAIN_MS);
+}
+function lightLater(ms) {
+  clearTimeout(lightTimer);
+  lightTimer = setTimeout(readLight, ms);
+  lightTimer.unref?.();
+}
 
 /** Controls that take no argument. */
 const TOGGLES = {
@@ -279,6 +314,7 @@ async function settle(field) {
 export async function control(op, value) {
   if (TOGGLES[op]) {
     await request(TOGGLES[op], 'PUT');
+    if (op === 'torch') lightLater(LIGHT_SETTLE_MS);
     return { ok: true, op };
   }
 

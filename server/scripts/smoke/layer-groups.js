@@ -133,12 +133,12 @@ test('on the canvas a group moves and resizes as one, and a locked layer holds i
   const src = read('../../web/components/views/LayoutsView.tsx');
   assert.ok(src.includes("layer.group && !active ? startGroupDrag(e, layer.group, 'move') : startDrag(e, layer, 'move')"), 'pressing a grouped layer does not take its group');
   assert.ok(src.includes('patchMany(fitGroup(start, box0, box));'), 'a group\'s layers are moved some other way');
-  assert.ok(src.includes('if (!box0 || start.some((l) => l.locked)) return;'), 'a locked layer gives way when its group is dragged');
+  assert.ok(src.includes('if (!box0 || start.some((l) => l.locked)) return null;'), 'a locked layer gives way when its group is dragged');
   assert.ok(src.includes("onPointerDown={(e) => startGroupDrag(e, chosenGroup.id, grip)}"), 'the group has no handles');
   assert.ok(src.includes('onDoubleClick={(e) => pickInGroup(e, chosenGroup.id, chosenBox)}'), 'there is no way through a group to one of its layers');
   assert.ok(src.includes('if (selectedGroup && !selectedLayer) {'), 'the arrow keys do not move a group');
   // The resize a group gets is the one a layer gets.
-  assert.ok(src.includes('patchLayer(start.uid, holdAspect(start, pullEdges(start, mode, dx, dy, layout, ev.shiftKey), mode, aspectRatio(start.aspect)));'), 'a layer is resized some other way than a group');
+  assert.ok(src.includes('patchLayer(start.uid, holdAspect(start, pullEdges(start, mode, dx, dy, layout, free, reach), mode, aspectRatio(start.aspect)));'), 'a layer is resized some other way than a group');
 });
 
 test('the list makes groups, folds them, and keeps everything a layer row had', () => {
@@ -159,4 +159,57 @@ test('groups start folded, and open for a layer chosen in them and for one just 
   // A layer chosen on the canvas inside a folded group: its row and settings would be hidden.
   assert.ok(src.includes('const gid = selectedLayer ? workingRef.current?.layers.find((l) => l.uid === selectedLayer)?.group : null;') && src.includes('if (gid) openGroup(gid);'), 'a layer chosen in a folded group stays hidden');
   assert.ok(src.slice(src.indexOf('const makeGroup = () => {'), src.indexOf('const ungroup = ')).includes('openGroup(group.id);'), 'a group just made opens folded');
+});
+
+test('on a phone the overlay is edited on the full screen, held by fingers the way a mouse holds it', () => {
+  const view = read('../../web/components/views/LayoutsView.tsx');
+  const phone = read('../../web/components/PhoneLayoutEditor.tsx');
+  // The page's canvas is a picture there: a finger scrolling past it must not move a layer.
+  assert.ok(view.includes('!readOnly && !onPhone && l.visible'), 'a finger scrolling the page can drag a layer');
+  assert.ok(view.includes('data-phone-edit-open') && view.includes('data-phone-edit-canvas'), 'nothing opens the full-screen editor');
+  // One way of holding a layer or a group, whatever holds it.
+  assert.ok(view.includes('follow(e, holdLayer(layer.uid, mode));') && view.includes('holdLayer(what.layer, mode, reach)'), 'a finger moves a layer some other way than a mouse');
+  assert.ok(view.includes('follow(e, holdGroup(gid, mode));') && view.includes('holdGroup(what.group, mode, reach)'), 'a finger moves a group some other way than a mouse');
+  assert.ok(view.includes("window.addEventListener('pointercancel', onUp);"), 'a pointer the browser takes away leaves the layer held');
+  // A moderator looks and moves nothing.
+  assert.ok(view.includes('grab={(what, mode, reach) => (readOnly ? null') && phone.includes('const canMove = Boolean(what && !locked && !readOnly);'), 'a moderator can move a layer with a finger');
+  // The browser keeps its own gestures off the canvas, and a second finger puts back what the first had moved.
+  assert.ok(phone.includes("style={{ gridArea: 'canvas', touchAction: 'none' }}"), 'a drag on the canvas is the browser\'s scroll');
+  assert.ok(phone.includes('act.current?.held?.cancel();'), 'a pinch that starts on a layer moves it');
+  // Groups are made there too, and the group's own Add layers button leads to the list that ticks them.
+  assert.ok(phone.includes("if (grouping) setSheet('layers');") && view.includes('make: makeGroup,'), 'a group\'s Add layers button does nothing on a phone');
+  // Handles a finger can hit, in screen pixels.
+  assert.ok(Number(phone.match(/const TOUCH = (\d+);/)?.[1]) >= 44, 'the handles are too small for a finger');
+});
+
+const { applyChange } = await import('../../../shared/layout-undo.js');
+test('undo takes back one change, and leaves alone what somebody else changed since', () => {
+  const L = (uid, x = 0, more = {}) => ({ uid, type: 'text', x, y: 0, ...more });
+  const before = { id: 'a', name: 'One', scenes: ['Main'], layers: [L('chat'), L('goal'), L('bar')] };
+  const after = { ...before, layers: [L('chat', 50), L('goal'), L('bar')] };
+  // Since then the PC moved the goal, recoloured the chat, and gave the scene to another layout.
+  const now = { ...after, scenes: [], layers: [L('chat', 50, { css: 'x' }), L('goal', 9), L('bar')] };
+  const back = applyChange(now, after, before);
+  assert.deepEqual(back.layers, [L('chat', 0, { css: 'x' }), L('goal', 9), L('bar')]);
+  assert.deepEqual(back.scenes, [], 'undo takes back a scene the step never touched');
+  // And forward again.
+  assert.deepEqual(applyChange(back, before, after), now);
+  // A layer deleted comes back in its place; one added goes; a field added goes.
+  const without = { ...before, layers: [L('chat'), L('bar')] };
+  assert.deepEqual(applyChange(without, without, before).layers.map((l) => l.uid), ['chat', 'goal', 'bar']);
+  assert.deepEqual(applyChange(before, before, without).layers.map((l) => l.uid), ['chat', 'bar']);
+  assert.ok(!('vertical' in applyChange({ ...before, vertical: {} }, { ...before, vertical: {} }, before)));
+  // The order goes back too, with a layer added since staying where it is.
+  const turned = { ...before, layers: [L('bar'), L('chat'), L('goal')] };
+  assert.deepEqual(applyChange({ ...turned, layers: [...turned.layers, L('new')] }, turned, before).layers.map((l) => l.uid), ['chat', 'goal', 'bar', 'new']);
+});
+
+test('undo in the full-screen editor is this profile\'s, with a limit, and never a moderator\'s', () => {
+  const view = read('../../web/components/views/LayoutsView.tsx');
+  assert.ok(view.includes('past.current = [...past.current.slice(-49), { id, before, after, draft: inDraft }];'), 'saves are not remembered, or without a limit');
+  assert.ok(view.includes("applyChange(now, step.after, step.before)"), 'undo puts back a whole old layout');
+  assert.ok(view.includes('if (stepsOf.current !== profileNow) {'), 'undo in a copied profile writes the layouts it was copied from');
+  assert.ok(view.indexOf('if (readOnly) setLayouts = () => {') < view.indexOf('const writeLayouts = setLayouts;'), 'undo could save for a moderator');
+  const phone = read('../../web/components/PhoneLayoutEditor.tsx');
+  assert.ok(phone.includes("if (e.type === 'pointercancel') a.held.cancel(); else a.held.drop();"), 'a drag the phone interrupts is saved half made');
 });

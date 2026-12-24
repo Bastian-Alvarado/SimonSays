@@ -711,7 +711,7 @@ export async function goLiveType(typeId, opts = {}) {
     const name = s.types.find((t) => t.id === typeId)?.name || typeId;
     problems = [...problems.filter((p) => p.code !== 'no_type_layout'), { code: 'no_type_layout', type: name }];
     publish();
-    throw refusal('no_type_layout', `no layout in this profile is a "${name}"`);
+    throw refusal('no_type_layout', `no layout in this profile is a "${name}"`, { type: name });
   }
   return goLive(layout.id, opts);
 }

@@ -147,7 +147,7 @@ export const CHAT_DEFAULTS = {
   */
   dockStyle: 'regular',
   // Discord sends no stream events, so it has no switch here.
-  eventPlatforms: { twitch: true, youtube: true, tiktok: true },
+  eventPlatforms: { twitch: true, youtube: true, tiktok: true, tips: true },
   highlightRanks: { broadcaster: '', moderator: '', vip: '', subscriber: '' },
 
   // --- style tokens -------------------------------------------------------

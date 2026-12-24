@@ -41,7 +41,7 @@ globalThis.fetch = async (url, init = {}) => {
 const last = () => sent[sent.length - 1];
 const settle = async (p) => { try { return await p; } catch (err) { return { refused: err.code || err.message, vars: err.vars }; } };
 const logged = [];
-const onLog = (a) => { if (a.kind === 'warn') logged.push([a.userId, a.reason]); };
+const onLog = (a) => { if (a.kind === 'warn') logged.push([a.userId, a.reason, a.by]); };
 bus.on('mod:action', onLog);
 
 const R = {};
@@ -125,7 +125,7 @@ test('they are counted wherever they were given, once each, and it is known when
   assert.deepEqual(R.elsewhere, [['No spam', 'Otra', false], ['Sin spoilers', 'modone', false]]);
   assert.ok(R.seen);
   assert.equal(R.asked.list.length, 2);
-  assert.deepEqual(logged.slice(0, 2), [['555', 'Sin spoilers (por modone)'], ['555', 'No spam (por Otra)']]);
+  assert.deepEqual(logged.slice(0, 2), [['555', 'Sin spoilers', 'modone'], ['555', 'No spam', 'Otra']]);
 });
 
 test('with the rule on, one after too many is a timeout instead', () => {

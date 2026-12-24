@@ -115,7 +115,8 @@ export function tallCard(
       if (!entry?.user) return null;
       return card(item.type === 'topDonation' ? t.omnibarTypeTopDonation : t.omnibarTypeDonation, {
         title: String(entry.user),
-        figure: entry.amount ? `${entry.amount} ${entry.currency || ''}`.trim() : undefined,
+        // Money is written with its currency already ("$5.00").
+        figure: entry.amount ? `${entry.amount} ${entry.value ? '' : entry.currency || ''}`.trim() : undefined,
         detail: platformName(entry.platform),
       });
     }
@@ -187,6 +188,12 @@ export function tallCard(
           case 'twitch_redemption': return { name: who, value: String(d.reward || d.rewardName || t.omnibarEventRedeemed) };
           case 'tiktok_gift': return { name: who, value: `${d.giftName || t.omnibarEventGifted}${d.count > 1 ? ` x${d.count}` : ''}` };
           case 'tiktok_share': return { name: who, value: t.omnibarEventShared };
+          case 'twitch_sub_gift_bulk':
+          case 'youtube_sub_gift_bulk': return { name: who, value: `${t.omnibarEventGiftedSubs} ${d.count ?? d.amount ?? ''}`.trim() };
+          case 'youtube_sub': return { name: who, value: t.omnibarEventMember };
+          case 'youtube_cheer': return { name: who, value: String(d.amount || t.omnibarEventSuperChat) };
+          // One sent to try it is not something that happened.
+          case 'tip_cheer': return d.test ? null : { name: who, value: String(d.amount || t.omnibarEventTip) };
           default: return null;
         }
       };

@@ -86,7 +86,7 @@ test('the server keeps the pages, their names, and each button\'s page', () => {
 test('the deck turns pages by its bar or a swipe, and each screen remembers its own', () => {
   const deck = read('../../web/components/DockDeck.tsx');
   assert.ok(deck.includes("<DockActionsGrid {...gridProps} page={page} pages={pages} anchor={pages > 1 ? (onTop ? 'top' : 'bottom') : undefined} />"), 'the deck does not draw one page');
-  assert.ok(deck.includes('data-dock-pager') && deck.includes('const pager = pages > 1 && ('), 'there is no page bar, or one with a single page');
+  assert.ok(deck.includes('data-dock-pager') && deck.includes('const pager = (pages > 1 || pencil) && (') && deck.includes('{pages > 1 && names.map('), 'there is no page bar, or one with a single page');
   // A page at a time, or two at a time when two show side by side.
   assert.ok(deck.includes("touchAction: 'pan-y'") && deck.includes('go((paired ? page - (page % 2) : page) + (dx < 0 ? step : -step));'), 'a swipe does not turn the page');
   assert.ok(deck.includes('onClickCapture={onClickCapture}'), 'a swipe also presses the button it started on');
@@ -95,15 +95,16 @@ test('the deck turns pages by its bar or a swipe, and each screen remembers its 
   assert.ok(app.includes('remember="dock_page_deck"') && app.includes('remember="dock_page_tab"'), 'the deck and the dock tab share a page');
   const grid = read('../../web/components/DockActionsGrid.tsx');
   assert.ok(grid.includes('const buttons = buttonsOnPage(everyButton, page, pages) as DockButton[];'), 'the grid draws every page at once');
-  assert.ok(grid.includes('if (everyButton.length === 0) {'), 'an empty page says the whole dock is empty');
+  assert.ok(grid.includes('if (everyButton.length === 0 && !onCell) {'), 'an empty page says the whole dock is empty');
 });
 
 test('the dock screen adds to the page showing, and moves a button by its page\'s tab', () => {
   const view = read('../../web/components/views/DockActionsView.tsx');
   assert.ok(view.includes("label: '', page, slot: firstFree()"), 'a new button goes to the first page whatever is showing');
-  assert.ok(view.includes('setDockButtons(moveToPage(dockButtons, id, toPage, pages) as DockButton[]);'), 'a button dropped on a tab stays where it was');
-  assert.ok(view.includes('pageOf(b, pages) === page);'), 'a button trades places with one on another page');
-  assert.ok(view.includes('data-dock-page={i}') && view.includes('dragOverPage(i)'), 'a tab is not somewhere to drop');
+  const moving = read('../../web/components/DeckEditing.tsx');
+  assert.ok(moving.includes('setDockButtons(moveToPage(dockButtons, id, toPage, pages) as DockButton[]);'), 'a button dropped on a tab stays where it was');
+  assert.ok(moving.includes('pageOf(b, pages) === page);'), 'a button trades places with one on another page');
+  assert.ok(view.includes('data-dock-page={i}') && view.includes('{...pageDrop(i)}') && moving.includes('dragOverPage(i)'), 'a tab is not somewhere to drop');
   assert.ok(view.includes('setDockButtons(removePage(dockButtons, page, pages) as DockButton[]);'), 'removing a page leaves its buttons stranded');
 });
 

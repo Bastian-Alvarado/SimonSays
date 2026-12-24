@@ -17,6 +17,7 @@ import { textChannels } from '../DiscordPicks';
 import { EmojiField } from '../EmojiField';
 import { refusalWords, fill } from '../../words';
 import { PointsGames, type Games } from '../PointsGames';
+import { SlashCommands } from '../SlashCommands';
 
 interface Item { id: string; name: string; emoji: string; cost: number; actionId: string; input: 'none' | 'optional' | 'required'; cooldownSec: number; perStream: number; liveOnly: boolean; enabled: boolean; description: string }
 interface Settings {
@@ -32,6 +33,9 @@ interface Props {
   channels: { id: string; name: string; type: number }[];
   emojis: any[];
   botConnected: boolean;
+  slash?: { enabled: boolean; problem: string };
+  slashControl?: (op: string, payload?: Record<string, any>) => Promise<any>;
+  clientId?: string | null;
   t: any;
 }
 
@@ -53,7 +57,7 @@ const EARN_FIELDS: [string, string, string][] = [
 ];
 const newItem = (): Item => ({ id: `item-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: '', emoji: '', cost: 100, actionId: '', input: 'none', cooldownSec: 0, perStream: 0, liveOnly: true, enabled: true, description: '' });
 
-export const PointsView = ({ settings, control, actions, channels, emojis, botConnected, t }: Props) => {
+export const PointsView = ({ settings, control, actions, channels, emojis, botConnected, slash, slashControl, clientId, t }: Props) => {
   const [draft, setDraft] = useState<Settings | null>(settings || null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
@@ -209,7 +213,7 @@ export const PointsView = ({ settings, control, actions, channels, emojis, botCo
           <button onClick={postShop} disabled={!!busy || !botConnected || !draft.discord.channelId} className={smallButton} data-points-post>
             {busy === 'post' ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />} {settings?.discord.messageId && settings.discord.channelId === draft.discord.channelId ? (t.pointsShopUpdate || 'Update the shop') : (t.pointsShopPost || 'Post the shop')}
           </button>
-          <span className="text-[10px] text-zinc-600">{t.pointsDiscordHint || 'A button for each reward; one that asks for words opens a box for them.'}</span>
+          <span className="text-[10px] text-zinc-600">{t.pointsDiscordHint || 'A button for each reward; one that asks for words opens a box for them. Once posted, the post follows every change you save here.'}</span>
         </div>
       </div>
 
@@ -220,6 +224,8 @@ export const PointsView = ({ settings, control, actions, channels, emojis, botCo
           {busy === 'save' ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} {t.pointsSave || 'Save'}
         </button>
       </div>
+
+      {slashControl && <SlashCommands state={slash} control={slashControl} clientId={clientId} botConnected={botConnected} t={t} />}
 
       {/* Who has the most, and giving or taking by hand. */}
       <div className="glass-panel rounded-3xl border border-zinc-800 p-6 space-y-3" data-points-board>

@@ -167,6 +167,20 @@ function clear() {
   return { ok: true, cleared };
 }
 
+/** Drops the ones waiting that `which` says: a crowd of bots following is not thanked one by one afterwards. */
+export function dropHeld(which) {
+  const before = held.length;
+  held = held.filter((h) => !which(h.alert));
+  if (held.length !== before) publish();
+  return before - held.length;
+}
+
+/** What the pages have lined up goes; what is held here stays for later. For the panic button, which pauses right after. */
+export function emptyPages() {
+  playing = playing.filter((p) => p.end > Date.now()).slice(0, 1);
+  hub.tellPages({ op: 'clear' });
+}
+
 function setPaused(next) {
   paused = Boolean(next);
   log.info(paused ? 'alerts paused' : 'alerts resumed');

@@ -9,6 +9,9 @@
  * package needs: files and folders, in POSIX ustar, with paths that fit its
  * 255-byte name.
  */
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
 const BLOCK = 512;
@@ -101,4 +104,114 @@ export function unpackTarGz(gz) {
     at += Math.ceil(size / BLOCK) * BLOCK;
   }
   return out;
+}
+
+// ------------------------------------------------------------- big ones
+/*
+  The copies kept elsewhere (engine/away-backup.js) hold every upload, far too
+  much for a phone to have in memory at once: written and read as a stream,
+  one file at a time. A name past ustar's 100 bytes goes ahead in a record of
+  its own (GNU's, which every tar reads).
+*/
+const LONG = '././@LongLink';
+
+/** `entries` (an iterable of { path, read }) into a gzipped tar at `file`. A `read` that gives null leaves that one out. */
+export async function writeTarGz(file, entries) {
+  async function* blocks() {
+    for (const e of entries) {
+      const data = await e.read();
+      if (!data) continue;
+      const bytes = Buffer.byteLength(e.path);
+      if (bytes > 100) {
+        yield header(LONG, bytes, 'L', 0o644);
+        yield padded(Buffer.from(e.path));
+      }
+      yield header(bytes > 100 ? Buffer.from(e.path).subarray(0, 100).toString('latin1').replace(/[^\x20-\x7e]/g, '_') : e.path, data.length, '0', 0o644);
+      yield data;
+      const pad = (BLOCK - (data.length % BLOCK)) % BLOCK;
+      if (pad) yield Buffer.alloc(pad, 0);
+    }
+    yield Buffer.alloc(BLOCK * 2, 0);
+  }
+  await pipeline(Readable.from(blocks(), { objectMode: false }), zlib.createGzip({ level: 6 }), fs.createWriteStream(file));
+}
+
+const padded = (data) => Buffer.concat([data, Buffer.alloc((BLOCK - (data.length % BLOCK)) % BLOCK, 0)]);
+
+/**
+ * A gzipped tar read from a stream. `into(path, size)` says where each file
+ * goes (an absolute path), or nothing to pass over it. Refuses a path that
+ * climbs out, and more than `max` bytes in all: a small file can unpack into
+ * a full disk.
+ */
+export async function readTarGz(source, into, { max = 4 * 1024 ** 3 } = {}) {
+  const gunzip = zlib.createGunzip();
+  const failed = pipeline(source, gunzip).then(() => null, (err) => err);
+  const chunks = gunzip[Symbol.asyncIterator]();
+  let have = Buffer.alloc(0);
+  let total = 0;
+  const more = async () => {
+    const { value, done } = await chunks.next();
+    if (done) return false;
+    total += value.length;
+    if (total > max) throw new Error('it unpacks into more than it may');
+    have = have.length ? Buffer.concat([have, value]) : value;
+    return true;
+  };
+  /** Up to `n` bytes, whatever is here first. */
+  const some = async (n) => {
+    if (!have.length && !(await more())) throw new Error('it ends too soon');
+    const out = have.subarray(0, n);
+    have = have.subarray(out.length);
+    return out;
+  };
+  const exactly = async (n) => {
+    while (have.length < n) if (!(await more())) return null;
+    const out = have.subarray(0, n);
+    have = have.subarray(n);
+    return out;
+  };
+  let files = 0;
+  let long = '';
+  try {
+    for (;;) {
+      const h = await exactly(BLOCK);
+      if (!h) throw new Error('it ends too soon');
+      if (h.every((b) => b === 0)) break;
+      let sum = 0;
+      for (let i = 0; i < BLOCK; i += 1) sum += i >= 148 && i < 156 ? 32 : h[i];
+      if (sum !== parseInt(text(h, 148, 8).trim(), 8)) throw new Error('it is damaged (a header does not add up)');
+      const size = parseInt(text(h, 124, 12).trim() || '0', 8);
+      const type = String.fromCharCode(h[156] || 48);
+      const prefix = text(h, 345, 155);
+      const name = (long || (prefix ? `${prefix}/${text(h, 0, 100)}` : text(h, 0, 100))).replace(/\\/g, '/').replace(/^\.\//, '');
+      let left = size;
+      const rest = (BLOCK - (size % BLOCK)) % BLOCK;
+      if (type === 'L') {
+        if (size > 4096) throw new Error('it is damaged (a name too long)');
+        long = text(await exactly(size + rest) || Buffer.alloc(1), 0, size);
+        continue;
+      }
+      long = '';
+      const isFile = type === '0' || type === '\0';
+      if (isFile && (!name || name.startsWith('/') || /^[a-zA-Z]:/.test(name) || name.split('/').includes('..'))) throw new Error(`it has a path it may not: ${name}`);
+      const to = isFile ? into(name, size) : null;
+      const out = to ? await fs.promises.open(to, 'w') : null;
+      try {
+        while (left > 0) {
+          const b = await some(left);
+          if (out) await out.write(b);
+          left -= b.length;
+        }
+      } finally { await out?.close(); }
+      if (to) files += 1;
+      if (rest && !(await exactly(rest))) throw new Error('it ends too soon');
+    }
+    return files;
+  } catch (err) {
+    gunzip.destroy();
+    // A gzip that broke says why better than "it ends too soon".
+    const why = await Promise.race([failed, new Promise((r) => { setTimeout(r, 50, null); })]);
+    throw why && why.code !== 'ERR_STREAM_PREMATURE_CLOSE' ? why : err;
+  } finally { gunzip.destroy(); }
 }

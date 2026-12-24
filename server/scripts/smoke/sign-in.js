@@ -413,7 +413,7 @@ test('the dashboard: a moderator\'s menu, profile bar, Overlays and Looks', () =
   assert.ok(stream.includes("profileSwitch: (group: string, id: string) => (isMod ? (group === 'overlays' ? peekProfile(group, id).catch(() => {}) : undefined) : send(C2S.PROFILE_SWITCH, { group, id })),"));
   assert.ok(stream.includes("layouts: peeked('layouts', unsavedLayouts ?? (snapshot as any).layouts ?? []),"));
   const layouts = read('../../web/components/views/LayoutsView.tsx');
-  assert.ok(layouts.includes('.filter((l) => !readOnly && l.visible && !l.locked && shownIn(l, format))'), 'no handles to drag');
+  assert.ok(layouts.includes('.filter((l) => !readOnly && !onPhone && l.visible && !l.locked && shownIn(l, format))'), 'no handles to drag');
   assert.ok(layouts.includes('<Locked on={readOnly}>{layerEditor(chosen)}</Locked>'));
   assert.ok(layouts.indexOf('const Locked = ') > 0 && layouts.indexOf('const Locked = ') < layouts.indexOf('export const LayoutsView'), 'one component type, outside the editor, so nothing remounts');
   const library = read('../../web/components/views/LibraryView.tsx');

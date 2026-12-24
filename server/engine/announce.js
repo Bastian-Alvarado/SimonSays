@@ -26,6 +26,7 @@ import { createLogger } from '../core/logger.js';
 import { refusal } from '../core/refusal.js';
 import * as discord from '../platforms/discord.js';
 import * as twitch from '../platforms/twitch.js';
+import * as obs from '../platforms/obs.js';
 import { nextStream } from './twitch-extras.js';
 import { getPlan, recapOf } from './plan.js';
 import * as sessions from './stream-sessions.js';
@@ -54,8 +55,17 @@ export const DEFAULT_ANNOUNCE = {
   last: null,
 };
 
-/** How long after OBS stops the recap waits: for Twitch to list the last clips, and for a stream that comes straight back. */
+/**
+ * How long after OBS stops the post is marked over or the recap goes: for
+ * Twitch to list the last clips, and for a stream that comes straight back —
+ * a dropped line, a restart of OBS — which is the same one, still announced.
+ */
 export const RECAP_DELAY_MS = 60_000;
+let overDelay = RECAP_DELAY_MS;
+/** With Discord out of reach, the announcement is tried again this often, this many times: half an hour. */
+const AGAIN_MS = 30_000;
+const AGAIN_TIMES = 60;
+let againMs = AGAIN_MS;
 
 const LIVE_CHECKS = 8;
 const LIVE_EVERY_MS = 20000;
@@ -65,6 +75,8 @@ let pending = null;
 let recapTimer = null;
 /** This go-live, so stopping the stream can call off an announcement still waiting for Twitch. */
 let run = null;
+/** The one before it, for a stream that comes straight back: whether it was announced. */
+let lastRun = null;
 
 const link = (v) => {
   const s = String(v ?? '').trim();
@@ -89,6 +101,8 @@ export function cleanAnnounce(incoming, before = DEFAULT_ANNOUNCE) {
     tiktokUrl: link(c.tiktokUrl),
     recap: cleanRecap(c.recap, before.recap ?? DEFAULT_RECAP),
     last: before.last ?? null,
+    // The stream stopped then, and its post has not been seen to yet: done after a restart too.
+    overAt: before.overAt ?? null,
   };
 }
 
@@ -195,38 +209,70 @@ async function liveInfo(current) {
   return info;
 }
 
-/** Post the announcement now. `test` posts it without waiting for Twitch to be live. */
+/**
+ * Post the announcement now. `test` posts it without waiting for Twitch to be
+ * live: in the test channel when there is one, pinging nobody, and without
+ * taking the place of the real one if a stream is on.
+ */
 export async function announce({ test = false, current = null } = {}) {
   const cfg = getAnnounce();
-  if (!cfg.channelId) throw refusal('announce_no_channel', 'choose a channel to announce in');
+  const channelId = (test && getGreetings().testChannelId) || cfg.channelId;
+  if (!channelId) throw refusal('announce_no_channel', 'choose a channel to announce in');
   const info = test ? await twitch.getLiveInfo().catch(() => null) : await liveInfo(current);
   // The stream stopped while this waited for Twitch: there is nothing to announce.
   if (current?.cancelled) return { cancelled: true };
   const post = postFor(cfg, info);
   if (!post.content && !post.embed) throw refusal('announce_empty', 'the announcement has nothing to say');
-  const sent = await discord.sendMessage(cfg.channelId, post.content, post.embed, post.components, undefined, { allowed_mentions: post.allowed_mentions });
-  store.set({ ...getAnnounce(), last: sent?.id ? { channelId: cfg.channelId, messageId: sent.id, at: Date.now(), test } : null });
-  announceState();
+  const sent = await discord.sendMessage(channelId, post.content, post.embed, post.components, undefined, {
+    allowed_mentions: test ? { parse: [] } : post.allowed_mentions,
+    // One go-live, one post: tried again after an answer that got lost, Discord hands back the one it has.
+    ...(current?.id ? { nonce: current.id, enforce_nonce: true } : {}),
+  });
+  if (!test) {
+    if (current) current.posted = Boolean(sent?.id);
+    store.set({ ...getAnnounce(), last: sent?.id ? { channelId, messageId: sent.id, at: Date.now(), test: false } : null });
+    announceState();
+  }
   log.info(`${test ? 'test ' : ''}announcement posted${info?.live ? '' : ' (Twitch did not say it was live)'}`);
   return { messageId: sent?.id, live: Boolean(info?.live) };
 }
 
 /**
- * The stream stopped: with the recap on, it comes a minute later; without,
- * the post is marked over, taken down or left, now.
+ * The stream stopped: a minute later the recap goes up, or without one the
+ * post is marked over, taken down or left.
  */
-export async function streamOver() {
-  const cfg = getAnnounce();
-  if (cfg.recap?.enabled) {
-    clearTimeout(recapTimer);
-    recapTimer = setTimeout(() => {
-      recapTimer = null;
-      postRecap().catch((err) => log.warn(`could not post the recap: ${err.message}`));
-    }, RECAP_DELAY_MS);
-    recapTimer.unref?.();
-    return;
-  }
-  await markOver(cfg);
+export function streamOver() {
+  store.set({ ...getAnnounce(), overAt: Date.now() });
+  finishSoon(overDelay);
+}
+
+function finishSoon(ms, left = AGAIN_TIMES, afterRestart = false) {
+  clearTimeout(recapTimer);
+  recapTimer = setTimeout(async () => {
+    recapTimer = null;
+    const cfg = getAnnounce();
+    // Back on air while the app was closed, so nothing said it had started.
+    if (afterRestart && obs.service.isStreaming()) { store.set({ ...cfg, overAt: null }); return; }
+    try {
+      await (cfg.recap?.enabled ? postRecap() : markOver(cfg));
+    } catch (err) {
+      log.warn(`could not ${cfg.recap?.enabled ? 'post the recap' : 'update the announcement'}: ${err.message}`);
+      // Discord out of reach: later, unless a new stream has begun meanwhile.
+      if (outOfReach(err) && left > 0 && getAnnounce().overAt && !recapTimer) { finishSoon(againMs, left - 1, afterRestart); return; }
+    }
+    if (!recapTimer) store.set({ ...getAnnounce(), overAt: null });
+  }, ms);
+  recapTimer.unref?.();
+}
+
+const outOfReach = (err) => Boolean(err.offline || err.status >= 500);
+
+/** Closed or restarted within that minute: what was left to do is done now — unless the stream is on after all. */
+function finishLeftOver() {
+  const { overAt } = getAnnounce();
+  if (!overAt) return;
+  // Time for Discord, Twitch and OBS to connect first.
+  finishSoon(Math.max(20_000, overAt + overDelay - Date.now()), AGAIN_TIMES, true);
 }
 
 /**
@@ -279,7 +325,7 @@ export async function postRecap({ test = false, now = Date.now() } = {}) {
   }
   // A post of its own: the go-live one goes the way it is set to first.
   if (!test) await markOver(cfg);
-  const sent = await discord.sendMessage(channelId, content, card, components.length ? components : undefined, undefined, quiet);
+  const sent = await discord.sendMessage(channelId, content, card, components.length ? components : undefined, undefined, test ? quiet : { ...quiet, nonce: `recap-${t.startedAt || now}`.slice(0, 25), enforce_nonce: true });
   log.info(`${test ? 'test ' : ''}recap posted`);
   return { ok: true, channelId, messageId: sent?.id, edited: false };
 }
@@ -299,9 +345,11 @@ export function tonightsPlan(plan, startedAt) {
 /** Mark the post as over, take it down, or leave it. */
 async function markOver(cfg) {
   const last = cfg.last;
-  if (!last?.messageId || cfg.whenOver === 'keep') return;
+  if (!last?.messageId) return;
   try {
-    if (cfg.whenOver === 'delete') {
+    if (cfg.whenOver === 'keep') {
+      // Left as it is, and no longer the one on the air.
+    } else if (cfg.whenOver === 'delete') {
       await discord.deleteMessage(last.channelId, last.messageId);
     } else {
       // The card stays, greyed and captioned as over; the ping and the buttons go.
@@ -314,31 +362,51 @@ async function markOver(cfg) {
       );
     }
   } catch (err) {
+    if (outOfReach(err)) throw err;
     log.warn(`could not update the announcement: ${err.message}`);
   }
   store.set({ ...getAnnounce(), last: null });
   announceState();
 }
 
+/** The announcement after its wait — and again every half minute while Discord cannot be reached, as long as the stream is on. */
+function announceSoon(current, ms, left = AGAIN_TIMES) {
+  pending = setTimeout(() => {
+    pending = null;
+    announce({ current }).catch((err) => {
+      if (current.cancelled) return;
+      if (outOfReach(err) && left > 0) {
+        log.warn(`could not announce going live yet, trying again: ${err.message}`);
+        announceSoon(current, againMs, left - 1);
+        return;
+      }
+      log.warn(`could not announce going live: ${err.message}`);
+    });
+  }, ms);
+}
+
 function onEvent(event) {
   const cfg = getAnnounce();
-  // Back on air before the recap went: it is the same stream, still going.
-  if (event?.type === 'obs_stream_started' && recapTimer) { clearTimeout(recapTimer); recapTimer = null; }
-  if (event?.type === 'obs_stream_started' && cfg.enabled && cfg.channelId) {
+  if (event?.type === 'obs_stream_started') {
+    // Back on air within the minute: it is the same stream, still going — and already announced, if its post is up.
+    const back = Boolean(recapTimer);
+    clearTimeout(recapTimer);
+    recapTimer = null;
+    if (cfg.overAt) store.set({ ...getAnnounce(), overAt: null });
+    const announced = cfg.last?.messageId && !cfg.last.test && (lastRun ? lastRun.posted : true);
+    if (!cfg.enabled || !cfg.channelId || (back && announced)) return;
     clearTimeout(pending);
     if (run) run.cancelled = true;
-    const current = { cancelled: false };
+    const current = { cancelled: false, id: `live-${Date.now()}` };
     run = current;
-    pending = setTimeout(() => {
-      pending = null;
-      announce({ current }).catch((err) => log.warn(`could not announce going live: ${err.message}`));
-    }, cfg.delaySeconds * 1000);
+    announceSoon(current, cfg.delaySeconds * 1000);
+    return;
   }
   if (event?.type === 'obs_stream_stopped') {
     // Stopped before it was announced: nothing to announce, and nothing to take down.
     if (pending) { clearTimeout(pending); pending = null; }
-    if (run) { run.cancelled = true; run = null; }
-    streamOver().catch(() => {});
+    if (run) { run.cancelled = true; lastRun = run; run = null; }
+    streamOver();
   }
 }
 
@@ -346,6 +414,7 @@ export function initAnnounce() {
   store = collection('discord_announce', DEFAULT_ANNOUNCE);
   initRecap();
   bus.on(EVENTS.EVENT, onEvent);
+  finishLeftOver();
 }
 
 export function stopAnnounce() {
@@ -353,4 +422,10 @@ export function stopAnnounce() {
   pending = null;
   clearTimeout(recapTimer);
   recapTimer = null;
+}
+
+/** Tests only: shorter waits, in ms, after the stream stops and between tries. No arguments puts them back. */
+export function waitsForTests({ over = RECAP_DELAY_MS, again = AGAIN_MS } = {}) {
+  overDelay = over;
+  againMs = again;
 }

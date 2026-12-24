@@ -47,12 +47,12 @@ export const DOCK_CHAT_CSS = `:scope {
 }
 
 /* All on one line, a message reads like a sentence: a long one carries on under the name. */
-[data-chat-kind="custom"]:not(:has(> div)) { display: block; }
-[data-chat-kind="custom"]:not(:has(> div)) [data-chat="marks"] { display: inline-flex; vertical-align: middle; margin-right: 8px; }
-[data-chat-kind="custom"]:not(:has(> div)) [data-chat="user"] { display: inline; margin-right: 8px; }
-[data-chat-kind="custom"]:not(:has(> div)) [data-chat="text"] { display: inline; }
-[data-chat-kind="custom"]:not(:has(> div)) [data-chat="avatar"] { display: inline-block; vertical-align: middle; margin-right: 8px; }
-[data-chat-kind="custom"]:not(:has(> div)) [data-chat="time"] { float: right; margin-left: 10px; }
+div[data-chat-shape="line"] { display: block; }
+div[data-chat-shape="line"] [data-chat="marks"] { display: inline-flex; vertical-align: middle; margin-right: 8px; }
+div[data-chat-shape="line"] [data-chat="user"] { display: inline; margin-right: 8px; }
+div[data-chat-shape="line"] [data-chat="text"] { display: inline; }
+div[data-chat-shape="line"] [data-chat="avatar"] { display: inline-block; vertical-align: middle; margin-right: 8px; }
+div[data-chat-shape="line"] [data-chat="time"] { float: right; margin-left: 10px; }
 
 /* Name above: an avatar is taller than the two lines' head, so they sit beside its middle. */
 [data-chat="row"]:has(> [data-chat="avatar"]) { align-items: center; }

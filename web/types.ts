@@ -4,9 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0 AND LicenseRef-Commons-Clause-1.0
 */
 
-export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'counters' | 'points' | 'streams' | 'requests' | 'songs' | 'quotes' | 'speech' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators' | 'community-page';
+export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'counters' | 'points' | 'streams' | 'requests' | 'songs' | 'quotes' | 'speech' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators' | 'community-page' | 'protection';
 
 /** One button on the Dock Actions surface. */
+/** What one of a button's special inputs runs: an action, or a built-in button. */
+export interface DockInput {
+  actionId: string;
+  builtin: string;
+  confirm?: boolean;
+}
+
 export interface DockButton {
   id: string;
   /** The StreamAction this fires. Empty on a built-in button. */
@@ -30,6 +37,10 @@ export interface DockButton {
    * category button keys these by category id. Wins over `image`.
    */
   stateImages?: Record<string, string>;
+  /** Something else on a double tap, a triple one or a hold. See shared/dock-inputs.js. */
+  more?: { double?: DockInput; triple?: DockInput; hold?: DockInput };
+  /** Whether it waits for a second tap. Missing: by what it does (shared/dock-confirm.js). */
+  confirm?: boolean;
 }
 
 export interface LoadingState {
@@ -193,7 +204,7 @@ export interface OmnibarItem {
   /** Tall bars only: a message's second line, under its headline. */
   detail?: string;
   /** A goal slot: what it counts, what it is counting to, and the number kept by hand. */
-  goalSource?: 'manual' | 'followers' | 'subs' | 'viewers' | 'tiktokLikes';
+  goalSource?: 'manual' | 'followers' | 'subs' | 'viewers' | 'tiktokLikes' | 'tips';
   goalTarget?: number;
   goalValue?: number;
   /** Whether a goal says what is left to go, or how far along it is. */
@@ -413,6 +424,7 @@ export interface DiscordEmbed {
 export interface ReactionRoleMessage {
   id: string; // Internal UUID
   messageId: string; // Discord Message ID
+  problem?: string; // Why the last post left some reactions off
   channelId: string;
   guildId: string;
   name: string; // Friendly label
@@ -581,7 +593,7 @@ export interface LevelProfile {
 
 // --- New Action System Types ---
 
-export type TriggerCategory = 'command' | 'twitch' | 'youtube' | 'tiktok' | 'obs' | 'discord' | 'spotify' | 'chat' | 'system';
+export type TriggerCategory = 'command' | 'twitch' | 'youtube' | 'tiktok' | 'tips' | 'obs' | 'discord' | 'spotify' | 'chat' | 'system';
 
 export type TriggerType =
   | 'command_trigger'
@@ -592,6 +604,8 @@ export type TriggerType =
   | 'twitch_stream_online' | 'twitch_stream_offline'
   // YouTube: a Super Chat or Super Sticker, a new member or a milestone, gifted memberships.
   | 'youtube_cheer' | 'youtube_sub' | 'youtube_sub_gift_bulk'
+  // A tip on Ko-fi, StreamElements or Streamlabs (server/engine/tips.js).
+  | 'tip_cheer'
   // Somebody's first message during this stream, and ever (server/engine/viewer-history.js).
   | 'chat_first_of_stream' | 'chat_first_ever'
   // Chat that says something: words, a start, the whole message or a pattern (shared/chat-match.js).
@@ -599,7 +613,6 @@ export type TriggerType =
   | 'tiktok_follow' | 'tiktok_sub' | 'tiktok_share' | 'tiktok_gift'
   | 'obs_stream_started' | 'obs_stream_stopped' | 'obs_recording_started' | 'obs_recording_stopped'
   | 'obs_scene_changed' // NEW
-  | 'discord_message'
   // Somebody joining the Discord server, or boosting it.
   | 'discord_join' | 'discord_boost'
   | 'spotify_track_change' | 'spotify_played' | 'spotify_paused'
@@ -755,6 +768,8 @@ export type ActionStepType =
   | 'web_request'
   // Stops what is being read aloud, or turns reading off and on (server/engine/speech.js).
   | 'speech_control'
+  // Presses the panic button, or lets go of it (server/engine/panic.js).
+  | 'chat_panic'
   // Shows a quote, or keeps one (server/engine/quotes.js).
   | 'quote'
   // Gives somebody points, or takes them (server/engine/points-use.js).
@@ -870,6 +885,8 @@ export interface ActionStep {
     droidcamOperation?: string;
     droidcamValue?: string;
     spotifyUri?: string; // For adding to queue
+    /** What to say when the song cannot be added, by the reason; empty for the usual words. See shared/song-replies.js. */
+    songReplies?: Record<string, string>;
     // Condition Config
     logic?: ConditionLogic;
     /** repeat: how many times, and the seconds between each (wait uses `seconds`). */
@@ -892,6 +909,7 @@ export interface ActionStep {
     rewardCost?: string;
     /** speech_control: stop this one, stop them all, pause, resume, or turn reading aloud off, on, or over. */
     speechOp?: 'skip' | 'clear' | 'pause' | 'resume' | 'pause_toggle' | 'off' | 'on' | 'toggle';
+    panicOp?: 'start' | 'stop' | 'toggle';
     /** quote: show one (its number, some of its words, or nothing for any), or keep what was said and who said it; on the overlays or not. */
     quoteOp?: 'show' | 'add';
     quoteWhich?: string;
@@ -952,10 +970,10 @@ export type AlertType =
   | 'twitch_follow' | 'twitch_sub' | 'twitch_sub_gift_bulk' | 'twitch_cheer' | 'twitch_raid' | 'twitch_redemption'
   // No youtube_follow: YouTube raises no event for a free subscribe.
   | 'youtube_sub' | 'youtube_sub_gift_bulk' | 'youtube_cheer'
+  | 'tip_cheer'
   | 'tiktok_follow' | 'tiktok_sub' | 'tiktok_gift' | 'tiktok_share'
   | 'obs_stream_started' | 'obs_stream_stopped' | 'obs_recording_started' | 'obs_recording_stopped'
   | 'obs_scene_changed' // New
-  | 'discord_message'
   | 'discord_join' | 'discord_boost'
   | 'spotify_track_change' | 'spotify_played' | 'spotify_paused'
   | 'level_up' | 'giveaway_winner' | 'points_redeem' | 'badge_earned';

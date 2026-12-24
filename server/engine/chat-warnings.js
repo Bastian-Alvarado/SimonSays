@@ -83,7 +83,7 @@ export async function warn({ userId, name = '', reason = '', by = '', as = null,
     throw err;
   }
   remember({ userId: id, name, reason: why, by });
-  bus.emit('mod:action', { platform: 'twitch', kind: 'warn', userId: id, user: name, reason: by ? `${why} (por ${by})` : why });
+  bus.emit('mod:action', { platform: 'twitch', kind: 'warn', userId: id, user: name, reason: why, by });
   return { ok: true, timedOut: false, count: had + 1 };
 }
 
@@ -97,7 +97,7 @@ function onSent(e) {
   const by = String(e.moderator_user_name || e.moderator_user_login || '');
   const reason = tidy([e.reason, rules].filter(Boolean).join(' · '), MAX_WARN_REASON);
   remember({ userId: id, name, reason, by });
-  bus.emit('mod:action', { platform: 'twitch', kind: 'warn', userId: id, user: name, reason: by ? `${reason} (por ${by})`.trim() : reason });
+  bus.emit('mod:action', { platform: 'twitch', kind: 'warn', userId: id, user: name, reason, by });
 }
 
 /** They read it, and can write again. */

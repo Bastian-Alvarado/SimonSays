@@ -58,6 +58,8 @@ const DID: Record<string, string> = {
   set_chat_dock_settings: 'modDidOwnDock',
   omnilayer: 'modDidLayoutLive',
   moderation: 'modDidModerate',
+  panic: 'modDidPanic',
+  chat_protection: 'modDidPermit',
 };
 const readable = (type: string) => type.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 

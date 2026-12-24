@@ -164,6 +164,30 @@ schedule is asked for every minute and again just before the warning, since ads 
 have been put off on Twitch. Twitch tells when ads begin and never when they end, so
 the end is counted here. Kept only as settings (`ad_breaks`); the state is `adBreaks`.
 
+The stream schedule (`engine/stream-schedule.js`) is Twitch's: what is written on the
+Twitch screen is changed there and read back (`refreshSchedule`), and nothing is stored.
+`twitchSchedule.segments` is the next five streams, for whatever shows them;
+`twitchSchedule.streams` is all of it, each weekly one once, for the editor. Twitch has
+no moving a weekly stream, so it is made again and the old one put back if that fails.
+
+The mod log (`engine/moderation.js`) hears that something happened from one place and
+who did it and why from another: in Discord the gateway's ban or member update and
+the audit log's entry (`discord:audit`, only with View Audit Log), on Twitch chat and
+EventSub's `channel.ban` (`twitch:ban`, needs `channel:moderate`). An entry waits up to
+three seconds for its other half and is written without it if it does not come. A kick
+is only ever told by the audit log.
+
+Slash commands (`engine/slash-commands.js`) are registered one by one in the server
+chosen, never as a whole list, and what was registered is kept in `discord_slash` so
+it can be taken away again. They only call what the shop's buttons and the profile
+picture already answer. What one person alone sees is in their language
+(`discord.langOf`); posts stay in the stream's.
+
+The Discord check (`engine/discord-check.js`, on Connections) only reads: `features()`
+lists what each feature that is on needs (channels, roles, permissions, kept posts) and
+`judge()` holds one against the server. A new feature that uses a Discord channel or role
+gets a line in `features()`, and its name in `web/components/DiscordCheck.tsx`.
+
 Channel point rewards (`engine/twitch-rewards.js`, `shared/twitch-rewards.js`) live on
 Twitch and are not stored. An app can change, and see the redemptions of, only the
 rewards it made (`ours`). A change is sent whole, because Twitch switches off any
