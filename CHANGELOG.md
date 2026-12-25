@@ -2,6 +2,15 @@
 
 Newest first. Versions are **major.minor.patch**: patch for fixes, minor for something new, major for something you must redo (an old backup that won't load, a removed feature, signing in again). The app shows its version under Settings → About.
 
+## [4.2.0] — 2026-12-25
+
+- Versus scoreboard: two people or teams on stream with their names, pictures, points, round and best of how many. Run it from the new Versus screen, the dock, chat (`!vs Ana vs Beto`, `!vs ana`) or actions. In every theme, in three shapes, with triggers for a point and for a win.
+- Winner screen: when somebody wins the versus, their picture, name and score fill the overlay for a few seconds with confetti. The whole screen or a band across it, in every theme. Set it up on the Versus screen.
+- Tournament: a small bracket for 3 to 8 people, on its own screen. Each match goes to the versus scoreboard with one button and the winner moves on by itself. The bracket has its own overlay layer, which steps aside while a match is played, with dock buttons, `!vs next`, action steps and a trigger for whoever wins it.
+- The omnibar can leave the screen: a layout's omnibar takes breaks (so long on screen, so long hidden) and comes back early for a new follower, sub, raid or tip. Hide and show it yourself with a dock button or an action, and let other layers go with it. In the overlay editor, on the omnibar layer.
+- Trying an alert uses the names of people who really followed, subscribed or gave on your stream, a different one each time you press Replay. Whoever you ban is left out.
+- Fixed: when TikTok takes somebody out of the chat, their messages leave the dock too.
+
 ## [4.1.0] — 2026-12-24
 
 - **Log out of Twitch and back in once** on the Connections screen after updating: writing your schedule and the mod log need it.

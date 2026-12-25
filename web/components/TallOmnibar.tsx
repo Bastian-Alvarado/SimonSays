@@ -26,7 +26,7 @@ import { OmnibarConfig, OmnibarItem, StreamTags, CountdownState } from '../types
 import { formatRemaining, remainingFor } from './Countdown';
 import { goalPercent, goalProgress, useRollingNumber } from './GoalBar';
 import { SOURCES as GOAL_SOURCES } from './GoalLayerPanel';
-import { OMNIBAR_OWN, omnibarChosen } from './Omnibar';
+import { OMNIBAR_OWN, omnibarChosen, useReturn } from './Omnibar';
 import { withDiscordText } from '../discordEmoji';
 
 /** How many chips a detail row offers; the row clips whatever does not fit. */
@@ -65,6 +65,9 @@ interface Props {
   stats?: Record<string, any>;
   /** The editor holds the bar on the slot being edited, by its place in the list. */
   frozenIndex?: number | null;
+  /** Off the screen for now, and the slot it is back early for: as the omnibar's. */
+  away?: boolean;
+  news?: { slot: string; n: number } | null;
   t: any;
 }
 
@@ -223,7 +226,7 @@ export function tallCard(
   }
 }
 
-export const TallOmnibar = ({ config, frozenIndex = null, ...data }: Props) => {
+export const TallOmnibar = ({ config, frozenIndex = null, away = false, news = null, ...data }: Props) => {
   const style = config?.style || ({} as OmnibarConfig['style']);
   const [step, setStep] = useState(0);
   const [brokenLogo, setBrokenLogo] = useState('');
@@ -255,10 +258,11 @@ export const TallOmnibar = ({ config, frozenIndex = null, ...data }: Props) => {
   const rotationKey = rotating.map((c) => c.item.id).join('|');
   const seconds = rotating[index]?.item.seconds || config?.defaultSeconds || 12;
   useEffect(() => {
-    if (frozenIndex !== null || count < 2) return undefined;
+    if (frozenIndex !== null || count < 2 || away) return undefined;
     const timer = setTimeout(() => setStep((n) => n + 1), seconds * 1000);
     return () => clearTimeout(timer);
-  }, [step, rotationKey, count, seconds, frozenIndex]);
+  }, [step, rotationKey, count, seconds, frozenIndex, away]);
+  useReturn(away, news, rotating.map((c) => c.item.id), setStep);
 
   // The editor asks for a slot by its place in the configured list.
   const frozenItem = frozenIndex === null ? null : (config?.items || [])[frozenIndex] || null;

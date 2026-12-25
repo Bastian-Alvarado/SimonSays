@@ -170,6 +170,9 @@ await import('./smoke/away-backup.js');
 await import('./smoke/twitch-rewards.js');
 // Quotes; and warning somebody in chat before a timeout.
 await import('./smoke/quotes.js');
+await import('./smoke/versus.js');
+await import('./smoke/bracket.js');
+await import('./smoke/ticker.js');
 await import('./smoke/chat-warnings.js');
 // Automatic backups, and putting one back.
 await import('./smoke/auto-backups.js');

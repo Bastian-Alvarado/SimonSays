@@ -113,6 +113,24 @@ export const VARIABLE_GROUPS: Group[] = [
     ],
   },
   {
+    id: 'versus',
+    en: 'Versus', es: 'Versus',
+    vars: [
+      { token: 'versus.line', en: 'How the match stands, with both names.', es: 'Cómo va el versus, con los dos nombres.', sample: 'Ana 2 – 1 Beto' },
+      { token: 'versus.one', en: 'Who is on the left.', es: 'Quién está a la izquierda.', sample: 'Ana' },
+      { token: 'versus.two', en: 'Who is on the right.', es: 'Quién está a la derecha.', sample: 'Beto' },
+      { token: 'versus.scoreOne', en: 'The points on the left.', es: 'Los puntos de la izquierda.', sample: '2' },
+      { token: 'versus.scoreTwo', en: 'The points on the right.', es: 'Los puntos de la derecha.', sample: '1' },
+      { token: 'versus.leader', en: 'Who is ahead. Empty while they are level.', es: 'Quién va ganando. Vacío si van empatados.', sample: 'Ana' },
+      { token: 'versus.winner', en: 'Who won. Empty until somebody does.', es: 'Quién ganó. Vacío hasta que alguien gane.', sample: 'Ana' },
+      { token: 'versus.round', en: 'The round, if it has a name.', es: 'La ronda, si tiene nombre.', sample: 'Final' },
+      { token: 'bracket.next', en: 'The next match of the tournament.', es: 'El siguiente versus del torneo.', sample: 'Carla vs Dani' },
+      { token: 'bracket.round', en: 'The round that match is in.', es: 'La ronda de ese versus.', sample: 'Semifinal' },
+      { token: 'bracket.champion', en: 'Who won the tournament. Empty until somebody does.', es: 'Quién ganó el torneo. Vacío hasta que alguien gane.', sample: 'Ana' },
+      { token: 'bracket.name', en: 'What the tournament is called.', es: 'Cómo se llama el torneo.', sample: 'Copa Simon' },
+    ],
+  },
+  {
     id: 'quote',
     en: 'Quote', es: 'Cita',
     noteEn: 'Only after a "Quote" step, so put the message after it.',
@@ -432,6 +450,27 @@ export const EVENT_VARS: Record<string, Variable[]> = {
   ],
   ad_ended: [
     { token: 'event.duration', en: 'How long they were, in words.', es: 'Cuánto duraron, en palabras.', sample: '1 minuto y 30 segundos' },
+  ],
+  versus_point: [
+    { token: 'event.line', en: 'How the match stands, with both names.', es: 'Cómo va el versus, con los dos nombres.', sample: 'Ana 2 – 1 Beto' },
+    { token: 'event.points', en: 'The points of whoever scored. {user} is their name.', es: 'Los puntos de quien anotó. {user} es su nombre.', sample: '2' },
+    { token: 'event.against', en: 'The points of the other side.', es: 'Los puntos del otro lado.', sample: '1' },
+    { token: 'event.other', en: 'Who is on the other side.', es: 'Quién está del otro lado.', sample: 'Beto' },
+    { token: 'event.side', en: 'Which side scored: 1 is the left, 2 the right.', es: 'Qué lado anotó: 1 es la izquierda, 2 la derecha.', sample: '1' },
+    { token: 'event.round', en: 'The round, if it has a name.', es: 'La ronda, si tiene nombre.', sample: 'Final' },
+  ],
+  bracket_won: [
+    { token: 'event.winner', en: 'Who won the tournament. Also in {user}.', es: 'Quién ganó el torneo. También en {user}.', sample: 'Ana' },
+    { token: 'event.second', en: 'Who lost the final.', es: 'Quién perdió la final.', sample: 'Beto' },
+    { token: 'event.name', en: 'What the tournament is called.', es: 'Cómo se llama el torneo.', sample: 'Copa Simon' },
+    { token: 'event.people', en: 'How many were in it.', es: 'Cuántos participaron.', sample: '8' },
+  ],
+  versus_won: [
+    { token: 'event.winner', en: 'Who won. Also in {user}.', es: 'Quién ganó. También en {user}.', sample: 'Ana' },
+    { token: 'event.loser', en: 'Who lost.', es: 'Quién perdió.', sample: 'Beto' },
+    { token: 'event.score', en: 'The score, the winner first.', es: 'El marcador, primero quien ganó.', sample: '2-1' },
+    { token: 'event.line', en: 'How it ended, with both names.', es: 'Cómo terminó, con los dos nombres.', sample: 'Ana 2 – 1 Beto' },
+    { token: 'event.round', en: 'The round, if it has a name.', es: 'La ronda, si tiene nombre.', sample: 'Final' },
   ],
   heist_started: [
     { token: 'event.amount', en: 'What {user} put in to start it.', es: 'Lo que puso {user} para empezarlo.', sample: '100' },

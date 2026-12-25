@@ -25,6 +25,7 @@ import { ShapeLayer } from './ShapeLayer';
 import { RunCard } from './RunCard';
 import { RosterLayer } from './RosterLayer';
 import { conditionMet } from '../../shared/layer-conditions.js';
+import { tickerOf } from '../../shared/ticker.js';
 import { kitFor } from '../../shared/house-avatar.js';
 import { layerAnimation } from '../../shared/layer-motion.js';
 import { resolvePerson } from '../../shared/run.js';
@@ -45,6 +46,9 @@ import { PngtuberLayer } from './PngtuberLayer';
 import { HypeTrainLayer } from './HypeTrainLayer';
 import { LeaderboardLayer, SAMPLE_BOARD } from './LeaderboardLayer';
 import { CounterLayer, SAMPLE_COUNTERS } from './CounterLayer';
+import { SAMPLE_VERSUS, VersusLayer } from './VersusLayer';
+import { SAMPLE_WINNER, WinnerLayer } from './WinnerLayer';
+import { BracketLayer, SAMPLE_BRACKET } from './BracketLayer';
 import { CreditsLayer, SAMPLE_CREDITS } from './CreditsLayer';
 import { AdBreakLayer } from './AdBreakLayer';
 import { QuoteLayer, sampleQuote } from './QuoteLayer';
@@ -55,7 +59,7 @@ import { ViewerCount } from './ViewerCount';
 import { SpotifyNowPlaying } from './SpotifyNowPlaying';
 
 export interface CanvasLayer {
-  type: 'chat' | 'alerts' | 'omnibar' | 'countdown' | 'stopwatch' | 'viewers' | 'spotify' | 'nameplate' | 'images' | 'goal' | 'plan' | 'question' | 'text' | 'shape' | 'runcard' | 'roster' | 'players' | 'poll' | 'voice' | 'avatar' | 'pngtuber' | 'hypetrain' | 'shoutout' | 'leaderboard' | 'giveaway' | 'counter' | 'credits' | 'adbreak' | 'quote' | 'source';
+  type: 'chat' | 'alerts' | 'omnibar' | 'countdown' | 'stopwatch' | 'viewers' | 'spotify' | 'nameplate' | 'images' | 'goal' | 'plan' | 'question' | 'text' | 'shape' | 'runcard' | 'roster' | 'players' | 'poll' | 'voice' | 'avatar' | 'pngtuber' | 'hypetrain' | 'shoutout' | 'leaderboard' | 'giveaway' | 'counter' | 'credits' | 'adbreak' | 'quote' | 'versus' | 'winner' | 'bracket' | 'source';
   /** Only draw while this is true. See shared/layer-conditions.js. */
   showWhen?: string;
   showWhenNot?: boolean;
@@ -85,6 +89,8 @@ export interface CanvasLayer {
   height: number;
   opacity: number;
   visible: boolean;
+  /** Goes off the screen with the layout's omnibar, and comes back with it. See shared/ticker.js. */
+  withTicker?: boolean;
   /** Left alone by the editor: no outline, no label, and no dragging it. */
   locked?: boolean;
   /** The editor's group it is in, if any: its layers move and resize together. Not drawn. */
@@ -344,12 +350,38 @@ function layerAppearance(layer: CanvasLayer): React.CSSProperties {
   return style;
 }
 
+/** How long the omnibar takes to leave the screen, or to come back. */
+const TICKER_SLIDE_MS = 500;
+
+/**
+ * The omnibar on its way off the screen and back, and the layers set to go
+ * with it: all through the edge the bar is nearest, whole, each as far as it
+ * has to go.
+ *
+ * With `translate`, which leaves the layer's own rotate and flip alone. An OBS
+ * from before browsers had it fades them instead: visibility and opacity are
+ * what take them off the screen either way.
+ */
+function tickerSlide(layer: CanvasLayer, bar: CanvasLayer, canvasHeight: number, away: boolean, opacity: number): React.CSSProperties {
+  const down = bar.y + bar.height / 2 >= canvasHeight / 2;
+  const far = down ? Math.max(0, canvasHeight - layer.y) : -Math.max(0, layer.y + layer.height);
+  const s = `${TICKER_SLIDE_MS}ms`;
+  return {
+    ['translate' as any]: away ? `0 ${far}px` : '0 0',
+    opacity: away ? 0 : opacity,
+    visibility: away ? 'hidden' : 'visible',
+    transition: away
+      ? `translate ${s} cubic-bezier(.5,0,.75,0), opacity 80ms linear ${TICKER_SLIDE_MS - 80}ms, visibility 0s linear ${s}`
+      : `translate ${s} cubic-bezier(.16,1,.3,1), opacity 80ms linear, visibility 0s`,
+  };
+}
+
 /** One layer's contents. Returns null for a layer with nothing to show. */
 /** What the Library shows a Hype Train and a shoutout look with, since neither is on screen until Twitch says so. */
 const SAMPLE_TRAIN = { active: true, level: 2, progress: 1150, goal: 1800, expiresAt: Date.now() + 3600000, endedAt: null, top: [{ user: 'Tripulante' }, { user: 'Impostor' }] };
 const SAMPLE_SHOUTOUT = { name: 'Streamer', login: 'streamer', game: 'Among Us', viewers: 42, at: 0 };
 
-function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, layers: CanvasLayer[] = []) {
+function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, layers: CanvasLayer[] = [], ticker?: TickerNow) {
   const cfg = layer.config || {};
 
   switch (layer.type) {
@@ -497,6 +529,18 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
       // The quote just asked for, or always one, changing by itself. A preview draws a sample.
       return <QuoteLayer config={cfg} quotes={(system.data as any).quotes} shown={(system.data as any).quoteShown} preview={cfg.preview ? sampleQuote(system.settings?.language) : undefined} />;
 
+    case 'versus':
+      // The match from the Versus screen, while it is on the overlays. A preview draws a sample.
+      return <VersusLayer config={cfg} match={cfg.preview ? SAMPLE_VERSUS : (system.data as any).versus} preview={Boolean(cfg.preview)} t={t} />;
+
+    case 'winner':
+      // Who has just won that match, while the server has it up. A preview draws a sample.
+      return <WinnerLayer config={cfg} match={cfg.preview ? SAMPLE_WINNER : (system.data as any).versus} t={t} />;
+
+    case 'bracket':
+      // The tournament, between its matches. A preview draws a sample.
+      return <BracketLayer config={cfg} bracket={cfg.preview ? SAMPLE_BRACKET : (system.data as any).bracket} match={cfg.preview ? null : (system.data as any).versus} t={t} />;
+
     case 'shoutout':
       // Who is being shouted out, for as long as the Twitch screen says.
       return <ShoutoutLayer config={cfg} card={cfg.preview ? SAMPLE_SHOUTOUT : (system.data as any).shoutoutCard} />;
@@ -538,6 +582,8 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
             spotifyTrack: system.spotify?.state?.track,
             twitchSchedule: (system.data as any).twitchSchedule,
             counters: (system.data as any).counters,
+            versus: (system.data as any).versus,
+            bracket: (system.data as any).bracket,
           }}
         />
       );
@@ -566,6 +612,8 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
           commands={system.data.commands}
           subscribers={system.data.subscribers}
           events={system.data.viewerEvents}
+          away={ticker?.away}
+          news={ticker?.news}
           t={t}
         />
       );
@@ -610,9 +658,12 @@ function renderLayer(layer: CanvasLayer, system: any, t: any, accent?: string, l
  * The avatar is the exception: it looks toward the other layers, so it is told
  * where they all are.
  */
-interface LayerContentsProps { layer: CanvasLayer; system: any; t: any; accent?: string; layers: CanvasLayer[] }
+/** Whether the layout's omnibar is off the screen, and the slot it is back early for (server/engine/ticker.js). */
+type TickerNow = { away: boolean; news: { slot: string; n: number } | null };
+
+interface LayerContentsProps { layer: CanvasLayer; system: any; t: any; accent?: string; layers: CanvasLayer[]; ticker?: TickerNow }
 const LayerContents = React.memo(
-  ({ layer, system, t, accent, layers }: LayerContentsProps) => renderLayer(layer, system, t, accent, layers),
+  ({ layer, system, t, accent, layers, ticker }: LayerContentsProps) => renderLayer(layer, system, t, accent, layers, ticker),
   (was, is) => was.system === is.system && was.t === is.t && was.accent === is.accent
     && (was.layer === is.layer || (is.layer.type !== 'avatar' && was.layer.type === is.layer.type && was.layer.config === is.layer.config))
     && (is.layer.type !== 'avatar' || sameLayers(was.layers, is.layers)),
@@ -634,6 +685,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const { ref, scale } = useFitScale(layout.width, layout.height);
 
   useEffect(() => { onScale?.(scale); }, [scale, onScale]);
+
+  // In the editor the omnibar never leaves: a layer that slides away is one nobody can place.
+  const bar = showGuides ? null : tickerOf(layout) as CanvasLayer | null;
+  const tickerNow = (system.data as any).ticker;
+  const ticker: TickerNow = { away: Boolean(bar && tickerNow?.away?.includes(layout.id)), news: (bar && tickerNow?.news?.[layout.id]) || null };
 
   return (
     <div ref={ref} className="w-full h-full overflow-hidden flex items-center justify-center">
@@ -691,6 +747,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   height: layer.height,
                   opacity: met ? layer.opacity : layer.opacity * 0.25,
                   ...layerAppearance(layer),
+                  ...(bar && (layer === bar || layer.withTicker) ? tickerSlide(layer, bar, layout.height, ticker.away, layer.opacity) : {}),
                   outline: showGuides
                     ? `1px dashed ${met ? 'rgba(244,63,94,0.6)' : 'rgba(244,63,94,0.25)'}`
                     : undefined,
@@ -710,7 +767,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                   <LayerStyle css={layer.css} motionCss={layer.motionCss} vars={layer.cssVars} />
                   {/* An OBS source's slot shows as a box in the editor, and as nothing on stream. */}
                   {layer.type === 'source' && showGuides && <SourceSlot layer={layer} />}
-                  <LayerContents layer={layer} system={system} t={STREAM_WORDS} accent={layout.accent} layers={layout.layers} />
+                  <LayerContents layer={layer} system={system} t={STREAM_WORDS} accent={layout.accent} layers={layout.layers} ticker={layer === bar ? ticker : undefined} />
                 </div>
               </div>
             );

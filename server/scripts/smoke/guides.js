@@ -20,6 +20,8 @@ const points = await import('../../engine/points.js');
 const profileCard = await import('../../engine/profile-card.js');
 const streamWords = await import('../../engine/stream-words.js');
 const quotes = await import('../../engine/quotes.js');
+const versus = await import('../../engine/versus.js');
+const bracket = await import('../../engine/bracket.js');
 const leveling = await import('../../leveling/index.js');
 const read = (path) => fs.readFileSync(new URL(path, SCRIPT_URL), 'utf8');
 
@@ -148,6 +150,8 @@ test('the chat words that need no command are read from the settings as they are
     ...profileCard.snapshot(),
     ...streamWords.snapshot(),
     ...quotes.snapshot(),
+    ...versus.snapshot(),
+    ...bracket.snapshot(),
     xpConfig: leveling.getConfig(),
   };
   const found = Object.fromEntries(g.BUILTIN_WORDS.map((b) => [b.id, b.read(data)]));

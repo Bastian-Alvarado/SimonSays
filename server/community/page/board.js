@@ -19,7 +19,7 @@ const WORDS = {
     commands: 'Comandos', commandsHow: 'Escribe esto en el chat del directo.', subscribers: 'Suscriptores', vips: 'VIP',
     says: {
       rank: 'Tu nivel y tu puesto.', top: 'Quién tiene el nivel más alto.', balance: 'Cuántos puntos tienes.', shopWord: 'Lo que puedes conseguir con tus puntos.',
-      redeem: 'Gasta puntos en algo de la tienda.', profile: 'Tu perfil: nivel, puntos y directos.', question: 'Envía una pregunta para el directo.', plan: 'Lo que está previsto para hoy.', uptime: 'Cuánto lleva el directo.', followage: 'Desde cuándo sigues el canal en Twitch.', quote: 'Una frase guardada del directo: cualquiera, por su número o por sus palabras.',
+      redeem: 'Gasta puntos en algo de la tienda.', profile: 'Tu perfil: nivel, puntos y directos.', question: 'Envía una pregunta para el directo.', plan: 'Lo que está previsto para hoy.', uptime: 'Cuánto lleva el directo.', followage: 'Desde cuándo sigues el canal en Twitch.', quote: 'Una frase guardada del directo: cualquiera, por su número o por sus palabras.', versus: 'Cómo va el versus.',
       bet: 'Apuesta puntos: escribe cuántos después.', duel: 'Reta a alguien por puntos: escribe su nombre y cuántos.', heist: 'Prepara un atraco con puntos, o entra al que hay: escribe cuántos después.',
     },
   },
@@ -30,7 +30,7 @@ const WORDS = {
     commands: 'Commands', commandsHow: 'Type these in the stream’s chat.', subscribers: 'Subscribers', vips: 'VIPs',
     says: {
       rank: 'Your level and your place.', top: 'Who has the highest level.', balance: 'How many points you have.', shopWord: 'What you can get with your points.',
-      redeem: 'Spend points on something from the shop.', profile: 'Your profile: level, points and streams.', question: 'Send a question for the stream.', plan: 'What is planned for today.', uptime: 'How long the stream has been on.', followage: 'Since when you follow the channel on Twitch.', quote: 'Something said on stream and kept: any of them, by its number, or by its words.',
+      redeem: 'Spend points on something from the shop.', profile: 'Your profile: level, points and streams.', question: 'Send a question for the stream.', plan: 'What is planned for today.', uptime: 'How long the stream has been on.', followage: 'Since when you follow the channel on Twitch.', quote: 'Something said on stream and kept: any of them, by its number, or by its words.', versus: 'How the match is going.',
       bet: 'Bet points: type how many after it.', duel: 'Challenge somebody for points: type their name and how many.', heist: 'Start a heist with points, or join the one going on: type how many after it.',
     },
   },

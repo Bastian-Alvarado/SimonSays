@@ -47,7 +47,8 @@ const png = await profile.renderProfile(p);
 
 const before = calls.length;
 bus.emit(EVENTS.CHAT, normaliseChat({ platform: 'discord', user: 'Perfil', userId: '760000000000000001', msg: '!perfil', raw: { channelId: '700000000000000600', messageId: '800000000000000001' } }));
-await new Promise((r) => setTimeout(r, 2500));
+// As long as the drawing takes, which on a busy computer is a while.
+for (let i = 0; i < 100 && !calls.slice(before).some((c) => c.route === '/channels/700000000000000600/messages'); i += 1) await new Promise((r) => setTimeout(r, 100));
 const answered = calls.slice(before).find((c) => c.route === '/channels/700000000000000600/messages');
 await profile._test.onInteraction({ id: 'i9', application_id: 'app1', token: 'tk', type: 3, member: { user: { id: '760000000000000001', username: 'perfil' } }, data: { custom_id: 'profile:me' } });
 const button = calls.at(-1);

@@ -413,7 +413,39 @@ twitchGone();
 await settleTiktok();
 const tkTwitchGone = { ...tiktokMod.getStatus().watch, attempts: tiktokAttempts };
 await tiktokMod.disconnect();
+
+// Somebody gives something, says something, and is taken out of the chat: TikTok names them by the number of their account.
+const tkHears = {};
+tiktokMod.useConnectionFactory(() => ({
+  connect: async () => ({ roomId: 'r1' }),
+  disconnect: async () => {},
+  on: (event, fn) => { tkHears[event] = fn; },
+}));
+const tkEventsBefore = collection('viewer_events').get();
+const tkGone = [];
+const onTkGone = (d) => tkGone.push(d);
+bus.on(EVENTS.CHAT_DELETE, onTkGone);
+await tiktokMod.connect();
+await settleTiktok();
+const tkUser = { id: '7001', displayId: 'pesado.tk', nickname: 'Pesado' };
+tkHears.follow?.({ common: { msgId: 'tk-f1' }, user: tkUser });
+tkHears.follow?.({ common: { msgId: 'tk-f2' }, user: { id: '7002', displayId: 'maja.tk', nickname: 'Maja' } });
+tkHears.chat?.({ common: { msgId: 'tk-c1' }, user: tkUser, content: 'algo feo' });
+const tkSaidIt = collection('recent_chat').get().some((m) => m.userId === 'pesado.tk');
+tkHears.imDelete?.({ deleteMsgIds: [], deleteUserIds: ['7001', '9999'] });
+const tkStillThere = collection('recent_chat').get().some((m) => m.userId === 'pesado.tk');
+const tkMarked = collection('viewer_events').get().filter((e) => e.type === 'tiktok_follow' && ['Pesado', 'Maja'].includes(e.user)).map((e) => [e.user, Boolean(e.banned)]);
+bus.off(EVENTS.CHAT_DELETE, onTkGone);
+await tiktokMod.disconnect();
+collection('viewer_events').set(tkEventsBefore);
 tiktokMod.useConnectionFactory(null);
+
+test('somebody taken out of the TikTok chat is known by their handle, their messages go, and no test alert shows them', () => {
+  assert.ok(tkSaidIt, 'the message never arrived');
+  assert.deepEqual(tkGone.map((d) => d.userIds), [['pesado.tk', '9999']], 'TikTok\'s number for them means nothing here');
+  assert.equal(tkStillThere, false, 'what they said is still in the chat');
+  assert.deepEqual(tkMarked, [['Maja', false], ['Pesado', true]]);
+});
 
 test('without OBS, Twitch decides: not live, TikTok is not looked for and says it is waiting, not polling', () => {
   assert.equal(tkTwitchIdle.mode, 'twitch-idle');

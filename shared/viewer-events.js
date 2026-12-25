@@ -40,6 +40,35 @@ export const withViewerEvent = (list, event) => (
     : [event, ...(list || [])].slice(0, VIEWER_EVENT_LIMIT)
 );
 
+const low = (v) => String(v || '').trim().toLowerCase();
+
+/**
+ * Mark what somebody did as done by somebody banned, or no longer: they stay
+ * in the list, and nothing puts their name on stream as an example. Known by
+ * their account, or by name or login where an event carries no account. The
+ * mark is the account, as lifting a ban names nobody. The same list back when
+ * nothing of theirs is in it.
+ */
+export function markBanned(list, { platform, id, name } = {}, banned = true) {
+  const account = `${platform}:${id}`;
+  let changed = false;
+  const next = (list || []).map((e) => {
+    if (!banned) {
+      if (e.banned !== account) return e;
+      changed = true;
+      const { banned: _was, ...rest } = e;
+      return rest;
+    }
+    const theirs = e.platform === platform && (e.data?.userId || e.userId
+      ? String(e.data?.userId || e.userId) === String(id)
+      : Boolean(low(name)) && [low(e.user), low(e.data?.login)].includes(low(name)));
+    if (!theirs || e.banned === account) return e;
+    changed = true;
+    return { ...e, banned: account };
+  });
+  return changed ? next : list;
+}
+
 /** The kinds the list can be filtered by. */
 export const EVENT_KINDS = ['follow', 'sub', 'support', 'raid', 'redeem', 'share'];
 

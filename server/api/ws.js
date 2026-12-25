@@ -56,6 +56,9 @@ import * as discordQuestions from '../engine/discord-questions.js';
 import * as gameRequests from '../engine/game-requests.js';
 import * as songRequests from '../engine/song-requests.js';
 import * as quotes from '../engine/quotes.js';
+import * as versus from '../engine/versus.js';
+import * as ticker from '../engine/ticker.js';
+import * as bracket from '../engine/bracket.js';
 import * as chatWarnings from '../engine/chat-warnings.js';
 import * as chatProtection from '../engine/chat-protection.js';
 import * as panic from '../engine/panic.js';
@@ -649,6 +652,9 @@ function buildSnapshot() {
     ...gameRequests.snapshot(),
     ...songRequests.snapshot(),
     ...quotes.snapshot(),
+    ...versus.snapshot(),
+    ...ticker.snapshot(),
+    ...bracket.snapshot(),
     ...chatWarnings.snapshot(),
     ...chatProtection.snapshot(),
     ...panic.snapshot(),
@@ -1044,6 +1050,12 @@ async function handleMessage(ws, raw) {
       case C2S.QUOTES:
         return reply(quotes.control(payload, { name: ws.who?.role === 'mod' ? ws.who.name || ws.who.login || '' : '' }));
 
+      // The match and its score, broadcast from the engine whoever changed it.
+      case C2S.VERSUS:
+        return reply(versus.control(payload?.op, payload));
+      case C2S.BRACKET:
+        return reply(bracket.control(payload?.op, payload));
+
       // The mod log's settings, and banning or timing out from the screen.
       case C2S.MODERATION:
         return reply(await moderation.control(payload));
@@ -1316,7 +1328,7 @@ async function handleMessage(ws, raw) {
 
       case C2S.TEST_ALERT:
         // With a variation's id, that variation, at numbers its conditions hold for.
-        engine.testAlert(payload.id, payload.variationId);
+        engine.testAlert(payload.id, payload.variationId, payload.as);
         return reply({ ok: true });
 
       case C2S.AVATAR_SOURCES: {

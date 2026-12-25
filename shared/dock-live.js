@@ -11,6 +11,7 @@
  */
 import { ON_SCREEN_SOURCE } from './remote-players.js';
 import { dockBuiltin } from './dock-builtins.js';
+import { tickerLayouts, tickerShown } from './ticker.js';
 
 /** The layout Omnilayer has on stream: none while it is off, or with OBS on a scene of its own. The server's onAir() is the same. */
 export function layoutOnAir({ omnilayer, layouts, obsScene } = {}) {
@@ -40,6 +41,12 @@ function stepIsOn(step, live) {
     if (!n) return null;
     return Number(n) === Number(live.onScreen) && showsWhoIsOn(layoutOnAir(live));
   }
+  if (step?.type === 'ticker') {
+    // Given back to its times it is neither: they decide.
+    if (cfg.tickerOp === 'auto') return null;
+    const shown = tickerShown(tickerLayouts(live.layouts, cfg, layoutOnAir(live)), live.ticker);
+    return shown === null ? null : cfg.tickerOp === 'hide' ? !shown : shown;
+  }
   return null;
 }
 
@@ -55,6 +62,12 @@ const BUILTIN_ON = {
   droidcam_torch: (live) => live.light,
   timer_toggle: (live) => live.timerRunning,
   countdown_toggle: (live) => live.countdownRunning,
+  ticker_toggle: (live) => tickerShown(tickerLayouts(live.layouts, {}, layoutOnAir(live)), live.ticker),
+  // While nobody holds it hidden or shown.
+  ticker_auto: (live) => { const l = tickerLayouts(live.layouts, {}, layoutOnAir(live)); return Boolean(live.ticker) && l.length > 0 && l.every((x) => !live.ticker.hand?.[x.id]); },
+  versus_toggle: (live) => live.versus?.shown,
+  bracket_toggle: (live) => Boolean(live.bracket?.shown),
+  versus_winner: (live) => Boolean(live.versus?.winnerUp),
 };
 
 /**
@@ -82,6 +95,8 @@ export function buttonNumber(button, live) {
   if (!b) return null;
   if (b.category === 'deaths') return { count: Number(live.counters?.deaths) || 0 };
   if (b.category === 'counter') return live.counters && b.counter in live.counters ? { count: Number(live.counters[b.counter]) || 0 } : null;
+  // Each side's own points, on the buttons that change them.
+  if (b.category === 'versus') { const side = /^(one|two)_/.exec(b.op)?.[1]; return side && live.versus ? { count: Number(live.versus.score?.[side === 'one' ? 0 : 1]) || 0 } : null; }
   if (b.category === 'timer') return { clock: 'timer' };
   if (b.category === 'countdown') return { clock: 'countdown' };
   if (b.id === 'question_next') return { count: Number(live.questionsWaiting) || 0 };

@@ -198,6 +198,27 @@ the next number (never given twice) and the settings. The one on the overlays is
 `quoteShown`, taken off by the server, since a page's clock may not agree with it. A
 layer that always shows one picks it from the time, so every page shows the same.
 
+The versus (`engine/versus.js`, `shared/versus.js`) is one match in the collection
+`versus`: two sides, their points, the round, best of how many, and whether it is on the
+overlays. The screen, the dock, chat and the action step all go through `control` or
+`step`, so the rules (who won, what is refused, undo) are in one place. Undo is kept in
+memory only. A side's picture is the streamer's own, or the profile picture the server
+finds: for an `@login`, or for a name only one known chatter has. The winner screen
+(`winner` layer) draws the same match while the server has `winnerUp` on it: raised just
+after a win on the overlays, taken down by the server's own timer, an undo or a new match.
+
+The tournament (`engine/bracket.js`, `shared/bracket.js`) keeps only the people and the
+results, in the collection `bracket`; who meets whom is worked out from them. A result
+names the two it was between, so changing an earlier one empties what came of it. Its
+matches are played on the versus, which holds `from` (which match this is) and tells the
+tournament of every change; undo, swapping sides and chat therefore need nothing of their own.
+
+The ticker (`engine/ticker.js`, `shared/ticker.js`) is when a layout's omnibar is off the
+screen. The breaks are the layer's own (`config.breaks`); the server times them, so every
+page has it away at once and a dock button knows which it is, and sends only the ids of
+the layouts whose bar is away. By hand comes before the breaks. Nothing of it is saved.
+The overlay slides the bar and the layers marked `withTicker`; the editor never does.
+
 Chat warnings (`engine/chat-warnings.js`, `shared/chat-warnings.js`) are Twitch's own,
 through `twitch-mod.js`. The count is kept here (`chat_warnings`), fed by what is given
 from the app and by EventSub's `channel.warning.*`; the echo of one's own, within 20

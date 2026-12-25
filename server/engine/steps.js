@@ -818,6 +818,30 @@ async function runStep(step, ctx, services, runState) {
       throw new Error(r.error);
     }
 
+    // The match and its score (versus.js). {versus.…} is there for every step (run-values.js).
+    case 'versus': {
+      try {
+        services.versus?.step?.({
+          op: cfg.versusOp || 'add',
+          who: flat(interpolate(cfg.versusWho ?? '{input}', ctx)),
+          text: flat(interpolate(cfg.versusText ?? '{input}', ctx)),
+        });
+      } catch (err) {
+        // Asked for in chat, why not is said there.
+        ctx.versusSaid = services.versus?.whyNot?.[err.code] || '';
+        if (ctx.versusSaid && (ctx.command || ctx.chatId)) await runStep({ type: 'twitch_chat', config: { message: '@{user} {versusSaid}', sendTo: 'origin' } }, ctx, services, runState).catch((e) => log.debug(`could not say why: ${e.message}`));
+        throw err;
+      }
+      return;
+    }
+
+    // The omnibar off the screen, back, or left to its own times (ticker.js).
+    case 'ticker': {
+      const forSeconds = flat(interpolate(String(cfg.tickerSeconds ?? ''), ctx));
+      services.ticker?.control?.({ op: cfg.tickerOp || 'toggle', layoutId: cfg.layoutId || '', sceneType: cfg.sceneType || '', seconds: forSeconds });
+      return;
+    }
+
     // A quote shown or kept (quotes.js), and there for the steps after as {quote.text} and the rest.
     case 'quote': {
       const { quotes } = services;

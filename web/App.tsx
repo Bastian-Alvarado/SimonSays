@@ -8,7 +8,7 @@ import {
   Layout, Package, MessageSquare, ListOrdered, MessageCircleQuestion, Menu, X, Terminal, Share2, Zap, Monitor, Bell, Settings as SettingsIcon, GitBranch, ShieldCheck, Tag, 
   Wifi, WifiOff, LogOut, Send, Bot, User, Check, Eye, EyeOff, Ghost, Link as LinkIcon, Loader2, Copy, ExternalLink,
   HelpCircle, Info, AlertTriangle, List, ChevronDown, Shield, Trash2, Clock, MousePointerClick, DoorOpen, GripHorizontal, Trophy, Newspaper, Coins, History
-, Smile, LayoutGrid, Sword, Gem, Star, Video, Radio, Layers, Gamepad2, Palette, Users, BarChart3, Gift, Headphones, Megaphone, Mic, Music, Speech, Sparkles, Inbox, Cast, BookOpen, Tv, Globe2, Hash, MessageSquareQuote
+, Smile, LayoutGrid, Sword, Gem, Star, Video, Radio, Layers, Gamepad2, Palette, Users, BarChart3, Gift, Headphones, Megaphone, Mic, Music, Speech, Sparkles, Inbox, Cast, BookOpen, Tv, Globe2, Hash, Swords, Network, MessageSquareQuote
 , SlidersHorizontal, Volume2, ShieldAlert } from 'lucide-react';
 import { specIndex, NavSections, StatusRow, NavSearch, SearchButton, ScreenTabs, PhoneBar, type NavSection, type SearchEntry } from './components/NavMenu';
 import { useReloadAfterUpdate } from './components/UpdatesPanel';
@@ -154,6 +154,8 @@ const PollsView = screen(() => import('./components/views/PollsView'), 'PollsVie
 const GiveawayView = screen(() => import('./components/views/GiveawayView'), 'GiveawayView');
 const DiscordPagesView = screen(() => import('./components/views/DiscordPagesView'), 'DiscordPagesView');
 const QuotesView = screen(() => import('./components/views/QuotesView'), 'QuotesView');
+const BracketView = screen(() => import('./components/views/BracketView'), 'BracketView');
+const VersusView = screen(() => import('./components/views/VersusView'), 'VersusView');
 const CountersView = screen(() => import('./components/views/CountersView'), 'CountersView');
 const PointsView = screen(() => import('./components/views/PointsView'), 'PointsView');
 const StreamsView = screen(() => import('./components/views/StreamsView'), 'StreamsView');
@@ -378,6 +380,8 @@ export default function App() {
     polls: t.pollsNav || 'Polls', 
     giveaway: t.giveawayNav || 'Giveaways',
     counters: t.countersNav || 'Counters',
+    versus: t.versusNav,
+    bracket: t.bracketNav,
     quotes: t.quotesNav || 'Quotes',
     points: t.pointsNav || 'Points',
     streams: t.streamsNav || 'Streams',
@@ -552,6 +556,8 @@ export default function App() {
         text_layer_set: { text: '{input}' },
         goal_change: { value: '{input}', goalMode: 'auto' },
         deaths_change: { counter: 'deaths', value: '{input}', deathsOp: 'auto' },
+        versus: { versusOp: 'add', versusWho: '{input}', versusText: '{input}' },
+        ticker: { tickerOp: 'toggle', layoutId: '', sceneType: '', tickerSeconds: '' },
         timer_control: { timerOp: 'toggle' },
         countdown_control: { countdownOp: 'start', timer: '', value: '1:00' },
         layout_switch: { layoutId: '', transition: '' },
@@ -1361,6 +1367,8 @@ export default function App() {
       { view: 'giveaway', label: t.giveawayNav || 'Giveaways', icon: <Gift size={I} />, dot: giveawayOpen ? 'on' : undefined, hint: giveawayOpen ? (t.navRunning || 'Running now') : undefined },
       { view: 'run', label: t.gameNav || 'Game', icon: <Gamepad2 size={I} />, keywords: 'run title category juego' },
       { view: 'counters', label: t.countersNav || 'Counters', icon: <Hash size={I} />, keywords: 'deaths muertes count contar jumpscares sustos número' },
+      { view: 'versus', label: t.versusNav, icon: <Swords size={I} />, keywords: 'versus vs score scoreboard match points marcador partida puntos duelo best of', dot: (system.data as any).versus?.shown ? 'on' : undefined, hint: (system.data as any).versus?.shown ? t.versusShown : undefined },
+      { view: 'bracket', label: t.bracketNav, icon: <Network size={I} />, keywords: 'tournament bracket torneo llaves llave eliminatoria cup copa final', dot: (system.data as any).bracket?.shown ? 'on' : undefined, hint: (system.data as any).bracket?.shown ? t.versusShown : undefined },
       { view: 'people', label: t.navPeopleOnStream || 'People on stream', icon: <Video size={I} />, keywords: `who host guests commentators nameplates ${t.peopleNav || ''}` },
       { view: 'players', label: t.navGameNight || 'Game night', icon: <Users size={I} />, keywords: `players among us ${t.playersNav || ''}` },
       { view: 'remote-players', label: t.remotePlayersNav || 'Remote players', icon: <Cast size={I} />, keywords: 'vdo ninja co-op guests 4 players jugadores remotos invite', dot: remoteSending ? 'on' : undefined, hint: remoteSending ? (t.remoteNavSending || 'Somebody is sending') : undefined },
@@ -1981,6 +1989,7 @@ export default function App() {
                 saveAlert={system.actions.saveAlertConfig}
                 deleteAlert={system.actions.deleteAlert}
                 testAlert={system.actions.testAlert}
+                viewerEvents={(system.data as any).viewerEvents}
                 alertGate={(system.data as any).alertGate}
                 alertControl={(system.actions as any).alertControl}
                 rewards={system.connections.availableRewards}
@@ -2187,6 +2196,51 @@ export default function App() {
                 t={t}
               />
             )}
+
+           {view === 'bracket' && (
+              <BracketView
+                bracket={(system.data as any).bracket}
+                match={(system.data as any).versus}
+                control={(system.actions as any).bracket}
+                players={((system.data as any).players?.items || []).filter((p: any) => p.state === 'in').map((p: any) => p.name)}
+                layouts={(system.data as any).layouts || []}
+                setLayouts={system.actions.setLayouts}
+                dockButtons={system.data.dockButtons}
+                setDockButtons={system.actions.setDockButtons}
+                dockPages={system.data.dockGrid?.pages}
+                listAssets={system.actions.listAssets}
+                uploadAsset={system.actions.uploadAsset}
+                openVersus={() => setView('versus')}
+                readOnly={system.auth.isMod}
+                t={t}
+              />
+           )}
+
+           {view === 'versus' && (
+              <VersusView
+                match={(system.data as any).versus}
+                settings={(system.data as any).versusSettings}
+                control={(system.actions as any).versus}
+                bracket={(system.data as any).bracket}
+                bracketControl={(system.actions as any).bracket}
+                known={[...new Set<string>([
+                  ...((system.data as any).people?.regulars || []).map((p: any) => p.name),
+                  ...((system.data as any).players?.items || []).map((p: any) => p.name),
+                  ...((system.data as any).remotePlayers?.seats || []).map((p: any) => p.name),
+                  ...(system.data.chatMessages || []).slice(-80).map((m: any) => m.user),
+                ].filter(Boolean))].slice(0, 80)}
+                commands={system.data.commands}
+                layouts={(system.data as any).layouts || []}
+                setLayouts={system.actions.setLayouts}
+                dockButtons={system.data.dockButtons}
+                setDockButtons={system.actions.setDockButtons}
+                dockPages={system.data.dockGrid?.pages}
+                listAssets={system.actions.listAssets}
+                uploadAsset={system.actions.uploadAsset}
+                readOnly={system.auth.isMod}
+                t={t}
+              />
+           )}
 
            {view === 'counters' && (
               <CountersView

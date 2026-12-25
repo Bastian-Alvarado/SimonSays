@@ -27,7 +27,7 @@ import type { CounterDef } from '../CounterLayer';
 import { Button } from '../Button';
 import { refusalWords, fill } from '../../words';
 import { says } from '../../../shared/platforms.js';
-import { sampleEvent } from '../../../shared/alert-samples.js';
+import { sampleEvent, sampleViewers } from '../../../shared/alert-samples.js';
 import {
   Bell, Plus, Trash2, Play, Pause, SkipForward, Eye, EyeOff, Upload, Volume2, VolumeX, Image as ImageIcon, Check, ArrowUp, ArrowDown, MessageSquareText,
 } from 'lucide-react';
@@ -205,9 +205,8 @@ const ALERT_PARTS = [
 const fieldLabel = (t: any, f: string) => t?.[`alertsField${keyPart(f)}`] || CONDITION_FIELDS.find((x) => x.field === f)?.label || f;
 
 
-/** The stand-in viewer in the preview. Awkward on purpose: accents and an
- *  underscore show whether the font and the accent colour hold up. */
-const SAMPLE_USER = 'Ünïcödé_Näme';
+/** Who the preview is until the channel has had a viewer do something. */
+const SAMPLE_USER = 'TestUser';
 
 /** A field label. Plain, repeated a lot, not worth a component each time. */
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -228,7 +227,9 @@ interface AlertsViewProps {
   saveAlert: (a: AlertConfig) => void;
   deleteAlert: (id: string) => void;
   /** Fires it on stream; with a variation's id, that variation at its numbers. */
-  testAlert: (id: string, variationId?: string) => void;
+  testAlert: (id: string, variationId?: string, as?: string) => void;
+  /** What viewers did: who the preview and a test can be. */
+  viewerEvents?: any[];
   /** The server's side of the line: paused, how many wait, and whether alerts nothing shows are held. */
   alertGate?: { paused: boolean; held: number; holdUnseen: boolean };
   /** Skip, pause, resume, clear, or hold (true/false). Answers, or refuses. */
@@ -245,7 +246,7 @@ interface AlertsViewProps {
 }
 
 export const AlertsView: React.FC<AlertsViewProps> = ({
-  counters, alerts, saveAlert, deleteAlert, testAlert, alertGate, alertControl, assets = [], uploadAsset, refreshAssets,
+  counters, alerts, saveAlert, deleteAlert, testAlert, viewerEvents, alertGate, alertControl, assets = [], uploadAsset, refreshAssets,
   rewards = [], fetchRewards, activeTheme, t,
 }) => {
   // What the last press of Skip, Pause or Clear said, when it refused (nothing on screen to skip).
@@ -262,6 +263,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   const [draft, setDraft] = useState<AlertConfig | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
+  // A real viewer in the preview, the next one with each Replay; "Fire on stream" is by the one shown.
+  const [turn, setTurn] = useState(0);
   const [uploading, setUploading] = useState<'image' | 'sound' | 'variation-image' | 'variation-sound' | null>(null);
   // Why the last upload failed, under the box it was for: the alert's, or a variation's.
   const [uploadError, setUploadError] = useState<{ kind: 'image' | 'sound' | 'variation'; id?: string; text: string } | null>(null);
@@ -431,6 +434,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     }
   };
 
+  const people = useMemo(() => sampleViewers(draft?.type || '', viewerEvents), [draft?.type, viewerEvents]);
+  const person = people.length ? people[turn % people.length].user : SAMPLE_USER;
+
   /**
    * What the preview renders.
    *
@@ -448,10 +454,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     carry; it shows as a word, braces off, rather than as broken markup.
   */
   const fillPreview = useMemo(() => {
-    const ev = sampleEvent(draft?.type || '', SAMPLE_USER);
+    const ev = sampleEvent(draft?.type || '', person);
     const said = ev.data.message ?? ev.data.input ?? (t.alertsReadSampleMessage || 'good luck tonight');
     const ctx: any = {
-      user: { name: SAMPLE_USER, platform: ev.platform },
+      user: { name: person, platform: ev.platform },
       platform: ev.platform,
       event: { type: ev.type, ...ev.data },
       message: { content: said, raw: said, args: said },
@@ -464,7 +470,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       const value = (SHORT[key] || key).split('.').reduce((at: any, k: string) => (at == null ? undefined : at[k]), { ...ctx, ...extra });
       return value === undefined || value === null || typeof value === 'object' ? key : String(value);
     });
-  }, [draft?.type, t]);
+  }, [draft?.type, person, t]);
 
   const previewAlert = useMemo(() => {
     if (!draft) return null;
@@ -486,8 +492,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     // A caption of several lines is one of them on stream: the preview shows each in turn, one per replay.
     const lines = String(config.messageTemplate || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const text = fillPreview(lines.length > 1 ? lines[(Number(previewKey) || 0) % lines.length] : config.messageTemplate);
-    return { id: `preview-${previewKey}-${previewVariation || 'base'}`, config, user: SAMPLE_USER, text };
-  }, [draft, previewKey, previewVariation, fillPreview]);
+    return { id: `preview-${previewKey}-${previewVariation || 'base'}`, config, user: person, text };
+  }, [draft, previewKey, previewVariation, person, fillPreview]);
 
   const heading = activeTheme.id === 'light' ? 'text-zinc-900' : 'text-zinc-100';
   const input = 'w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-zinc-200 outline-none focus:border-current-accent';
@@ -618,10 +624,10 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   {previewAlert && <div className="ss-keep contents"><AlertOverlay key={previewKey} alert={previewAlert as any} scale={0.7} /></div>}
                 </div>
                 <div className="flex items-center gap-2 mt-3">
-                  <Button size="sm" variant="secondary" icon={<Play size={13} />} onClick={() => setPreviewKey((k) => k + 1)}>
+                  <Button size="sm" variant="secondary" icon={<Play size={13} />} onClick={() => { setPreviewKey((k) => k + 1); setTurn((n) => n + 1); }}>
                     {t.alertsReplay || 'Replay'}
                   </Button>
-                  <Button size="sm" icon={<Bell size={13} />} onClick={() => testAlert(draft.id)}>
+                  <Button size="sm" icon={<Bell size={13} />} onClick={() => testAlert(draft.id, undefined, person)}>
                     {t.alertsTestLive || 'Fire on stream'}
                   </Button>
                   <span className="text-[9px] text-zinc-600 ml-1">
@@ -1112,7 +1118,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                                   </button>
                                   {/* On stream, as this one, at the numbers its conditions ask for. */}
                                   <button
-                                    onClick={() => testAlert(draft.id, v.id)}
+                                    onClick={() => testAlert(draft.id, v.id, person)}
                                     className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-current-accent hover:brightness-125"
                                     data-alert-variation-fire
                                   >

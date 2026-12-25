@@ -98,7 +98,27 @@ interface OmnibarProps {
   stats?: Record<string, any>;
   /** Preview mode holds on one item rather than rotating past the one being edited. */
   frozenIndex?: number | null;
+  /** Off the screen for now: the rotation waits, and goes on with the next slot when it is back. */
+  away?: boolean;
+  /** Back early to say this slot. `n` tells one time from the next. */
+  news?: { slot: string; n: number } | null;
   t: any;
+}
+
+/**
+ * What the rotation does when the bar comes back on screen: straight to the
+ * slot it is back for, or on to the next one. Shared by the two kinds of bar.
+ */
+export function useReturn(away: boolean, news: { slot: string; n: number } | null | undefined, ids: string[], setStep: React.Dispatch<React.SetStateAction<number>>) {
+  const was = useRef({ away, n: news?.n || 0 });
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { away, n: news?.n || before.n };
+    const at = news && news.n !== before.n ? ids.indexOf(news.slot) : -1;
+    // Going from where it is to that slot, forward, so a lap is still counted as one.
+    if (at >= 0) setStep((s) => s + ((at - (s % ids.length)) + ids.length) % ids.length);
+    else if (before.away && !away) setStep((s) => s + 1);
+  }, [away, news?.n]);
 }
 
 /** A slot's heading and body, or null when there is nothing to say yet. */
@@ -505,7 +525,7 @@ const BarSlot: React.FC<{
   );
 };
 
-export const Omnibar: React.FC<OmnibarProps> = ({ config, tags, leaderboard, track, upNext = null, countdown, commands, subscribers, events, stats, frozenIndex = null, t }) => {
+export const Omnibar: React.FC<OmnibarProps> = ({ config, tags, leaderboard, track, upNext = null, countdown, commands, subscribers, events, stats, frozenIndex = null, away = false, news = null, t }) => {
   /**
    * A per-second re-render, but ONLY while a running countdown is on the bar.
    *
@@ -603,10 +623,11 @@ export const Omnibar: React.FC<OmnibarProps> = ({ config, tags, leaderboard, tra
   // advance so the commands window keeps moving on a bar that holds nothing
   // else — including one whose only commands slot is pinned.
   useEffect(() => {
-    if (frozenIndex !== null || slots.length === 0) return;
+    if (frozenIndex !== null || slots.length === 0 || away) return;
     const timer = setTimeout(() => setStep((n) => n + 1), currentSeconds * 1000);
     return () => clearTimeout(timer);
-  }, [step, rotationKey, slotCount, slots.length, currentSeconds, frozenIndex]);
+  }, [step, rotationKey, slotCount, slots.length, currentSeconds, frozenIndex, away]);
+  useReturn(away, news, rotating.map((s) => s.item.id), setStep);
 
   // No clamping needed: the list can shrink while a later item is showing — a
   // song ending removes its slot — but `step % slotCount` is always in range.

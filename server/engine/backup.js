@@ -142,6 +142,10 @@ export const MANIFEST = [
   { name: 'stream_words' },
   // What was said on stream and kept, and how chat asks for it (engine/quotes.js).
   { name: 'quotes' },
+  // The versus: who plays, the score, the sides' colours and its word in chat (engine/versus.js).
+  { name: 'versus' },
+  // The tournament: who is in it and its results (engine/bracket.js).
+  { name: 'bracket' },
   { name: 'highlights' },
   // Who asked to be told privately when the stream starts, and where they watch.
   { name: 'live_dms' },

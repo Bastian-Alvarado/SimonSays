@@ -52,6 +52,8 @@ The web app is where you set it up; close it and everything keeps working.
   example: every face, extras, hats, outfits and actions.
 - **Community**: levels, points and a shop, points games, polls, giveaways,
   questions, quotes, game and song requests, remote players.
+- **Fighting games and challenges**: a versus scoreboard, a winner screen and
+  small tournaments, run from the dock or chat.
 - **A page for your viewers**, off until you switch it on: they sign in, see
   their level and points, and vote, ask and spend points from it.
 - **Discord**: welcome cards, role menus, pages, go-live posts.

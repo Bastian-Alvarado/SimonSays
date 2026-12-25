@@ -336,7 +336,24 @@ export async function disconnect({ keepChannel = false } = {}) {
 
 /** v2 nests the author under `user`; v1 had these fields at the top level. */
 const nameOf = (d) => d?.user?.nickname || d?.user?.uniqueId || d?.user?.displayId || 'Unknown';
-const idOf = (d) => d?.user?.uniqueId || d?.user?.displayId || d?.user?.id || null;
+/*
+  Somebody is known here by their handle, but TikTok says who was taken out of
+  the chat by the number of their account: the handle of everybody seen is kept
+  by it, in memory, for `handleOf` to turn one into the other.
+*/
+const handles = new Map();
+const MAX_HANDLES = 20_000;
+const idOf = (d) => {
+  const id = d?.user?.uniqueId || d?.user?.displayId || d?.user?.id || null;
+  const number = String(d?.user?.id || '');
+  if (number && id && number !== String(id)) {
+    handles.delete(number);
+    handles.set(number, id);
+    if (handles.size > MAX_HANDLES) handles.delete(handles.keys().next().value);
+  }
+  return id;
+};
+const handleOf = (number) => handles.get(String(number)) || String(number);
 /*
   TikTok's picture links stop working after a while, so what is handed on is
   the small copy kept of it (engine/avatar-cache.js) once there is one; the
@@ -460,7 +477,7 @@ function wireEvents(conn) {
   // our dock too, rather than leaving removed content on screen.
   on(WebcastEvent.IM_DELETE, (d) => {
     const msgIds = d.deleteMsgIds ?? [];
-    const userIds = d.deleteUserIds ?? [];
+    const userIds = (d.deleteUserIds ?? []).map(handleOf);
     if (msgIds.length === 0 && userIds.length === 0) return;
     bus.emit(EVENTS.CHAT_DELETE, { platform: 'tiktok', msgIds, userIds });
     log.debug(`removed ${msgIds.length} message(s) / ${userIds.length} user(s)`);

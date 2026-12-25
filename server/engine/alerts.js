@@ -431,10 +431,12 @@ export function dispatch(alertConfigs, event, nowPlaying = null, upNext = null, 
  *
  * Its fields come from shared/alert-samples.js, which the editor's preview
  * reads too. An alert for a kind ("follow") is tested as that kind on a real
- * platform, so {platform} and {words.*} say what they would on stream.
+ * platform, so {platform} and {words.*} say what they would on stream. `who` is
+ * a real viewer to be it ({ user, avatar }); without one it is TestUser.
  */
-export function buildTestEvent(alertConfig, variationId = null) {
-  const event = sampleEvent(alertConfig.type);
+export function buildTestEvent(alertConfig, variationId = null, who = null) {
+  const event = sampleEvent(alertConfig.type, who?.user || undefined);
+  if (who?.avatar) event.avatar = who.avatar;
   if (event.type === 'twitch_redemption') event.data.rewardId = alertConfig.redemptionRewardId;
   /*
     Testing a variation: the numbers its conditions ask for, so the caption

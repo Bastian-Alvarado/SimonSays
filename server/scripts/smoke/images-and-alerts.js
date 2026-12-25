@@ -8,7 +8,7 @@
  * boots — through scripts/smoke.js, never on its own.
  */
 
-import { EVENTS, SCRIPT_URL, assert, bus, fs, test } from './harness.js';
+import { EVENTS, SCRIPT_URL, assert, bus, engine, fs, test } from './harness.js';
 import { LAYER_TYPES, MAX_LAYOUTS, applyBundle, buildBundle, getCollection, layoutForScene, normaliseLayout, normaliseLayouts } from './backup-and-layouts.js';
 
 // ------------------------------------------------------------ the image layer
@@ -717,6 +717,8 @@ test('the bundle alert is offered in the editor and accepted by the server', () 
 
 {
   const { buildTestEvent, dispatch: dispatchAlert } = await import('../../engine/alerts.js');
+  const { sampleViewers } = await import('../../../shared/alert-samples.js');
+  const { markBanned } = await import('../../../shared/viewer-events.js');
   const read = (path) => fs.readFileSync(new URL(path, SCRIPT_URL), 'utf8');
   const view = read('../../web/components/views/AlertsView.tsx');
   const words = read('../../web/constants.ts');
@@ -745,7 +747,59 @@ test('the bundle alert is offered in the editor and accepted by the server', () 
     assert.equal(buildTestEvent({ type: 'obs_scene_changed' }).user, 'Gameplay');
     // One table for the test and the preview.
     assert.ok(read('../engine/alerts.js').includes("import { sampleEvent } from '../../shared/alert-samples.js';"));
-    assert.ok(view.includes("import { sampleEvent } from '../../../shared/alert-samples.js';") && view.includes("sampleEvent(draft?.type || '', SAMPLE_USER)"), 'the preview fills captions from its own guesses');
+    assert.ok(view.includes("import { sampleEvent, sampleViewers } from '../../../shared/alert-samples.js';") && view.includes("sampleEvent(draft?.type || '', person)"), 'the preview fills captions from its own guesses');
+  });
+
+  test('a test alert is by somebody real: who did that last first, each once, and nobody banned', () => {
+    const did = (user, type, avatar) => ({ id: `${user}-${type}`, user, type, platform: type.split('_')[0], avatar });
+    const events = [did('Rosa', 'tiktok_gift', '/media/faces/r.webp'), did('Malo', 'twitch_follow'), did('Beto', 'twitch_redemption'), did('Ana', 'twitch_follow'), did('ANA', 'twitch_cheer'), did('Anónimo', 'twitch_cheer'), did('Leo', 'twitch_follow'), { ...did('Prueba', 'tip_cheer'), data: { test: true } }];
+    const names = (type, list = events) => sampleViewers(type, list).map((p) => p.user);
+    const malo = { platform: 'twitch', id: '66', name: 'malo' };
+    const banned = markBanned(events, malo);
+    assert.deepEqual(names('follow'), ['Malo', 'Ana', 'Leo', 'Beto', 'Rosa'], 'an alert for a kind asks for that kind first');
+    assert.deepEqual(names('twitch_follow', banned), ['Ana', 'Leo', 'Beto', 'Rosa'], 'somebody banned was put on stream');
+    assert.ok(names('follow', markBanned(banned, { platform: 'twitch', id: '66' }, false)).includes('Malo'), 'forgiven, and still left out');
+    // By account, whatever the name says; a namesake on another platform, or with another account, is somebody else.
+    const others = [{ ...did('타로', 'twitch_follow'), data: { userId: '66' } }, { ...did('Malo', 'twitch_cheer'), data: { userId: '67' } }, did('Malo', 'tiktok_gift'), { ...did('ひと', 'twitch_redemption'), data: { login: 'malo' } }];
+    assert.deepEqual(markBanned(others, malo).map((e) => Boolean(e.banned)), [true, false, false, true]);
+    assert.equal(markBanned(others, { platform: 'youtube', id: '1' }), others, 'nothing of theirs, and the list was sent round again');
+    assert.deepEqual([names('obs_scene_changed'), sampleViewers('follow', []), sampleViewers('follow')], [[], [], []]);
+    assert.deepEqual(sampleViewers('tiktok_gift', events)[0], { user: 'Rosa', avatar: '/media/faces/r.webp' }, 'their picture goes with them');
+    const made = buildTestEvent({ type: 'tiktok_gift' }, null, { user: 'Rosa', avatar: '/media/faces/r.webp' });
+    assert.deepEqual([made.user, made.avatar, made.data.giftName], ['Rosa', '/media/faces/r.webp', 'Rose']);
+    assert.equal(buildTestEvent({ type: 'follow' }).user, 'TestUser', 'nobody yet, and the test has no name');
+
+    // Through the engine: by the one the preview shows, and by nobody it made up.
+    const was = { events: getCollection('viewer_events').get(), alerts: getCollection('alerts').get() };
+    const heard = [];
+    const listen = (a) => heard.push(a.user);
+    bus.on(EVENTS.ALERT, listen);
+    try {
+      getCollection('viewer_events').set(events);
+      getCollection('alerts').set([normaliseAlert({ id: 'real-one', type: 'follow', messageTemplate: '{user}' })]);
+      engine.testAlert('real-one', undefined, 'Leo');
+      engine.testAlert('real-one', undefined, 'Un nombre cualquiera');
+      engine.testAlert('real-one');
+      assert.equal(heard[0], 'Leo');
+      assert.ok(events.some((e) => e.user === heard[1]), `"${heard[1]}" did nothing here and went on stream`);
+      assert.notEqual(heard[1], heard[2], 'every test is by the same person');
+      // A ban anywhere marks them, and lifting it takes the mark off.
+      const marks = () => getCollection('viewer_events').get().filter((e) => e.banned).map((e) => e.user);
+      bus.emit('viewer:ban', { platform: 'twitch', id: '9', name: 'leo' });
+      assert.deepEqual(marks(), ['Leo']);
+      bus.emit('viewer:unban', { platform: 'twitch', id: '9' });
+      assert.deepEqual(marks(), []);
+      getCollection('viewer_events').set([]);
+      engine.testAlert('real-one');
+      assert.equal(heard[3], 'TestUser');
+    } finally {
+      bus.off(EVENTS.ALERT, listen);
+      getCollection('viewer_events').set(was.events);
+      getCollection('alerts').set(was.alerts);
+    }
+    // The preview shows one of them, and the buttons send that one.
+    assert.ok(view.includes('testAlert(draft.id, undefined, person)') && view.includes('testAlert(draft.id, v.id, person)'), 'the test is by somebody other than the preview');
+    assert.ok(!view.includes('Ünï'), 'the made-up name is back');
   });
 
   test('every caption a new alert starts with is in Spanish, and fires on stream with nothing left in braces', () => {

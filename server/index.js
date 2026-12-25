@@ -33,6 +33,8 @@ import { initPointsGames } from './engine/points-games.js';
 import { initProfileCard } from './engine/profile-card.js';
 import { initStreamWords } from './engine/stream-words.js';
 import { initQuotes } from './engine/quotes.js';
+import { initVersus } from './engine/versus.js';
+import { initBracket } from './engine/bracket.js';
 import { initChatWarnings } from './engine/chat-warnings.js';
 import { initCredits } from './engine/credits.js';
 import { initHighlights } from './engine/highlights.js';
@@ -111,6 +113,8 @@ async function main() {
   initProfileCard();
   initStreamWords();
   initQuotes();
+  initVersus();
+  initBracket();
   initChatWarnings();
   initCredits();
   // The moments chat goes wild, on every platform at once: a marker, a clip, a post.

@@ -1352,6 +1352,80 @@ const look =
 }`,
       },
       {
+        id: 'cyber-versus',
+        layerType: 'versus',
+        name: 'Duel readout',
+        hint: 'Hairline boxes with cut corners and square print; the points are chips in each side\'s colour and the round is a filled chip.',
+        css: `@keyframes cyberVersusIn { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+
+:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-versus="frame"] { font-family: 'Chakra Petch', sans-serif; animation: cyberVersusIn .45s steps(14); }
+[data-versus="side"] { background: var(--ground) !important; box-shadow: inset 0 0 0 1px var(--line); }
+[data-versus="name"] { text-transform: uppercase; letter-spacing: .03em; }
+[data-versus="note"] { font-family: 'VT323', monospace; font-weight: 400; letter-spacing: .08em; }
+[data-versus="middle"] { background: var(--neon) !important; color: var(--on-neon); text-transform: uppercase; }
+[data-versus="vs"] { color: var(--on-neon) !important; }
+[data-versus-points="number"] { clip-path: polygon(.18em 0, 100% 0, 100% calc(100% - .18em), calc(100% - .18em) 100%, 0 100%, 0 .18em); }
+[data-versus="dot"] { border-radius: 0 !important; }
+[data-versus-scored="true"] { box-shadow: inset 0 0 0 3px var(--side); }`,
+      },
+      {
+        id: 'cyber-winner',
+        layerType: 'winner',
+        name: 'Target confirmed',
+        hint: 'A black readout with square print: the words in a filled chip, the picture with cut corners and the name in capitals.',
+        css: `@keyframes cyberWinnerIn { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+
+:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0bed; /* The black it sits on */
+  --line: #ffffff40; /* Hairlines */
+}
+
+[data-winner="frame"] { font-family: 'Chakra Petch', sans-serif; animation: cyberWinnerIn .5s steps(16) both !important; box-shadow: inset 0 0 0 2px var(--line); }
+[data-winner-ground="dark"] { background: linear-gradient(#ffffff08 1px, #0000 1px) 0 0 / 100% 4px, var(--ground) !important; }
+[data-winner="rays"] { display: none !important; }
+[data-winner="title"] { background: var(--neon); color: var(--on-neon) !important; text-transform: uppercase; text-shadow: none; padding: .08em .6em; }
+[data-winner-shape="banner"] [data-winner="title"] { align-self: flex-start; }
+[data-winner="name"] { text-transform: uppercase; letter-spacing: .03em; }
+[data-winner="note"], [data-winner="round"] { font-family: 'VT323', monospace; font-weight: 400; letter-spacing: .08em; }
+[data-winner="picture"] { border-radius: 0 !important; clip-path: polygon(12% 0, 100% 0, 100% 88%, 88% 100%, 0 100%, 0 12%); }
+[data-winner="score"] { text-shadow: none; clip-path: polygon(.18em 0, 100% 0, 100% calc(100% - .18em), calc(100% - .18em) 100%, 0 100%, 0 .18em); }`,
+      },
+      {
+        id: 'cyber-bracket',
+        layerType: 'bracket',
+        name: 'Target tree',
+        hint: 'Hairline boxes with cut corners and square print; whoever goes through is on a filled bar.',
+        css: `@keyframes cyberBracketIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+:scope {
+  --neon: #ffffff; /* Main colour */
+  --on-neon: #0a0a0b; /* Text on the main colour */
+  --ground: #0a0a0bed; /* The black it sits on */
+  --box: #131315; /* The boxes */
+  --line: #ffffff59; /* Hairlines */
+}
+
+[data-bracket="frame"] { --wire: 2px; font-family: 'Chakra Petch', sans-serif; animation: cyberBracketIn .5s steps(16) both !important; }
+[data-bracket-ground="dark"] { background: var(--ground) !important; box-shadow: inset 0 0 0 2px var(--line); }
+[data-bracket="title"], [data-bracket="name"], [data-bracket="champion-name"] { text-transform: uppercase; }
+[data-bracket="round"] { font-family: 'VT323', monospace; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+[data-bracket="match"] { background: var(--box) !important; box-shadow: inset 0 0 0 1px var(--line) !important; clip-path: polygon(.5em 0, 100% 0, 100% calc(100% - .5em), calc(100% - .5em) 100%, 0 100%, 0 .5em); }
+[data-bracket-state="playing"], [data-bracket-state="next"] { box-shadow: inset 0 0 0 3px var(--neon) !important; }
+[data-bracket="line"] { border-color: var(--line) !important; }
+[data-bracket-result="won"] { background: var(--neon); color: var(--on-neon); text-shadow: none; }
+[data-bracket-result="won"] [data-bracket="score"] { color: var(--on-neon) !important; }
+[data-bracket="champion"] { color: var(--neon) !important; }`,
+      },
+      {
         id: 'cyber-adbreak',
         layerType: 'adbreak',
         name: 'Standby',

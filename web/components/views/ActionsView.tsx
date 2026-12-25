@@ -7,7 +7,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionStep, ActionStepType, Command, StreamAction, ThemeConfig, TriggerCategory, TriggerType, SingleCondition } from '../../types';
 import { Button } from '../Button';
-import { Copy, Siren, GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Hash, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, MessageSquareQuote, Shield, Tv } from 'lucide-react';
+import { Copy, Siren, GlassWater, Hourglass, MonitorPlay, Target, Activity, Plus, Zap, ArrowRight, Play, Edit2, Trash2, X, RefreshCcw, ToggleRight, ToggleLeft, Monitor, Terminal, GitBranch, Split, Workflow, Smile, Search, Gamepad2, Type, GitMerge, Check, ArrowDown, ChevronDown, Eye, Type as TypeIcon, Heart, Star, Coins, Users, Share2, Gift, Ticket, Radio, Disc, Square, AlertTriangle, Music, SkipForward, SkipBack, Pause, ListPlus, Volume2, VolumeX, Save, Globe, Move, Mic, Sliders, Layers, LayoutGrid, List, ArrowDownAZ, History, Clock, Braces, Camera, Cpu, CalendarDays, Tag, Timer, User, Megaphone, Eraser, Undo2, MessageCircleQuestion, BarChart3, Shirt, Hash, Repeat, Trophy, Headphones, OctagonX, Dices, AlarmClock, CornerDownRight, MessageSquare, TrainFront, Sparkles, Upload, MessageSquareText, MessageSquareQuote, Shield, Tv, Swords } from 'lucide-react';
 import { EmojiPicker } from '../EmojiPicker';
 import { VariablePicker } from '../VariablePicker';
 import { SongRepliesFields } from '../SongRepliesFields';
@@ -92,10 +92,12 @@ const TriggerGlyph = ({ category, size }: { category?: string; size: number }) =
  * editor: one value, a person, which part to empty, an activity to add, or
  * none at all for the two that only move the plan.
  */
-const OVERLAY_STEPS: { type: ActionStepType; key: string; label: string; icon: any; kind: 'field' | 'person' | 'clear' | 'plan-add' | 'plan-move' | 'text-layer' | 'goal-change' | 'deaths' | 'timer' | 'countdown' | 'layout-switch' | 'remote-on-screen' | 'question' | 'players' | 'poll' | 'giveaway' | 'avatar-face' | 'avatar-dress' | 'avatar-action' }[] = [
+const OVERLAY_STEPS: { type: ActionStepType; key: string; label: string; icon: any; kind: 'field' | 'person' | 'clear' | 'plan-add' | 'plan-move' | 'text-layer' | 'goal-change' | 'deaths' | 'versus' | 'ticker' | 'timer' | 'countdown' | 'layout-switch' | 'remote-on-screen' | 'question' | 'players' | 'poll' | 'giveaway' | 'avatar-face' | 'avatar-dress' | 'avatar-action' }[] = [
+  { type: 'ticker', key: 'tickerStep', label: 'Omnibar: hide or show', icon: Radio, kind: 'ticker' },
   { type: 'text_layer_set', key: 'textLayerStep', label: 'Text layer', icon: Type, kind: 'text-layer' },
   { type: 'goal_change', key: 'goalStepChange', label: 'Goal: change number', icon: Target, kind: 'goal-change' },
   { type: 'deaths_change', key: 'deathsStepChange', label: 'Counter: change the number', icon: Hash, kind: 'deaths' },
+  { type: 'versus', key: 'versusStep', label: 'Versus: points and players', icon: Swords, kind: 'versus' },
   { type: 'timer_control', key: 'timerStepControl', label: 'Run timer', icon: Timer, kind: 'timer' },
   { type: 'countdown_control', key: 'countdownStepControl', label: 'Countdown', icon: Hourglass, kind: 'countdown' },
   { type: 'layout_switch', key: 'layoutSwitchStep', label: 'Omnilayer: go live with a layout', icon: MonitorPlay, kind: 'layout-switch' },
@@ -131,7 +133,7 @@ const OVERLAY_STEPS: { type: ActionStepType; key: string; label: string; icon: a
 const overlayStep = (type: string) => OVERLAY_STEPS.find((s) => s.type === type);
 
 /** Steps that change what the overlay shows, which the Overlay menu and filter gather. */
-const isOverlayStep = (type: string) => type === 'omnibar_set' || type === 'text_layer_set' || type === 'goal_change' || type === 'deaths_change' || type === 'timer_control' || type === 'countdown_control' || type === 'layout_switch' || type === 'remote_on_screen' || type === 'question_add' || type.startsWith('players_') || type.startsWith('poll_') || type.startsWith('run_') || type.startsWith('plan_');
+const isOverlayStep = (type: string) => type === 'omnibar_set' || type === 'ticker' || type === 'text_layer_set' || type === 'goal_change' || type === 'deaths_change' || type === 'versus' || type === 'timer_control' || type === 'countdown_control' || type === 'layout_switch' || type === 'remote_on_screen' || type === 'question_add' || type.startsWith('players_') || type.startsWith('poll_') || type.startsWith('run_') || type.startsWith('plan_');
 
 /** A layout as the text layer step needs it: its name, and its text layers — and the scene type it fills. */
 type LayoutRef = { id: string; name?: string; sceneType?: string; layers?: { uid: string; type: string; name?: string; config?: { text?: string; expressions?: { name: string; idle?: string; talking?: string }[] } }[] };
@@ -1456,6 +1458,67 @@ const StepRenderer: React.FC<StepRendererProps> = (props) => {
                 </div>
             )}
 
+            {run?.kind === 'versus' && (() => {
+                const op = step.config.versusOp || 'add';
+                const line = (key: 'versusWho' | 'versusText', label: string, about: string) => (
+                    <div className="space-y-1">
+                        <label className={runLabel}>{label}</label>
+                        <input type="text" value={step.config[key] ?? '{input}'} onChange={(e) => updateActionStepConfig(step.id, key, e.target.value)} placeholder="{input}" className={runInput} data-step-field={key} />
+                        <p className="text-[10px] text-zinc-600">{about}</p>
+                    </div>
+                );
+                return (
+                    <div className="space-y-2" data-versus-step>
+                        <div className="space-y-1">
+                            <label className={runLabel}>{t.timerStepDo || 'What to do'}</label>
+                            <select value={op} onChange={(e) => updateActionStepConfig(step.id, 'versusOp', e.target.value)} className={runInput} data-step-field="versusOp">
+                                {['add', 'subtract', 'set', 'win', 'players', 'round', 'best_of', 'undo', 'swap', 'rematch', 'new', 'show', 'hide', 'toggle', 'winner_show', 'winner_hide', 'bracket_next', 'bracket_show', 'bracket_hide', 'bracket_toggle'].map((o) => <option key={o} value={o}>{t[`versusStep_${o}`]}</option>)}
+                            </select>
+                        </div>
+                        {['add', 'subtract', 'set', 'win'].includes(op) && line('versusWho', t.versusStepWho, t.versusStepWhoHint)}
+                        {op === 'set' && line('versusText', t.versusPoints, t.versusStepSetHint)}
+                        {op === 'players' && line('versusText', t.versusStepPlayers, t.versusStepPlayersHint)}
+                        {op === 'round' && line('versusText', t.versusRoundLabel, t.versusStepRoundHint)}
+                        {op === 'best_of' && line('versusText', t.versusBestOf, t.versusStepBestHint)}
+                        <p className="text-[10px] text-zinc-600">{t.versusStepHint}</p>
+                    </div>
+                );
+            })()}
+
+            {run?.kind === 'ticker' && (() => {
+                const op = step.config.tickerOp || 'toggle';
+                return (
+                    <div className="space-y-2" data-ticker-step>
+                        <div className="space-y-1">
+                            <label className={runLabel}>{t.timerStepDo || 'What to do'}</label>
+                            <select value={op} onChange={(e) => updateActionStepConfig(step.id, 'tickerOp', e.target.value)} className={runInput} data-step-field="tickerOp">
+                                {['toggle', 'hide', 'show', 'auto'].map((o) => <option key={o} value={o}>{t[`tickerStep_${o}`]}</option>)}
+                            </select>
+                        </div>
+                        <div className="space-y-1">
+                            <label className={runLabel}>{t.layoutSwitchWhich || 'Which layout'}</label>
+                            <LayoutTarget
+                              sceneType={step.config.sceneType}
+                              layoutId={step.config.layoutId}
+                              types={sceneTypes}
+                              layouts={layouts}
+                              anyLabel={t.tickerStepOnStream}
+                              set={(patch) => { for (const [k, v] of Object.entries(patch)) updateActionStepConfig(step.id, k, v); }}
+                              className={runInput}
+                              t={t}
+                            />
+                        </div>
+                        {op !== 'auto' && (
+                            <div className="space-y-1">
+                                <label className={runLabel}>{t.tickerStepFor}</label>
+                                <input type="text" value={step.config.tickerSeconds ?? ''} onChange={(e) => updateActionStepConfig(step.id, 'tickerSeconds', e.target.value)} placeholder={t.tickerStepForever} className={runInput} data-step-field="tickerSeconds" />
+                            </div>
+                        )}
+                        <p className="text-[10px] text-zinc-600">{t.tickerStepHint}</p>
+                    </div>
+                );
+            })()}
+
             {run?.kind === 'timer' && (
                 <div className="space-y-1">
                     <label className={runLabel}>{t.timerStepDo || 'What to do'}</label>
@@ -2434,6 +2497,9 @@ function triggerTypes(t: any) {
           { value: 'goal_reached', label: t.triggerGoalReached, icon: Target, color: 'text-amber-400' },
           { value: 'points_game_won', label: t.triggerGameWon, icon: Dices, color: 'text-amber-400' },
           { value: 'heist_started', label: t.triggerHeistStarted, icon: Users, color: 'text-rose-400' },
+          { value: 'versus_point', label: t.triggerVersusPoint, icon: Swords, color: 'text-sky-400' },
+          { value: 'versus_won', label: t.triggerVersusWon, icon: Trophy, color: 'text-amber-400' },
+          { value: 'bracket_won', label: t.triggerBracketWon, icon: Trophy, color: 'text-amber-400' },
           { value: 'giveaway_winner', label: t.triggerGiveawayWinner || 'A giveaway winner was drawn', icon: Gift, color: 'text-amber-400' },
           { value: 'points_redeem', label: t.triggerPointsRedeem || 'Somebody spent points in the shop', icon: Gift, color: 'text-amber-400' },
           { value: 'badge_earned', label: t.triggerBadgeEarned || 'Somebody earned an achievement', icon: Trophy, color: 'text-amber-400' },

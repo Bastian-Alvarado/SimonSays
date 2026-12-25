@@ -42,6 +42,10 @@ export const CommittedInput = ({ value, onCommit, as = 'input', onDraft, ...rest
     Follow the server only while nobody is typing. Without this guard the field
     would still be overwritten mid-word by any change from elsewhere — the very
     thing this exists to prevent, arriving by a different route.
+
+    Typing, not only being in the field: one clicked into and left untouched
+    goes on following, or leaving it would put back what a change from
+    elsewhere had just replaced.
   */
   useEffect(() => {
     if (!editing.current) setLocal(value ?? '');
@@ -55,11 +59,11 @@ export const CommittedInput = ({ value, onCommit, as = 'input', onDraft, ...rest
     <Tag
       {...rest}
       value={local}
-      onFocus={(e: any) => { editing.current = true; (rest.onFocus as any)?.(e); }}
-      onChange={(e: any) => setLocal(e.target.value)}
+      onChange={(e: any) => { editing.current = true; setLocal(e.target.value); }}
       onBlur={(e: any) => {
+        const typed = editing.current;
         editing.current = false;
-        if (local !== value) onCommit(local);
+        if (typed && local !== value) onCommit(local);
         (rest.onBlur as any)?.(e);
       }}
       onKeyDown={(e: any) => {

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 AND LicenseRef-Commons-Clause-1.0
 */
 
-export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'counters' | 'points' | 'streams' | 'requests' | 'songs' | 'quotes' | 'speech' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators' | 'community-page' | 'protection';
+export type AppView = 'twitch' | 'dashboard' | 'assets' | 'plan' | 'run' | 'people' | 'questions' | 'players' | 'remote-players' | 'polls' | 'giveaway' | 'counters' | 'versus' | 'bracket' | 'points' | 'streams' | 'requests' | 'songs' | 'quotes' | 'speech' | 'voice' | 'go-live' | 'pngtuber' | 'pixel-avatars' | 'events' | 'studio' | 'actions' | 'gallery' | 'settings' | 'tags' | 'role-management' | 'reaction-roles' | 'discord-buttons' | 'welcome-goodbye' | 'discord-pages' | 'spotify-overlay' | 'levels' | 'dock-actions' | 'omnibar' | 'countdown' | 'timer' | 'viewers' | 'layouts' | 'library' | 'alerts' | 'guides' | 'roadmap' | 'moderators' | 'community-page' | 'protection';
 
 /** One button on the Dock Actions surface. */
 /** What one of a button's special inputs runs: an action, or a built-in button. */
@@ -620,6 +620,7 @@ export type TriggerType =
   | 'countdown_finished' | 'poll_closed' | 'level_up'
   // Moments of the app's own (server/engine/moments.js): only actions, never alerts.
   | 'giveaway_opened' | 'question_asked' | 'game_requested' | 'plan_step_started' | 'goal_reached' | 'points_game_won' | 'heist_started'
+  | 'versus_point' | 'versus_won' | 'bracket_won'
   // Twitch's ads (server/engine/ad-breaks.js).
   | 'ad_soon' | 'ad_started' | 'ad_ended'
   // An action that repeats every so many minutes (server/engine/repeat.js).
@@ -772,6 +773,10 @@ export type ActionStepType =
   | 'chat_panic'
   // Shows a quote, or keeps one (server/engine/quotes.js).
   | 'quote'
+  // A point, the names, the round: the match on the Versus screen (server/engine/versus.js).
+  | 'versus'
+  // The omnibar off the screen, back, or left to its own times (server/engine/ticker.js).
+  | 'ticker'
   // Gives somebody points, or takes them (server/engine/points-use.js).
   | 'points_change'
   | 'browser_tts'; // NEW: Text to Speech
@@ -831,6 +836,14 @@ export interface ActionStep {
     /** The Deaths step: by what is typed, or always one way. */
     /** Which counter a "Counter: change" step changes; deaths when it says none. */
     counter?: string;
+    /** The Versus step: what to do, which side as somebody would say it, and the names, the round or the number. */
+    versusOp?: 'add' | 'subtract' | 'set' | 'win' | 'players' | 'round' | 'best_of' | 'undo' | 'swap' | 'rematch' | 'new' | 'show' | 'hide' | 'toggle' | 'winner_show' | 'winner_hide' | 'bracket_next' | 'bracket_show' | 'bracket_hide' | 'bracket_toggle';
+    versusWho?: string;
+    /** The Omnibar: hide or show step: what to do, and for how many seconds (empty is until something changes it). Which layout is layoutId or sceneType; neither is the one on stream. */
+    tickerOp?: 'hide' | 'show' | 'toggle' | 'auto';
+    tickerSeconds?: string;
+    sceneType?: string;
+    versusText?: string;
     deathsOp?: 'auto' | 'add' | 'subtract' | 'set' | 'reset';
     /** The Countdown step: what to do, and for start, which saved countdown (empty is the one set up now). */
     countdownOp?: 'start' | 'toggle' | 'pause' | 'resume' | 'add' | 'reset';

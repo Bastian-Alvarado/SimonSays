@@ -66,3 +66,37 @@ export function sampleEvent(type, user = 'TestUser') {
   // A scene change is "by" the scene, as obs.js raises it.
   return { type: concrete, platform: samplePlatform(type), user: concrete === 'obs_scene_changed' ? data.sceneName : user, data };
 }
+
+/** How many real viewers a test goes round. */
+const SAMPLE_VIEWERS = 12;
+/** What stands in for somebody who gave no name: nobody to show. */
+const NOBODY = /^(an[oó]nimo|anonymous|ananonymous(gifter|cheerer))$/i;
+
+/**
+ * Real people to try an alert with, so a test looks like the stream: whoever
+ * last did this very thing, then whoever did anything on that platform, then
+ * anybody else in the list of what viewers did (shared/viewer-events.js, newest
+ * first). Each once. Nobody banned since (markBanned there): a test is shown on
+ * stream. Nor the made-up giver of a test tip. Empty on a new install, and for what no viewer does
+ * (a scene, a song).
+ */
+export function sampleViewers(type, events = []) {
+  const concrete = sampleType(type);
+  const platform = samplePlatform(type);
+  if (['obs', 'spotify'].includes(platform)) return [];
+  const low = (name) => String(name || '').trim().toLowerCase();
+  const seen = new Set();
+  const people = [];
+  const add = (fits) => {
+    for (const e of events || []) {
+      const name = low(e?.user);
+      if (!name || seen.has(name) || NOBODY.test(name) || e.banned || e.data?.test || !fits(e)) continue;
+      seen.add(name);
+      people.push({ user: String(e.user).trim(), avatar: e.avatar });
+    }
+  };
+  add((e) => e.type === concrete);
+  add((e) => e.platform === platform);
+  add(() => true);
+  return people.slice(0, SAMPLE_VIEWERS);
+}

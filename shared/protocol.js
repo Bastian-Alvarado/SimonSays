@@ -140,6 +140,10 @@ export const C2S = {
   SONG_REQUESTS: 'song_requests',
   /** Quotes: 'add' { text, by, game? }, 'edit' { id, … }, 'remove' | 'show' { id }, 'hide', 'settings' (engine/quotes.js). */
   QUOTES: 'quotes',
+  /** The versus: { op, … } — points, names, round, undo, rematch, on and off the overlays (engine/versus.js). */
+  VERSUS: 'versus',
+  /** The tournament played on it: { op, … } — start, next, play, result, person, on and off the overlays (engine/bracket.js). */
+  BRACKET: 'bracket',
   /** Text-to-speech: 'skip', 'clear', 'on', 'off', 'toggle', 'remove' { id }, 'say' { text }, 'settings'; and from the page that reads, 'report' { id, state } (engine/speech.js). */
   SPEECH: 'speech',
   /** Moderation: { op: 'settings', settings } | { op: 'act', uid, platform, action } | { op: 'log' } (server/engine/moderation.js). */

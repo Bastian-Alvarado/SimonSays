@@ -10,7 +10,8 @@ export interface DeckLive {
   playing: boolean; alertsPaused: boolean; alertsHeld: number; speechPaused: boolean; speechOn: boolean; panic: boolean;
   recording: boolean; recordingPaused: boolean; light: boolean;
   timerRunning: boolean; countdownRunning: boolean; stopwatch?: any; countdown?: any;
-  counters?: Record<string, number>; questionsWaiting: number;
+  counters?: Record<string, number>; versus?: { shown: boolean; score: number[]; winnerUp?: { at: number } | null }; bracket?: { shown: boolean } | null; questionsWaiting: number;
+  ticker?: { away: string[]; hand: Record<string, string> };
 }
 
 export function deckLive(data: any, track?: { isPlaying?: boolean } | null): DeckLive {
@@ -36,6 +37,9 @@ export function deckLive(data: any, track?: { isPlaying?: boolean } | null): Dec
     stopwatch: data.stopwatch,
     countdown: data.countdown,
     counters: data.counters,
+    versus: data.versus,
+    ticker: data.ticker,
+    bracket: data.bracket,
     questionsWaiting: (data.questions?.items || []).filter((q: any) => q.status === 'approved' && q.id !== data.questions?.showingId).length,
   };
 }

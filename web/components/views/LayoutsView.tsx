@@ -31,6 +31,9 @@ import { PngtuberLayerPanel } from '../PngtuberLayerPanel';
 import { HypeTrainLayerPanel, ShoutoutLayerPanel } from '../TwitchLayerPanels';
 import { LeaderboardLayerPanel } from '../LeaderboardLayer';
 import { CounterLayerPanel, counterName } from '../CounterLayer';
+import { VersusLayerPanel } from '../VersusLayer';
+import { WinnerLayerPanel } from '../WinnerLayer';
+import { BracketLayerPanel } from '../BracketLayer';
 import { CreditsLayerPanel } from '../CreditsLayer';
 import { AdBreakLayerPanel } from '../AdBreakLayer';
 import { QuoteLayerPanel } from '../QuoteLayer';
@@ -41,6 +44,8 @@ import { OmnilayerPanel, MEDIA_KINDS } from '../OmnilayerPanel';
 import { StyleFieldsPanel } from '../StyleFieldsPanel';
 import { ShapeLayerPanel } from '../ShapeLayerPanel';
 import { RunCardPanel } from '../RunCardPanel';
+import { TickerBreaksPanel } from '../TickerBreaksPanel';
+import { tickerOf } from '../../../shared/ticker.js';
 import { LayerAppearancePanel } from '../LayerAppearancePanel';
 import { LayerConditionPanel } from '../LayerConditionPanel';
 import { LayerMotionPanel } from '../LayerMotionPanel';
@@ -77,7 +82,10 @@ import {
   Undo2, Redo2, PencilLine, Check, Copy, ExternalLink, Eye, EyeOff, Layers, Plus, Trash2, ArrowUp, ArrowDown, Lock, LockOpen, SquareDashed, Tag,
   MessageSquare, Bell, Radio, Clock, Users, BarChart3, Headphones, Music, MonitorPlay, Monitor, IdCard, Image as ImageIcon, Target, ListOrdered, MessageCircleQuestion, Type, Square, CopyPlus, Gamepad2, Smile, Mic, X,
   TrainFront, Megaphone, Trophy, Gift, Folder, FolderPlus, FolderOutput, SquareCheck, Ungroup, Smartphone, Music2, RotateCcw, ChevronRight, Hash,
-  Clapperboard, Tv, MessageSquareQuote, Maximize2
+  Clapperboard, Tv, MessageSquareQuote, Maximize2,
+  Network,
+  PartyPopper,
+  Swords,
 } from 'lucide-react';
 
 /**
@@ -115,6 +123,9 @@ const LAYER_KINDS: { type: CanvasLayer['type']; label: string; icon: any; hint: 
   { type: 'credits', label: 'End credits', icon: Clapperboard, hint: 'Everybody who was part of the stream, rolling up like in a film: subs, gifts, raids, follows, mods and chat. For your ending screen.' },
   { type: 'adbreak', label: 'Ad countdown', icon: Tv, hint: 'How long until Twitch\'s ads, and how long they still have while they run. Try it from the Twitch screen.' },
   { type: 'quote', label: 'Quote', icon: MessageSquareQuote, hint: 'A quote from the Quotes screen: the one just asked for in chat, or always one, changing by itself.' },
+  { type: 'versus', label: 'Versus scoreboard', icon: Swords, hint: 'Who plays whom, the points and the round, from the Versus screen. Only on screen while that screen has it on.' },
+  { type: 'winner', label: 'Winner screen', icon: PartyPopper, hint: 'Who has just won the versus, large, with confetti. It comes up by itself and goes after a few seconds.' },
+  { type: 'bracket', label: 'Tournament bracket', icon: Network, hint: 'Who plays whom and who goes through, from the Tournament screen. It steps aside while a match is played.' },
   { type: 'shoutout', label: 'Shoutout', icon: Megaphone, hint: 'Who is being shouted out — whoever raids, or a "!so" — with their picture and what they were playing.' },
   { type: 'source', label: 'OBS source', icon: MonitorPlay, hint: 'Omnilayer: where OBS puts one of its sources — your game, a second screen, your camera. Nothing is drawn on stream; the source shows through.', repeatable: true },
 ];
@@ -1252,7 +1263,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
   const ChosenIcon = (chosen && kindOf(chosen.type)?.icon) || Layers;
 
   /** Which layer kinds have settings of their own, beyond where they sit. */
-  const HAS_OWN = ['omnibar', 'countdown', 'goal', 'runcard', 'roster', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'plan', 'shape', 'text', 'images', 'nameplate', 'source', 'chat'];
+  const HAS_OWN = ['omnibar', 'countdown', 'goal', 'runcard', 'roster', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'versus', 'winner', 'bracket', 'plan', 'shape', 'text', 'images', 'nameplate', 'source', 'chat'];
 
   /*
     The chat on the other layouts, for "use this chat on every layout": how
@@ -1436,6 +1447,7 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
       <LayerConditionPanel
         layer={layer}
         patch={(next) => patchLayerAndSave(layer.uid, next)}
+        hasTicker={Boolean(tickerOf(working))}
         t={t}
       />
         </div>
@@ -1522,6 +1534,12 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
                 ? (t.layerOmnibarGone || 'The bar this layer showed was deleted, so it shows Main.')
                 : (t.layerOmnibarHint || 'Its slots are set on the Omnibar screen, one bar at a time.')}
             </p>
+            <TickerBreaksPanel
+              config={layer.config || {}}
+              bar={bars.find((b) => b.id === chosen) || system?.data?.omnibar}
+              patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+              t={t}
+            />
           </div>
         );
       })()}
@@ -1669,6 +1687,34 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
         />
       )}
 
+      {layer.type === 'versus' && (
+        <VersusLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          size={{ width: layer.width, height: layer.height }}
+          resize={(next) => patchLayerAndSave(layer.uid, next)}
+          t={t}
+        />
+      )}
+
+      {layer.type === 'winner' && (
+        <WinnerLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          size={{ width: layer.width, height: layer.height }}
+          resize={(next) => patchLayerAndSave(layer.uid, next)}
+          t={t}
+        />
+      )}
+
+      {layer.type === 'bracket' && (
+        <BracketLayerPanel
+          config={layer.config || {}}
+          patch={(next) => patchLayerAndSave(layer.uid, { config: { ...(layer.config || {}), ...next } })}
+          t={t}
+        />
+      )}
+
       {layer.type === 'shoutout' && (
         <ShoutoutLayerPanel
           config={layer.config || {}}
@@ -1719,6 +1765,8 @@ export const LayoutsView: React.FC<LayoutsViewProps> = ({
             spotifyTrack: system?.spotify?.state?.track,
             twitchSchedule: (system?.data as any)?.twitchSchedule,
             counters: (system?.data as any)?.counters,
+            versus: (system?.data as any)?.versus,
+            bracket: (system?.data as any)?.bracket,
             counterList: (system?.data as any)?.counterList,
           }}
           t={t}

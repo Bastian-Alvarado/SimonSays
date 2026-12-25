@@ -186,7 +186,7 @@ test('the screens: a picker on the layout, the list in the Omnilayer card, and s
   const types = read('../../web/components/SceneTypes.tsx');
   for (const op of ["op: 'types'", "op: 'types_from_bindings'", "op: 'convert_steps'"]) assert.ok(types.includes(op), `${op} is never sent`);
   const actions = read('../../web/components/views/ActionsView.tsx');
-  assert.equal(actions.split('<LayoutTarget').length - 1, 2, 'the step and the trigger should both offer a type');
+  assert.equal(actions.split('<LayoutTarget').length - 1, 3, 'the steps that name a layout and the trigger should all offer a type');
   assert.ok(read('../../web/App.tsx').includes('sceneTypes={(system.data as any).omnilayer?.types || []}'), 'the Actions screen is not given the types');
   // The list is kept with Omnilayer's settings, which no profile switches.
   const groups = read('../engine/profiles.js');

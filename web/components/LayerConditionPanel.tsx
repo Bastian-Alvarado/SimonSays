@@ -13,14 +13,17 @@
  */
 import React from 'react';
 import { LAYER_CONDITIONS } from '../../shared/layer-conditions.js';
+import { Tick } from './TickerBreaksPanel';
 
 interface Props {
   layer: Record<string, any>;
   patch: (next: Record<string, any>) => void;
+  /** The layout has an omnibar this layer could go with. */
+  hasTicker?: boolean;
   t: any;
 }
 
-export const LayerConditionPanel = ({ layer, patch, t }: Props) => {
+export const LayerConditionPanel = ({ layer, patch, hasTicker = false, t }: Props) => {
   const current = layer.showWhen || 'always';
   const entry = LAYER_CONDITIONS.find((c) => c.id === current) || LAYER_CONDITIONS[0];
   const conditional = current !== 'always';
@@ -68,6 +71,11 @@ export const LayerConditionPanel = ({ layer, patch, t }: Props) => {
             ? (t.conditionInverted || 'Hidden while this is true, on screen the rest of the time.')
             : entry.hint}
         </p>
+      )}
+
+      {/* An OBS source is OBS's to hide, and the omnibar cannot go with itself. */}
+      {hasTicker && layer.type !== 'omnibar' && layer.type !== 'source' && (
+        <Tick name="withTicker" on={layer.withTicker === true} onClick={() => patch({ withTicker: layer.withTicker !== true })} text={t.withTicker} hint={layer.withTicker ? t.withTickerHint : undefined} />
       )}
     </div>
   );

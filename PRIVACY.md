@@ -94,7 +94,8 @@ Only what a feature you turn on needs, sent straight to that service:
   first, 90 at most), so your moderators know it is not the first. The chat filter, once on, asks Twitch,
   YouTube or Discord to delete the message, or to time its writer out. The channel point rewards you make here, and
   what viewers redeemed and still waits, stay on Twitch: SimonSays shows them
-  without saving a copy. A song request sends Spotify the
+  without saving a copy. In a versus, Twitch is asked for the profile picture of a player
+  written with an @, or of one who has been in your chat. A song request sends Spotify the
   words typed, never who typed them.
 - **Your own Google Drive**, once you connect it for copies: one file with your
   setup, your uploads and what is listed above about your viewers and streams,

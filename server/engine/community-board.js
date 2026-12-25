@@ -24,6 +24,7 @@ import * as profile from './profile-card.js';
 import * as streamWords from './stream-words.js';
 import * as questions from './questions.js';
 import * as quotes from './quotes.js';
+import * as versus from './versus.js';
 import * as signin from './community-signin.js';
 import { GAMES } from '../../shared/points-games.js';
 
@@ -111,6 +112,7 @@ function builtIn() {
   const today = plan.getPlan();
   const facts = streamWords.getWords();
   const quoted = quotes.getSettings();
+  const match = versus.getSettings();
   return [
     ...(level.enabled !== false && level.chat?.enabled ? [[level.chat.rankWord, 'rank'], [level.chat.topWord, 'top']] : []),
     ...(p.enabled ? [[p.words.balance, 'balance']] : []),
@@ -120,6 +122,8 @@ function builtIn() {
     ...(asking.enabled ? [[asking.trigger, 'question']] : []),
     ...['uptime', 'followage'].filter((id) => facts[id].enabled).map((id) => [facts[id].word, id]),
     ...(quoted.enabled && quotes.getQuotes().length ? [[quoted.word, 'quote']] : []),
+    // Only while there is a match on stream: it answers nobody else.
+    ...(match.enabled && versus.getMatch().shown ? [[match.word, 'versus']] : []),
     ...(today.answer.enabled && today.items.length ? [[today.answer.trigger, 'plan']] : []),
   ];
 }

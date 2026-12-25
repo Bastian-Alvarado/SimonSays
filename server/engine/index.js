@@ -32,15 +32,19 @@ import * as cooldowns from './cooldowns.js';
 import * as pointsUse from './points-use.js';
 import { connectValues } from './run-values.js';
 import * as alerts from './alerts.js';
+import { sampleViewers } from '../../shared/alert-samples.js';
 import * as tags from './tags.js';
 import * as countdown from './countdown.js';
 import * as omnilayer from './omnilayer.js';
+import * as ticker from './ticker.js';
 import { controlAlerts } from './alert-gate.js';
 import * as remotePlayers from './remote-players.js';
 import * as stopwatch from './stopwatch.js';
 import * as counters from './counters.js';
 import * as songRequests from './song-requests.js';
 import * as quotes from './quotes.js';
+import * as versus from './versus.js';
+import * as bracket from './bracket.js';
 import * as speech from './speech.js';
 import * as polls from './polls.js';
 import * as giveaway from './giveaway.js';
@@ -79,6 +83,7 @@ import { runOnce } from './moments.js';
 import { current as currentStream } from './stream-sessions.js';
 import {
   isViewerEvent, withViewerEvent, emptyTotals, addToTotals, canThank, thanksFor, DEFAULT_THANKS,
+  markBanned,
 } from '../../shared/viewer-events.js';
 
 const log = createLogger('engine');
@@ -479,8 +484,12 @@ export function initEngine(platformServices) {
     counters: { change: (name, op, amount) => counters.changeCounter(name, op, amount) },
     // Song requests: who asked for what, and why not. See song-requests.js.
     songs: { request: songRequests.request, whyNot: songRequests.whyNot, replyVars: songRequests.replyVars },
+    // The omnibar off the screen and back. See ticker.js.
+    ticker: { control: ticker.control },
     // What was said on stream and kept. See quotes.js.
     quotes: { step: quotes.step, values: quotes.values },
+    // The tournament's own are among the versus step's, as bracket_next and so on.
+    versus: { step: (what) => (/^bracket_/.test(what.op) ? bracket.control(what.op.slice(8)) : versus.step(what)), whyNot: { ...versus.WHY_NOT, ...bracket.WHY_NOT } },
     // Reading aloud, and stopping it. See speech.js.
     speech: { say: speech.say, control: speech.control },
     // Whose game is on screen in the Gameplay layouts, and whether the layout on stream shows the players at all.
@@ -805,7 +814,20 @@ export function initEngine(platformServices) {
     onChat(chat).catch((err) => log.warn(`command from Discord failed: ${err.message}`));
   });
   bus.on(EVENTS.EVENT, onEvent);
+  // Somebody banned is never the example in a test alert (shared/viewer-events.js).
+  const marked = (who, banned) => {
+    const next = markBanned(db.viewerEvents.get(), who, banned);
+    if (next === db.viewerEvents.get()) return;
+    db.viewerEvents.set(next);
+    bus.emit(EVENTS.CONFIG, { key: 'viewerEvents', value: next.map(withKeptFace) });
+  };
+  bus.on('viewer:ban', (who) => marked(who, true));
+  bus.on('viewer:unban', (who) => marked(who, false));
+  // TikTok says only that somebody was put out of the chat, and never that they may come back.
+  bus.on(EVENTS.CHAT_DELETE, (e) => { if (e?.platform === 'tiktok') for (const id of e.userIds || []) marked({ platform: 'tiktok', id }, true); });
   // A goal on a bar or a layout getting to its number (goals.js).
+  // The omnibars that take breaks (ticker.js), after the event has been put on them.
+  ticker.initTicker({ layouts: () => db.layouts.get() || [], bars: () => [db.omnibar.get(), ...(db.omnibars.get() || [])], onAir: omnilayer.onAir });
   goals.initGoals(() => ({ bars: [db.omnibar.get(), ...(db.omnibars.get() || [])], layouts: db.layouts.get() || [], stream: currentStream() }));
   bus.on(EVENTS.TRIGGER, (event) => { runTriggered(event).catch((err) => log.warn(`${event?.type} actions failed: ${err.message}`)); });
 
@@ -1298,7 +1320,7 @@ async function onChat(chat) {
   // A song request that found nothing does not cost them the wait, unless something else came of it: a sound could be played over and over.
   if (ctx.noSong && !ctx.happened) cooldowns.forgive(command, user);
   // Nor the points it cost, nor when their message was not read aloud or a step failed: unless something else came of it.
-  if (cameToNothing(ctx)) pointsUse.refund(bill, chat, hit.trigger, Boolean(ctx.noSongSaid || ctx.raidSaid || ctx.quoteSaid || ctx.refused === 'told'));
+  if (cameToNothing(ctx)) pointsUse.refund(bill, chat, hit.trigger, Boolean(ctx.noSongSaid || ctx.raidSaid || ctx.quoteSaid || ctx.versusSaid || ctx.refused === 'told'));
 }
 
 /*
@@ -1548,6 +1570,7 @@ export function importConfig(bundle) {
   // leaned on the shared one — and that shared chat, restored with them, fills them out.
   if (chatBehind(db.layouts.get())) db.layouts.set(withWholeChat(db.layouts.get(), db.chat.get()));
   profiles.rewriteSaved('overlays', 'layouts', (layouts) => (chatBehind(layouts) ? withWholeChat(layouts, db.chat.get()) : layouts));
+  ticker.sync();
   // The goals in it are where things stand.
   goals.learnFrom(() => goals.check());
   return result;
@@ -1999,6 +2022,7 @@ export const store = {
     const clean = normaliseLayouts(incoming);
     db.layouts.set(clean);
     goals.check();
+    ticker.sync();
     // A source slot moved on the live layout: OBS follows the editor. And if
     // the live layout is gone, another takes its place before this returns.
     omnilayer.layoutsSaved(before, clean);
@@ -2339,6 +2363,10 @@ export async function runDockBuiltin(id) {
   }
   // Any of them, on the quotes layers.
   if (builtin.category === 'quotes') return quotes.control({ op: builtin.op });
+  // A point, an undo, sides swapped; a press that changes nothing is refused there, and the button says why.
+  if (builtin.category === 'versus') { versus.control(builtin.op); return { ok: true }; }
+  if (builtin.category === 'ticker') return ticker.control({ op: builtin.op });
+  if (builtin.category === 'bracket') { bracket.control(builtin.op); return { ok: true }; }
   if (builtin.category === 'speech') return speech.control({ op: builtin.op });
   if (builtin.category === 'panic') return panic.control({ op: builtin.op });
   if (builtin.category === 'droidcam') {
@@ -2456,10 +2484,19 @@ export async function testAction(actionId) {
   await runSteps(action.actions, ctx, services, runFor(action));
 }
 
-/** Fire one alert config through the real dispatch path. */
-export function testAlert(alertId, variationId = null) {
+/** Which of the real viewers the next test is, when the screen did not say. */
+let testTurn = 0;
+
+/**
+ * Fire one alert config through the real dispatch path, as a real viewer
+ * (shared/alert-samples.js): `as` is the name the preview shows, taken only
+ * when it is one of theirs, so nobody can put any name they like on stream.
+ */
+export function testAlert(alertId, variationId = null, as = '') {
   const config = db.alerts.get().find((a) => a.id === alertId);
   if (!config) throw new Error(`no alert with id ${alertId}`);
   // Asked for now, so never held by a pause (alert-gate.js); with a variation, that one at its numbers.
-  alerts.dispatch([config], alerts.buildTestEvent(config, variationId), services.spotify?.getNowPlaying?.() ?? null, services.spotify?.getUpNext?.() ?? null, { manual: true, variationId });
+  const people = sampleViewers(config.type, db.viewerEvents.get().map(withKeptFace));
+  const who = people.find((p) => p.user === as) || people[(testTurn++) % (people.length || 1)] || null;
+  alerts.dispatch([config], alerts.buildTestEvent(config, variationId, who), services.spotify?.getNowPlaying?.() ?? null, services.spotify?.getUpNext?.() ?? null, { manual: true, variationId });
 }

@@ -138,6 +138,23 @@ export const DOCK_BUILTINS = [
   { id: 'question_next', category: 'questions', name: 'Next question', op: 'next', icon: '❓' },
   // One of the quotes (engine/quotes.js), any of them, on the overlays; a second press shows another.
   { id: 'quote_show', category: 'quotes', name: 'Show a quote', op: 'show', icon: '💬' },
+  // The omnibar of the layout on stream (engine/ticker.js): off the screen, and back.
+  { id: 'ticker_toggle', category: 'ticker', name: 'Omnibar on / off', op: 'toggle', icon: '📰' },
+  // Hidden or shown by hand it stays so: this gives it back to the breaks its layout sets.
+  { id: 'ticker_auto', category: 'ticker', name: 'Omnibar by itself', op: 'auto', icon: '⏲️' },
+  // The match on the Versus screen (engine/versus.js). Nothing here asks twice: every one can be undone.
+  { id: 'versus_one_add', category: 'versus', name: 'Left +1', op: 'one_add', icon: '🟥', repeatable: true },
+  { id: 'versus_two_add', category: 'versus', name: 'Right +1', op: 'two_add', icon: '🟦', repeatable: true },
+  { id: 'versus_one_subtract', category: 'versus', name: 'Left −1', op: 'one_subtract', icon: '➖', repeatable: true },
+  { id: 'versus_two_subtract', category: 'versus', name: 'Right −1', op: 'two_subtract', icon: '➖', repeatable: true },
+  { id: 'versus_undo', category: 'versus', name: 'Undo', op: 'undo', icon: '↩️' },
+  { id: 'versus_swap', category: 'versus', name: 'Swap sides', op: 'swap', icon: '🔁' },
+  { id: 'versus_rematch', category: 'versus', name: 'Rematch', op: 'rematch', icon: '⚔️' },
+  { id: 'versus_winner', category: 'versus', name: 'Winner screen', op: 'winner_toggle', icon: '🏆' },
+  { id: 'versus_toggle', category: 'versus', name: 'Scoreboard on / off', op: 'toggle', icon: '🆚' },
+  // The tournament on the Tournament screen (engine/bracket.js), its matches played on the versus.
+  { id: 'bracket_next', category: 'bracket', name: 'Next match', op: 'next', icon: '⏭️' },
+  { id: 'bracket_toggle', category: 'bracket', name: 'Bracket on / off', op: 'toggle', icon: '📊' },
   /*
     Alerts: the one on screen ended now, and new ones held until pressed
     again (engine/alert-gate.js). Skip says so when nothing is showing. Pause

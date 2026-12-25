@@ -150,7 +150,8 @@ export function said(q) {
   return `Cita ${q.id}: «${q.text}»${q.by ? ` — ${q.by}` : ''}${about ? ` (${about})` : ''}`;
 }
 
-const say = {
+/** One line back where somebody asked, for the parts of the app that answer by themselves. */
+export const say = {
   twitch: (chat, line) => twitch.say(line, { useBot: true }),
   youtube: (chat, line) => youtube.say(line, { cut: true }),
   discord: (chat, line) => discord.sendMessage(chat.raw?.channelId, discord.sanitise(line, 600), null, null, null, {

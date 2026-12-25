@@ -21,6 +21,7 @@ const HOUSE_ACTIONS = HOUSE_CHARACTER
   ? ((await import('../../../shared/pixel-avatar-examples.js')).pixelAvatarExamples().find((e) => e.id === HOUSE_CHARACTER)?.actions || []).map((a) => a.name)
   : [];
 const { PROFILE_GROUPS, MAX_PROFILES_PER_GROUP } = await import('../../engine/profiles.js');
+const { TICKER_OPS } = await import('../../engine/ticker.js');
 const PROTOCOL = await import('../../../shared/protocol.js');
 
 test('the same settings with their keys in another order are not unsaved changes', () => {
@@ -687,7 +688,7 @@ test('every built-in button names something the player can actually do', () => {
   const runsBuiltins = engineSrc.slice(engineSrc.indexOf('export async function runDockBuiltin'), engineSrc.indexOf('export async function runDockAction'));
   for (const b of DOCK_BUILTINS) {
     // A category this does not know is a button nothing here checks.
-    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam', 'speech', 'obs', 'quotes', 'panic'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
+    assert.ok(['spotify', 'plan', 'timer', 'youtube', 'avatar', 'twitch', 'questions', 'deaths', 'countdown', 'alerts', 'droidcam', 'speech', 'obs', 'quotes', 'versus', 'bracket', 'ticker', 'panic'].includes(b.category), `${b.id} is ${b.category}, which this test does not cover yet`);
     if (b.category === 'droidcam') {
       // What the phone's camera answers to: a toggle, a value, or one of the dock's own (platforms/droidcam.js control).
       const camSrc = fs.readFileSync(new URL('../platforms/droidcam.js', SCRIPT_URL), 'utf8');
@@ -721,6 +722,12 @@ test('every built-in button names something the player can actually do', () => {
         `the deaths count cannot do "${b.op}", which ${b.id} asks for`);
     } else if (b.category === 'quotes') {
       assert.ok(runsBuiltins.includes("builtin.category === 'quotes'") && fs.readFileSync(new URL('../engine/quotes.js', SCRIPT_URL), 'utf8').includes(`case '${b.op}':`), `${b.id} does something the quotes cannot`);
+    } else if (b.category === 'versus') {
+      assert.ok(runsBuiltins.includes("builtin.category === 'versus'") && fs.readFileSync(new URL('../engine/versus.js', SCRIPT_URL), 'utf8').includes(`case '${b.op}':`), `${b.id} does something the versus cannot`);
+    } else if (b.category === 'ticker') {
+      assert.ok(runsBuiltins.includes("builtin.category === 'ticker'") && TICKER_OPS.includes(b.op), `${b.id} does something the ticker cannot`);
+    } else if (b.category === 'bracket') {
+      assert.ok(runsBuiltins.includes("builtin.category === 'bracket'") && fs.readFileSync(new URL('../engine/bracket.js', SCRIPT_URL), 'utf8').includes(`case '${b.op}':`), `${b.id} does something the tournament cannot`);
     } else if (b.category === 'twitch') {
       assert.ok(runsBuiltins.includes("builtin.category === 'twitch'") && ['clip', 'marker', 'ads_snooze'].includes(b.op), `${b.id} does something the dock cannot`);
     } else if (b.category === 'avatar') {
@@ -877,9 +884,10 @@ test('volume is the one button that may be pressed again while it is working', (
     presses, not a double-tap to swallow. Back to zero is not repeatable.
     The countdown's minute on and minute off likewise, and DroidCam's zoom
     and brightness: three presses are three steps (platforms/droidcam.js).
+    Points in a versus too.
   */
   const repeatable = DOCK_BUILTINS.filter((b) => b.repeatable).map((b) => b.id);
-  assert.deepEqual(repeatable.sort(), ['countdown_less', 'countdown_more', 'deaths_add', 'deaths_subtract', 'droidcam_brighter', 'droidcam_darker', 'droidcam_zoom_in', 'droidcam_zoom_out', 'spotify_volume_down', 'spotify_volume_up'],
+  assert.deepEqual(repeatable.sort(), ['countdown_less', 'countdown_more', 'deaths_add', 'deaths_subtract', 'droidcam_brighter', 'droidcam_darker', 'droidcam_zoom_in', 'droidcam_zoom_out', 'spotify_volume_down', 'spotify_volume_up', 'versus_one_add', 'versus_one_subtract', 'versus_two_add', 'versus_two_subtract'],
     `the repeatable buttons are now ${JSON.stringify(repeatable)}`);
 
   const grid = fs.readFileSync(new URL('../../web/components/DockActionsGrid.tsx', SCRIPT_URL), 'utf8');

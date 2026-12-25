@@ -259,7 +259,7 @@ test('mods open and close a poll from chat with "!encuesta", and hear why when i
 test('what is on stream speaks Spanish, whatever the screen showing it is set to', () => {
   const stage = read('../../web/components/CanvasStage.tsx');
   assert.ok(stage.includes('const STREAM_WORDS = TRANSLATIONS.es;'));
-  assert.ok(stage.includes('<LayerContents layer={layer} system={system} t={STREAM_WORDS} accent={layout.accent} layers={layout.layers} />'), 'the layers still use the device\'s language');
+  assert.ok(stage.includes('<LayerContents layer={layer} system={system} t={STREAM_WORDS} accent={layout.accent} layers={layout.layers} ticker={layer === bar ? ticker : undefined} />'), 'the layers still use the device\'s language');
   const app = read('../../web/App.tsx');
   assert.ok(app.includes("searchParams.get('timer'))} t={streamT} />"), 'the countdown page');
   assert.ok(app.includes('t: streamT,'), 'the omnibar page');

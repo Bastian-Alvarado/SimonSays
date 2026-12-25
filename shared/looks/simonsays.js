@@ -1140,6 +1140,69 @@ const look =
 [data-quote="by"] { color: var(--color) !important; }`,
       },
       {
+        id: 'simonsays-versus',
+        layerType: 'versus',
+        name: 'Fight bar',
+        hint: 'Black with a hairline: each side with a bar of its colour, the points large on it, and the round small and spaced out in the middle.',
+        css: `@keyframes ssVersusIn { from { opacity: 0; transform: translateY(-14%); } }
+
+:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0b; /* The black it sits on */
+  --line: #ffffff24; /* The hairline */
+}
+
+[data-versus="frame"] { animation: ssVersusIn .45s cubic-bezier(.2,.8,.2,1); }
+[data-versus="side"], [data-versus="middle"] { background: var(--ground) !important; box-shadow: inset 0 0 0 1px var(--line); }
+[data-versus="middle"] { text-transform: uppercase; letter-spacing: .12em; }
+[data-versus="round"], [data-versus="vs"] { color: var(--color) !important; }
+[data-versus="note"] { text-transform: uppercase; letter-spacing: .12em; }
+[data-versus-result="won"] { box-shadow: inset 0 0 0 2px var(--color); }`,
+      },
+      {
+        id: 'simonsays-winner',
+        layerType: 'winner',
+        name: 'Champion card',
+        hint: 'Black with a hairline: the words small and spaced out in the colour, a square picture with a thin edge, and the name large and plain.',
+        css: `@keyframes ssWinnerIn { from { opacity: 0; transform: scale(1.04); } }
+
+:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0be6; /* The black it sits on */
+  --line: #ffffff24; /* The hairline */
+}
+
+[data-winner="frame"] { animation: ssWinnerIn .5s cubic-bezier(.2,.8,.2,1) both !important; box-shadow: inset 0 0 0 1px var(--line); }
+[data-winner-ground="dark"] { background: var(--ground) !important; }
+[data-winner="rays"] { opacity: .08 !important; }
+[data-winner="picture"] { border-radius: 0 !important; }
+[data-winner="title"] { color: var(--color) !important; text-transform: uppercase; letter-spacing: .3em; margin-right: -.3em; font-size: min(4.4cqh, 3.4cqw) !important; }
+[data-winner-shape="banner"] [data-winner="title"] { font-size: min(13cqh, 2.2cqw) !important; }
+[data-winner="note"], [data-winner="round"] { text-transform: uppercase; letter-spacing: .12em; }`,
+      },
+      {
+        id: 'simonsays-bracket',
+        layerType: 'bracket',
+        name: 'Draw sheet',
+        hint: 'Black boxes with a hairline, thin lines between them, and the match being played, or next, edged in the colour.',
+        css: `@keyframes ssBracketIn { from { opacity: 0; transform: translateY(2%); } }
+
+:scope {
+  --color: var(--overlay-accent, #ffffff); /* Colour */
+  --ground: #0a0a0be6; /* The black it sits on */
+  --box: #141416; /* The boxes */
+  --line: #ffffff38; /* The hairlines */
+}
+
+[data-bracket="frame"] { --wire: 1px; animation: ssBracketIn .5s cubic-bezier(.2,.8,.2,1) both !important; }
+[data-bracket-ground="dark"] { background: var(--ground) !important; box-shadow: inset 0 0 0 1px var(--line); }
+[data-bracket="title"], [data-bracket="round"] { text-transform: uppercase; letter-spacing: .14em; }
+[data-bracket="round"] { color: var(--color); }
+[data-bracket="match"] { background: var(--box) !important; }
+[data-bracket="line"] { border-color: var(--line) !important; }
+[data-bracket="champion"] { color: var(--color) !important; }`,
+      },
+      {
         id: 'simonsays-adbreak',
         layerType: 'adbreak',
         name: 'Ad countdown',

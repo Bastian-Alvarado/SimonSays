@@ -5,7 +5,7 @@
  * Moments of the app's own that set actions off, and nothing else: a giveaway
  * opened, a question asked, a game requested, a step of the plan started, a
  * goal reached (goals.js), a points game won or a heist begun
- * (points-games.js), Twitch's ads coming, beginning and over (ad-breaks.js). Never an alert, never in the history.
+ * (points-games.js), a point or the win in a versus (versus.js), a tournament won (bracket.js), Twitch's ads coming, beginning and over (ad-breaks.js). Never an alert, never in the history.
  *
  * Told a moment after what happened, not in the middle of it: the action may
  * change the same thing (the plan moves on, a bar's text), and what is halfway
@@ -24,7 +24,7 @@ import { createLogger } from '../core/logger.js';
 const log = createLogger('moments');
 
 export const LOOP_MS = 3000;
-export const MOMENTS = ['giveaway_opened', 'question_asked', 'game_requested', 'plan_step_started', 'goal_reached', 'points_game_won', 'heist_started', 'ad_soon', 'ad_started', 'ad_ended'];
+export const MOMENTS = ['giveaway_opened', 'question_asked', 'game_requested', 'plan_step_started', 'goal_reached', 'points_game_won', 'heist_started', 'versus_point', 'versus_won', 'bracket_won', 'ad_soon', 'ad_started', 'ad_ended'];
 
 const running = new AsyncLocalStorage();
 

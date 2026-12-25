@@ -938,6 +938,8 @@ export const useStreamSystem = () => {
     gameRequests: (op: string, payload: Record<string, any> = {}) => request(C2S.GAME_REQUESTS, { ...payload, op }),
     /** Song requests (server/engine/song-requests.js). */
     quotes: (op: string, payload: Record<string, any> = {}) => request(C2S.QUOTES, { ...payload, op }),
+    versus: (op: string, payload: Record<string, any> = {}) => request(C2S.VERSUS, { ...payload, op }),
+    bracket: (op: string, payload: Record<string, any> = {}) => request(C2S.BRACKET, { ...payload, op }),
     songRequests: (op: string, payload: Record<string, any> = {}) => request(C2S.SONG_REQUESTS, { ...payload, op }),
     /** Text-to-speech: stop, limits, blocked words (server/engine/speech.js). */
     speech: (op: string, payload: Record<string, any> = {}) => request(C2S.SPEECH, { ...payload, op }),
@@ -1024,7 +1026,7 @@ export const useStreamSystem = () => {
       return body;
     },
     // With a variation's id, that variation, at numbers its conditions hold for.
-    testAlert: (id: string, variationId?: string) => send(C2S.TEST_ALERT, { id, variationId }),
+    testAlert: (id: string, variationId?: string, as?: string) => send(C2S.TEST_ALERT, { id, variationId, as }),
     /** Skip, pause, resume, toggle or clear alerts, or `hold` (value true/false) the ones nothing shows. Answers, or refuses. */
     alertControl: (op: string, value?: any) => request(C2S.ALERT_CONTROL, { op, value }),
     /*
@@ -1674,6 +1676,12 @@ export const useStreamSystem = () => {
       discordQuestions: (snapshot as any).discordQuestions,
       gameRequests: (snapshot as any).gameRequests,
       songRequests: (snapshot as any).songRequests,
+      // The match on the Versus screen (server/engine/versus.js).
+      versus: (snapshot as any).versus,
+      // Which layouts' omnibar is off the screen (server/engine/ticker.js).
+      ticker: (snapshot as any).ticker,
+      versusSettings: (snapshot as any).versusSettings,
+      bracket: (snapshot as any).bracket,
       // What was said on stream and kept, and the one on the overlays now (server/engine/quotes.js).
       quotes: (snapshot as any).quotes ?? [],
       quoteSettings: (snapshot as any).quoteSettings,

@@ -39,6 +39,9 @@ import { GROUP_ID, tidyGroups } from '../../shared/layer-groups.js';
 import { aspectRatio } from '../../shared/aspect.js';
 import { cleanVertical, cleanOnly, MAX_LAYERS } from '../../shared/layout-formats.js';
 import { cleanCredits } from '../../shared/credits.js';
+import { cleanBracketLayer } from '../../shared/bracket.js';
+import { cleanVersusLayer, cleanWinnerLayer } from '../../shared/versus.js';
+import { cleanBreaks } from '../../shared/ticker.js';
 import { cleanAdLayer } from '../../shared/ad-breaks.js';
 import { cleanQuoteLayer } from '../../shared/quotes.js';
 
@@ -49,7 +52,7 @@ import { cleanQuoteLayer } from '../../shared/quotes.js';
  * so a layout can never promise something there is no data for. Adding a new
  * overlay to the app means adding it here on purpose.
  */
-export const LAYER_TYPES = ['chat', 'alerts', 'omnibar', 'countdown', 'viewers', 'spotify', 'nameplate', 'images', 'goal', 'plan', 'question', 'text', 'shape', 'runcard', 'roster', 'stopwatch', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'source'];
+export const LAYER_TYPES = ['chat', 'alerts', 'omnibar', 'countdown', 'viewers', 'spotify', 'nameplate', 'images', 'goal', 'plan', 'question', 'text', 'shape', 'runcard', 'roster', 'stopwatch', 'players', 'poll', 'voice', 'avatar', 'pngtuber', 'hypetrain', 'shoutout', 'leaderboard', 'giveaway', 'counter', 'credits', 'adbreak', 'quote', 'versus', 'winner', 'bracket', 'source'];
 
 /**
  * How many layouts one install may keep.
@@ -100,6 +103,11 @@ const LAYER_PRESETS = {
   // Along the top, in the middle: a line and its bar.
   adbreak: { x: 660, y: 30, width: 600, height: 110 },
   quote: { x: 560, y: 780, width: 800, height: 200 },
+  // Along the top, where a fighting game keeps its bars.
+  versus: { x: 360, y: 24, width: 1200, height: 120 },
+  // Over everything, for the moment it is up.
+  winner: { x: 0, y: 0, width: CANVAS.width, height: CANVAS.height },
+  bracket: { x: 160, y: 90, width: 1600, height: 900 },
   // Down the middle, top to bottom, where an ending screen rolls them.
   credits: { x: 510, y: 0, width: 900, height: CANVAS.height },
   // Top left, clear of the game's middle.
@@ -809,6 +817,12 @@ export function setChatFallback(read) {
   chatFallback = typeof read === 'function' ? read : () => ({});
 }
 
+/** Which bar it shows and the rest as they come; its breaks checked, and written only once somebody set them. */
+function normaliseOmnibarLayer(config) {
+  const { breaks, ...rest } = config && typeof config === 'object' ? config : {};
+  return breaks && typeof breaks === 'object' ? { ...rest, breaks: cleanBreaks(breaks) } : rest;
+}
+
 /** A layer's placement, clamped to something that can actually be seen. */
 const cleanLayerName = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 40).trim() : '');
 
@@ -834,6 +848,8 @@ function normaliseLayer(incoming, type) {
     height: bounded(incoming?.height, 20, CANVAS.max, preset.height),
     opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1,
     visible: incoming?.visible !== false,
+    // Goes off the screen with the layout's omnibar, and comes back with it (shared/ticker.js). An OBS source is OBS's to hide.
+    ...(incoming?.withTicker === true && type !== 'omnibar' && type !== 'source' ? { withTicker: true } : {}),
     /*
       Locked means "leave this one alone": the editor stops drawing its
       outline and its label and stops offering it to the pointer, so a
@@ -987,8 +1003,12 @@ function normaliseLayer(incoming, type) {
         : type === 'credits' ? cleanCredits(incoming?.config)
         : type === 'adbreak' ? cleanAdLayer(incoming?.config)
         : type === 'quote' ? cleanQuoteLayer(incoming?.config)
+        : type === 'versus' ? cleanVersusLayer(incoming?.config)
+        : type === 'winner' ? cleanWinnerLayer(incoming?.config)
+        : type === 'bracket' ? cleanBracketLayer(incoming?.config)
         : type === 'source' ? normaliseSourceLayer(incoming?.config)
         : type === 'chat' ? normaliseChatLayer(incoming?.config, chatFallback())
+        : type === 'omnibar' ? normaliseOmnibarLayer(incoming?.config)
           : (incoming?.config && typeof incoming.config === 'object' ? incoming.config : {}),
   };
 }

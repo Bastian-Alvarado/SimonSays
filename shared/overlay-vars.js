@@ -13,6 +13,7 @@
  * nothing is computed on the server — a text layer is a different arrangement
  * of what every other overlay is already reading.
  */
+import { championOf, matchLine, nextMatch } from './bracket.js';
 
 /**
  * Each entry: the name typed in braces, a label for the picker, and how to get
@@ -120,6 +121,16 @@ export const OVERLAY_VARS = [
   // --- counted by hand -------------------------------------------------------
   // "MUERTES: {deaths}". The streamer's other counters are {counter.<id>}, which fillTemplate reads itself.
   { name: 'deaths', label: 'Deaths', es: 'Muertes', get: (s) => s.counters?.deaths ?? 0 },
+
+  // --- the versus ------------------------------------------------------------
+  { name: 'versusOne', label: 'Versus: the name on the left', es: 'Versus: el nombre de la izquierda', get: (s) => s.versus?.sides?.[0]?.name },
+  { name: 'versusTwo', label: 'Versus: the name on the right', es: 'Versus: el nombre de la derecha', get: (s) => s.versus?.sides?.[1]?.name },
+  { name: 'versusScoreOne', label: 'Versus: points on the left', es: 'Versus: los puntos de la izquierda', get: (s) => s.versus?.score?.[0] ?? 0 },
+  { name: 'versusScoreTwo', label: 'Versus: points on the right', es: 'Versus: los puntos de la derecha', get: (s) => s.versus?.score?.[1] ?? 0 },
+  { name: 'versusRound', label: 'Versus: the round', es: 'Versus: la ronda', get: (s) => s.versus?.round },
+  { name: 'versusWinner', label: 'Versus: who won', es: 'Versus: quién ganó', get: (s) => (s.versus?.winner >= 0 ? s.versus.sides?.[s.versus.winner]?.name : undefined) },
+  { name: 'bracketNext', label: 'Tournament: the next match', es: 'Torneo: el siguiente versus', get: (s) => matchLine(s.bracket, nextMatch(s.bracket)) || undefined },
+  { name: 'bracketChampion', label: 'Tournament: who won it', es: 'Torneo: quién lo ganó', get: (s) => s.bracket?.people?.[championOf(s.bracket)]?.name },
 
   // --- the clock ------------------------------------------------------------
   { name: 'time', label: 'Time now', es: 'Hora actual', get: () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
